@@ -223,3 +223,34 @@ def test_boot0_needs_admin_and_gpio(tmp_path, monkeypatch):
         r = c.post("/api/admin/firmware/gpio/boot0", json={"high": True}, headers=H)
         assert r.status_code == 400 and "fix-perms" in r.json()["error"] and not called
         assert c.post("/api/admin/firmware/gpio/reset", json={}, headers=H).status_code == 400
+
+
+def test_scan_knows_the_n8_modem_and_resets_it_demo(demo):
+    c = demo
+    d = c.post("/api/admin/serial/scan", json={}, headers=H).json()
+    ports = {p["port"]: p for p in d["ports"]}
+    ama = ports["/dev/ttyAMA0"]
+    assert ama["modem"]["n8_version"] == "1.0.0" and ama["modem"]["via"] == "n8radio" and ama["reset"] == "gpio"
+    assert ports["/dev/ttyACM0"]["modem"]["n8_version"] is None and ports["/dev/ttyACM0"]["reset"] == ""
+    assert ports["/dev/serial0"]["reset"] == "" and d["reset_pin"] == 21
+    d = c.post("/api/admin/serial/scan", json={"stop_mmdvmhost": True}, headers=H).json()
+    ama = next(p for p in d["ports"] if p["port"] == "/dev/ttyAMA0")
+    assert ama["modem"]["n8_version"] == "1.0.0" and ama["modem"]["n8"]["reset_cause"]
+    assert c.post("/api/admin/serial/reset", json={"port": "/dev/ttyACM0"}, headers=H).status_code == 400
+    assert c.post("/api/admin/serial/reset", json={"port": "/etc/passwd"}, headers=H).status_code == 400
+    r = None
+    for _ in range(40):
+        r = c.post("/api/admin/serial/reset", json={"port": "/dev/ttyAMA0"}, headers=H)
+        if r.status_code == 200:
+            break
+        time.sleep(0.5)
+    m = r.json()["modem"]
+    assert r.status_code == 200 and m["n8_version"] == "1.0.0" and m["n8"]["reset_cause"] == "reset pin" and m["n8"]["uptime"] < 10
+    assert "gpio_reset" in str(c.get("/api/admin/audit").json())
+
+
+def test_serialscan_marks_n8_firmware():
+    from n8hotspot import serialscan
+    assert serialscan.n8_mark({"description": "MMDVM_HS_Dual_Hat-v1.6.0-N8.1.2.3 20261129 12.2880MHz ADF7021 N8-DMR-Modem"})["n8_version"] == "1.2.3"
+    assert serialscan.n8_mark({"description": "MMDVM_HS_Hat-v1.6.1 20231115 14.7456MHz ADF7021 FW by CA6JAU"})["n8_version"] is None
+    assert serialscan.n8_mark(None) is None

@@ -354,3 +354,33 @@ def test_sweep_plan_and_best():
     pts = [(o, 5.0) for o in range(-1000, 1001, 100)] + [(330, 0.2), (331, 0.1), (332, 0.2), (329, 0.3)]
     assert calibrate.pick_best(pts, 1) in (330, 331)
     assert calibrate.pick_best(pts, 50) in (300, 350)
+
+
+def test_modem_restart_is_noticed_and_configured_again(tmp_path):
+    """A reset of the modem (reset pin, watchdog) leaves it idle without frequency: n8radio opens it again."""
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            assert sim.state == P.STATE_DMR and sim.rx_freq
+            n = svc.modem.reopen_count
+            sim.restart()
+            assert await wait_for(lambda: svc.modem.reopen_count > n, 10), "restart not noticed"
+            assert await wait_for(lambda: svc.modem.is_open and sim.state == P.STATE_DMR and sim.rx_freq, 10)
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_scan_probe_reads_n8_info_from_the_modem():
+    from n8hotspot import serialscan
+    from n8hotspot.radio.sim import ModemSim
+
+    async def run():
+        sim = ModemSim()
+        sim.start()
+        try:
+            info = await asyncio.to_thread(serialscan.probe, sim.path)
+        finally:
+            sim.close()
+        assert info and info["n8_version"] and info["n8"] and "reset_cause" in info["n8"]
+    asyncio.run(run())

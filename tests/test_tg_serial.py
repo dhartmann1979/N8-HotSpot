@@ -40,7 +40,7 @@ def test_modem_probe_and_version():
                 buf = b""
     threading.Thread(target=modem, daemon=True).start()
     info = serialscan.probe(path, 115200)
-    assert info == {"protocol": 1, "description": "MMDVM_HS_Dual_Hat-v1.6.1 20230805"}
+    assert info == {"protocol": 1, "description": "MMDVM_HS_Dual_Hat-v1.6.1 20230805", "n8_version": None}
     v2 = bytes([0x00, 2, 0x6F, 0x01, 2]) + bytes(16) + b"ZUMspot-v1.6.1"
     assert serialscan.parse_version(bytes([0xE0, len(v2) + 2]) + v2) == {"protocol": 2, "cpu": "ST-Micro ARM", "description": "ZUMspot-v1.6.1"}
     assert serialscan.parse_version(b"\xe0\x04\x7f\x01") is None

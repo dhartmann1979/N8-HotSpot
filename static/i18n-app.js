@@ -261,7 +261,7 @@ N8Kit.i18n.add({
         'Remove the leftovers of 1.x?': 'Altteile von 1.x entfernen?', 'Remove': 'Entfernen', 'Leftovers removed': 'Altteile entfernt', 'Removing failed – see the output': 'Entfernen fehlgeschlagen – siehe Ausgabe',
         'MMDVMHost, DMRGateway, MMDVMCal, their services and the MQTT broker are removed, the ini files are kept as a backup. Going back to 1.x is not possible afterwards.': 'MMDVMHost, DMRGateway, MMDVMCal, ihre Dienste und der MQTT-Broker werden entfernt, die ini-Dateien als Sicherung aufgehoben. Zurück auf 1.x geht danach nicht mehr.',
         'The cleanup is already running.': 'Das Aufräumen läuft bereits.', 'Only possible when the radio service n8radio runs and delivers live data.': 'Nur möglich, wenn der Funkdienst n8radio läuft und Live-Daten liefert.',
-        'power-on': 'Einschalten', 'reset pin': 'Reset-Taste', 'watchdog': 'Watchdog', 'software': 'Software', 'low power': 'Unterspannung', 'window watchdog': 'Fenster-Watchdog', 'watchdog on': 'Watchdog an',
+        'power-on': 'Einschalten', 'reset pin': 'Reset-Pin (Taste oder GPIO)', 'watchdog': 'Watchdog', 'software': 'Software', 'low power': 'Unterspannung', 'window watchdog': 'Fenster-Watchdog', 'watchdog on': 'Watchdog an',
         'Additional lines for the ini files of 1.x (only until the update switched over)': 'Zusätzliche Zeilen für die ini-Dateien von 1.x (nur bis das Update umgestellt hat)',
         'Blocked IDs': 'Gesperrte IDs', 'DMR IDs that may not use the hotspot via RF, separated by commas': 'DMR-IDs, die den Hotspot über Funk nicht nutzen dürfen, durch Kommas getrennt',
         'GPS': 'GPS', 'Position of the hotspot: GPS receiver or fixed': 'Position des Hotspots: GPS-Empfänger oder fest',
@@ -473,4 +473,16 @@ N8Kit.i18n.add({
             (m, f) => (f ? 'Fehlgeschlagen: ' : '') + 'Weder der STM32-Bootloader noch die Modem-Firmware antworten – UART prüfen (enable_uart=1, Bluetooth aus, keine Login-Konsole), Port und BOOT0/RST-Pins, oder Weg „Von Hand (BOOT0-Jumper)“ nutzen'],
         [/^The bootloader does not answer – checking the wiring$/, 'Der Bootloader antwortet nicht – Verdrahtung wird geprüft'],
     ],
+});
+
+/* 2.5.0: N8-DMR-Modem in the modem scan, reset from there */
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'running for': 'läuft seit', 'last reset': 'letzter Reset', 'Resetting the modem and asking it again': 'Modem wird zurückgesetzt und neu gefragt',
+        'Reset on': 'Reset an', 'the modem answers again': 'das Modem antwortet wieder',
+        'Reset sent – the modem does not answer yet. Wait a few seconds and scan again.': 'Reset gesendet – das Modem antwortet noch nicht. Ein paar Sekunden warten und noch einmal suchen.',
+        'This modem is not on the GPIO header – a USB board is reset by unplugging it once.': 'Dieses Modem steckt nicht auf der GPIO-Leiste – ein USB-Board setzt du zurück, indem du es einmal aus- und wieder einsteckst.',
+    },
+    rules: [[/^RESET on GPIO (\d+)$/, 'RESET an GPIO $1']],
 });

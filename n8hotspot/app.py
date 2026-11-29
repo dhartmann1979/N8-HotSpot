@@ -1139,7 +1139,8 @@ async def serial_scan(request: Request):
             for p in ports:
                 if p["status"] == "busy":
                     p.update(status="modem", users=[], speed=115200,
-                             modem={"protocol": 1, "description": "MMDVM_HS_Hat-v1.6.1 20231115 14.7456MHz ADF7021 FW by CA6JAU"})
+                             modem={"protocol": 1, "description": "MMDVM_HS_Hat-v1.6.0-N8.1.0.0 20261129 14.7456MHz ADF7021 N8-DMR-Modem",
+                                    "n8": _demo_n8_info()})
     else:
         from . import serialscan
         if b.get("stop_mmdvmhost"):
@@ -1170,14 +1171,23 @@ async def serial_scan(request: Request):
             ctx.auth.audit("service", u["username"], "modem released for the modem scan", ip_of(request))
     s = ctx.settings.all()
     modem = ctx.live.modem if ctx.live.modem.get("open") else None
+    from .serialscan import n8_mark
+    radio_modem = (ctx.live.radio or {}).get("modem") or {}
     for p in ports:          # the port the radio service has open: what it reported
         if p["status"] == "busy" and modem and os.path.realpath(s["modem.port"]) in (p["port"], p.get("real") or p["port"]):
-            p["modem"] = {"protocol": modem.get("protocol"), "description": modem.get("description", ""),
+            p["modem"] = {"protocol": modem.get("protocol"), "description": radio_modem.get("description") or modem.get("description", ""),
                           "via": "MMDVMHost" if ctx.legacy else "n8radio"}
+            if radio_modem.get("n8"):
+                p["modem"]["n8"] = radio_modem["n8"]
+        if p.get("modem"):
+            n8_mark(p["modem"])
+        # how this port's modem can be reset from the scan: GPIO pin of a hat, or not at all (USB: unplug)
+        real = os.path.realpath(p["port"]) if not DEMO else (p.get("real") or p["port"])
+        p["reset"] = "gpio" if p["status"] != "alias" and re.search(r"/dev/(ttyAMA\d|ttyS0|serial\d)$", real) else ""
     perms = await permissions()
     return {"ports": ports, "configured": s["modem.port"], "speed": s["modem.speed"], "stopped": stopped,
             "mmdvmhost": ctx.services.get("mmdvmhost" if ctx.legacy else "n8radio", "unknown"),
-            "holder": "MMDVMHost" if ctx.legacy else "n8radio",
+            "holder": "MMDVMHost" if ctx.legacy else "n8radio", "reset_pin": _flash_cfg_load()["nrst"],
             "permissions": {"ok": perms["ok"], "fix": perms["fix"],
                             "problems": [i for i in perms["items"] if not i["ok"]]}}
 
@@ -1488,15 +1498,59 @@ async def firmware_gpio_boot0(request: Request):
     return {"ok": True, "boot0": high}
 
 
-@app.post("/api/admin/firmware/gpio/reset")
-async def firmware_gpio_reset(request: Request):
-    """Pulse RESET (100 ms low). With BOOT0 low the modem restarts its firmware and n8radio connects again."""
+def _demo_n8_info() -> Dict[str, Any]:
+    since = DEMO_PINS.get("reset_at") or (time.time() - 3 * 3600 - 1234)
+    return {"version": 1, "uptime": int(time.time() - since), "rx_overflows": 0, "tx_overflows": 0, "frame_errors": 0,
+            "reset_cause": "reset pin" if DEMO_PINS.get("reset_at") else "power-on", "duplex": False, "watchdog": True, "usb": False}
+
+
+@app.post("/api/admin/serial/reset")
+async def serial_reset(request: Request):
+    """Reset the modem on a port from the modem scan (hats on the GPIO header: RESET pin) and ask it again."""
     u = need_admin(request)
+    b = await body(request)
+    port = str(b.get("port", ""))
+    if not PORT_RE.match(port):
+        raise HTTPError(400, "Not a serial port.")
+    real = port if DEMO else os.path.realpath(port)
+    if not re.search(r"/dev/(ttyAMA\d|ttyS0|serial\d)$", real):
+        raise HTTPError(400, "This modem is not on the GPIO header – a USB board is reset by unplugging it once.")
+    await _gpio_reset(u, ip_of(request))
+    s = ctx.settings.all()
+    ours = os.path.realpath(s["modem.port"]) == real or s["modem.port"] == port
+    await asyncio.sleep(2.5 if not DEMO else 1.5)            # the firmware starts, n8radio connects again
+    info: Optional[Dict[str, Any]] = None
+    if DEMO:
+        info = {"protocol": 1, "description": "MMDVM_HS_Hat-v1.6.0-N8.1.0.0 20261129 14.7456MHz ADF7021 N8-DMR-Modem",
+                "n8": _demo_n8_info()}
+    elif ours and not ctx.legacy:
+        for _ in range(10):
+            try:
+                m = (await ctx.radio.request("modem.info", {}, 3)) or {}
+            except Exception:
+                m = {}
+            if m.get("open"):
+                info = {"protocol": (m.get("version") or {}).get("protocol"),
+                        "description": (m.get("version") or {}).get("description", ""), "n8": m.get("n8"), "via": "n8radio"}
+                break
+            await asyncio.sleep(1)
+    elif not ours:
+        from . import serialscan
+        try:
+            info = await asyncio.to_thread(serialscan.probe, port)
+        except (OSError, Exception):
+            info = None
+    from .serialscan import n8_mark
+    return {"ok": True, "port": port, "modem": n8_mark(info)}
+
+
+async def _gpio_reset(u: Dict[str, Any], ip: str) -> None:
     cfg = _gpio_manual_check()
     if any(ctx.live.slots.values()):
         raise HTTPError(409, "Somebody is transmitting right now – please try again when the call has ended.")
     if DEMO:
         DEMO_PINS["reset_until"] = time.time() + 1.2
+        DEMO_PINS["reset_at"] = time.time()
     else:
         acc = await asyncio.to_thread(fw.gpio_access)
         if not acc["ok"]:
@@ -1505,8 +1559,15 @@ async def firmware_gpio_reset(request: Request):
             await asyncio.to_thread(fw.gpio_pulse, cfg["nrst"])
         except fw.FlashError as e:
             raise HTTPError(500, str(e))
-    ctx.auth.audit("gpio_reset", u["username"], f"GPIO {cfg['nrst']} (RST) pulse", ip_of(request))
+    ctx.auth.audit("gpio_reset", u["username"], f"GPIO {cfg['nrst']} (RST) pulse", ip)
     log.info(f"modem reset (GPIO {cfg['nrst']}) by {u['username']}")
+
+
+@app.post("/api/admin/firmware/gpio/reset")
+async def firmware_gpio_reset(request: Request):
+    """Pulse RESET (100 ms low). With BOOT0 low the modem restarts its firmware and n8radio connects again."""
+    u = need_admin(request)
+    await _gpio_reset(u, ip_of(request))
     return {"ok": True}
 
 

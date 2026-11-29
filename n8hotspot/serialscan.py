@@ -17,6 +17,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 import select
 import termios
 import time
@@ -105,6 +106,15 @@ def parse_version(frame: bytes) -> Optional[Dict[str, Any]]:
     return {"protocol": proto, "description": ""}
 
 
+def n8_mark(info: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Mark the own firmware N8-DMR-Modem: its description contains "N8-DMR-Modem" and the version as N8.x.y.z."""
+    if info:
+        d = str(info.get("description") or "")
+        m = re.search(r"N8\.(\d+\.\d+\.\d+)", d)
+        info["n8_version"] = m.group(1) if "N8-DMR-Modem" in d and m else ("?" if "N8-DMR-Modem" in d else None)
+    return info
+
+
 def probe(path: str, speed: int = 115200, wait: float = 1.2) -> Optional[Dict[str, Any]]:
     """Open the port, send GET_VERSION (E0 03 00), return the parsed answer or None."""
     fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
@@ -125,6 +135,13 @@ def probe(path: str, speed: int = 115200, wait: float = 1.2) -> Optional[Dict[st
             frame = _read_frame(fd, wait)
             info = parse_version(frame) if frame else None
             if info:
+                n8_mark(info)
+                if info.get("n8_version"):                 # our own firmware: ask for its diagnostics too
+                    os.write(fd, b"\xe0\x03\xa0")
+                    f = _read_frame(fd, 0.6)
+                    if f and len(f) > 3 and f[2] == 0xA0:
+                        from .radio import protocol as P
+                        info["n8"] = P.parse_n8_info(f[3:])
                 return info
         return None
     finally:

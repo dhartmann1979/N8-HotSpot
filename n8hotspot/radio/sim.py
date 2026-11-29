@@ -106,6 +106,14 @@ class ModemSim:
         self._drain_task: Optional[asyncio.Task] = None
         os.set_blocking(self.master_fd, False)
 
+    def restart(self) -> None:
+        """Like a reset pulse: the firmware starts again, idle, without frequency and configuration."""
+        self.state = P.STATE_IDLE
+        self.config = b""
+        self.rx_freq = self.tx_freq = 0
+        self.tx = False
+        self.uptime0 = time.time()
+
     def start(self) -> None:
         self._loop = asyncio.get_running_loop()
         self._loop.add_reader(self.master_fd, self._readable)

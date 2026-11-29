@@ -59,7 +59,7 @@ Dazu wählst du die **Geschwindigkeit** (19200 bis 115200 Baud, Vorgabe 57600; d
 
 Oben auf der Seite steht eine Statuszeile mit dem Stand des **Updates** (mit Fortschritt), dem **Modem** und den **GPIO-Pins** TX, RX, BOOT0 und RST als Leuchten. Beim Weg *GPIO des Pi* hat sie zwei Knöpfe:
 
-- **⬆️ BOOT0 high / ⬇️ BOOT0 low** setzt den BOOT0-Pin von Hand (nach einer Rückfrage).
+- Der Schalter **BOOT0 low/high** setzt den BOOT0-Pin von Hand (high nach einer Rückfrage).
 - **⟲ Reset (RST)** gibt einen kurzen Reset-Impuls (100 ms low).
 
 <p align="center"><img src="../images/firmware-status.png" alt="Statuszeile mit BOOT0 und Reset" width="95%"></p>
@@ -67,7 +67,7 @@ Oben auf der Seite steht eine Statuszeile mit dem Stand des **Updates** (mit For
 | BOOT0 | nach ⟲ Reset |
 |---|---|
 | low (Betrieb) | Das Modem startet seine Firmware neu, n8radio verbindet sich von selbst wieder. Hilft, wenn das Modem hängt. |
-| high | Das Modem startet seinen **Bootloader**, der Hotspot sendet nicht mehr. So lässt sich zum Beispiel mit `stm32flash` von Hand schreiben. Danach **BOOT0 low** und **⟲ Reset**. |
+| high | Das Modem startet seinen **Bootloader**, der Hotspot sendet nicht mehr. So lässt sich zum Beispiel mit `stm32flash` von Hand schreiben. Danach den Schalter auf **low** und **⟲ Reset**. |
 
 <p align="center"><img src="../images/firmware-status-boot0.png" alt="Statuszeile: BOOT0 high" width="95%"></p>
 

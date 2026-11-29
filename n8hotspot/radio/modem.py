@@ -139,6 +139,8 @@ class Modem:
         self.n8: Optional[Dict[str, Any]] = None
         self.status: Dict[str, Any] = {}
         self.state = P.STATE_IDLE
+        self._idle_polls = 0
+        self._reopen = False
         self.is_open = False
         self.error = ""
         self.last_rx = 0.0
@@ -297,6 +299,9 @@ class Modem:
             if self.n8 is not None and now - last_n8 > 30:
                 last_n8 = now
                 self._send(P.frame(P.N8_INFO))
+            if self._reopen:
+                self._reopen = False
+                raise ConnectionError(self.error or "the modem restarted")
             if now - self.last_rx > DEAD_AFTER:
                 raise ConnectionError("the modem stopped answering")
             self._pump_tx()
@@ -350,6 +355,14 @@ class Modem:
         if not self._out and self.port and self.port.fd is not None:
             self.loop.remove_writer(self.port.fd)
 
+    def _restarted(self, why: str) -> None:
+        log.warning(f"{why} – opening it again to send the configuration")
+        self.error = why
+        self._idle_polls = 0
+        self.state = P.STATE_IDLE
+        self._reopen = True            # makes _serve reopen and configure the modem
+        self._wake.set()
+
     def _dispatch(self, cmd: int, p: bytes) -> None:
         for i, (expect, for_cmd, fut) in enumerate(self._waiters):
             if fut.done():
@@ -361,6 +374,14 @@ class Modem:
         if cmd == P.GET_STATUS:
             st = P.parse_status(p)
             if st:
+                # the modem restarted (reset pin, watchdog, power): it is idle again and has forgotten frequency and
+                # configuration – open it again so everything is sent anew (else the hotspot stays deaf)
+                if self.state == P.STATE_DMR and st.get("state") == P.STATE_IDLE:
+                    self._idle_polls += 1
+                    if self._idle_polls >= 2:
+                        self._restarted("the modem restarted (idle instead of DMR)")
+                else:
+                    self._idle_polls = 0
                 changed = (st.get("state"), st.get("tx")) != (self.status.get("state"), self.status.get("tx"))
                 self.status = st
                 self.space = {1: st["space1"], 2: st["space2"]}
@@ -380,6 +401,9 @@ class Modem:
         elif cmd == P.N8_INFO:
             info = P.parse_n8_info(p)
             if info:
+                if self.n8 and info["uptime"] + 5 < self.n8.get("uptime", 0) and self.state == P.STATE_DMR:
+                    self.n8 = info
+                    self._restarted(f"the modem restarted ({info['reset_cause']})")
                 self.n8 = info
         elif cmd in P.DEBUG_COMMANDS:
             self.on_debug(P.parse_debug(cmd, p))

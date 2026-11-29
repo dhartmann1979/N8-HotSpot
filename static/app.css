@@ -530,3 +530,12 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 .cal-sweep-opts #calSweepEst { flex-basis: 100%; text-align: center; font-size: 12px; }
 .cal-btns { display: grid !important; grid-template-columns: repeat(7, auto); justify-content: center; gap: 6px; }
 @media (max-width: 420px) { .cal-btns { grid-template-columns: repeat(4, auto); } }
+/* modem scan: N8-DMR-Modem badge and reset button */
+.n8-badge { font-size: 11px; padding: 1px 8px; margin-right: 4px; }
+.scan-act { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.fws-switch { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); }
+.fws-switch.on { border-color: rgba(255,159,10,.7); }
+.fws-switch .switch { margin: 0; }
+.fws-sw-lbl { font: 700 12px/1 ui-monospace, monospace; }
+.fws-sw-state { font: 600 12px/1 ui-monospace, monospace; min-width: 30px; color: var(--text-dim); }
+.fws-switch.on .fws-sw-state { color: #ff9f0a; }

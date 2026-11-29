@@ -751,14 +751,34 @@ async function openSerialScan(stopMmdvm) {
             For a full scan the radio service can release the modem for a few seconds.</span>
             <button class="btn primary" onclick="openSerialScan(true)">Release the modem &amp; scan</button></div>` : '';
     $('scanOut').innerHTML = permHtml + busyHtml + (d.stopped ? '<div class="dim" style="margin:0 0 8px;font-size:12.5px">The radio service released the modem for the scan and has it again.</div>' : '') + (found.length ? `<div class="banner" style="margin:0 0 10px;background:linear-gradient(135deg,rgba(48,209,88,.2),rgba(48,209,88,.05));border:1px solid rgba(48,209,88,.4)">
-            <span>✓ Modem found on <b class="mono">${esc(found[0].port)}</b>: ${esc(found[0].modem.description)}</span></div>` :
+            <span>✓ Modem found on <b class="mono">${esc(found[0].port)}</b>: ${n8Badge(found[0].modem)}${esc(found[0].modem.description)}</span></div>` :
             `<div class="banner warn" style="margin:0 0 10px"><span>No modem answered. Is the board plugged in? On a GPIO hat: reboot once after the installation.</span></div>`) +
         `<div class="tbl-wrap"><table class="tbl scan-tbl"><thead><tr><th>Port</th><th>Type</th><th>Status</th><th class="hide-sm">Firmware</th><th></th></tr></thead><tbody>${d.ports.map(p => `
         <tr><td class="mono"><b>${esc(p.port)}</b>${p.port === d.configured ? ' <span class="pill tg" style="font-size:10.5px;padding:1px 7px">set</span>' : ''}</td>
         <td style="white-space:normal">${kind(p)}${usb(p)}</td><td>${st(p)}</td>
-        <td class="hide-sm" style="white-space:normal;font-size:12px">${p.modem ? esc(p.modem.description) + (p.speed ? ` <span class="dim">@ ${p.speed}</span>` : '') : ''}</td>
-        <td class="num">${p.status === 'alias' ? '' : `<button class="btn small" onclick='usePort(${JSON.stringify({ port: p.port, speed: p.speed, kind: p.kind, desc: p.modem ? p.modem.description : "" })})'>Use</button>`}</td></tr>`).join('')}
-        </tbody></table></div>`;
+        <td class="hide-sm" style="white-space:normal;font-size:12px">${p.modem ? n8Badge(p.modem) + esc(p.modem.description) + (p.speed ? ` <span class="dim">@ ${p.speed}</span>` : '') + n8Diag(p.modem.n8) : ''}</td>
+        <td class="num"><div class="scan-act">${p.status === 'alias' ? '' : `<button class="btn small" onclick='usePort(${JSON.stringify({ port: p.port, speed: p.speed, kind: p.kind, desc: p.modem ? p.modem.description : "" })})'>Use</button>`}${p.reset === 'gpio' ? `<button class="btn small" title="RESET on GPIO ${esc(d.reset_pin)}" onclick="scanReset('${esc(p.port)}', this)">⟲ Reset</button>` : ''}</div></td></tr>`).join('')}
+        </tbody></table></div><div id="scanReset"></div>`;
+}
+// N8-DMR-Modem (own firmware) in the modem scan: version badge, diagnostics, reset over the GPIO pin
+function n8Badge(m) { return m && m.n8_version ? `<span class="pill ok n8-badge">📟 N8-DMR-Modem ${esc(m.n8_version)}</span> ` : ''; }
+function n8Diag(n8) {
+    if (!n8) return '';
+    return `<div class="dim" style="margin-top:3px">${esc(T('running for'))} ${esc(fmtDur(n8.uptime))} · ${esc(T('last reset'))}: <span>${esc(T(n8.reset_cause))}</span>${n8.watchdog ? ' · <span>watchdog on</span>' : ''}</div>`;
+}
+async function scanReset(port, btn) {
+    if (btn) btn.disabled = true;
+    const out = $('scanReset');
+    if (out) out.innerHTML = `<div class="empty">⏳ ${esc(T('Resetting the modem and asking it again …'))}</div>`;
+    try {
+        const r = await api('POST', '/api/admin/serial/reset', { port });
+        const m = r.modem;
+        if (out) out.innerHTML = m ? `<div class="banner" style="margin:10px 0 0;background:linear-gradient(135deg,rgba(48,209,88,.2),rgba(48,209,88,.05));border:1px solid rgba(48,209,88,.4);flex-direction:column;align-items:flex-start;gap:4px">
+                <span>⟲ <span>Reset on</span> <b class="mono">${esc(port)}</b> – <span>the modem answers again</span>: ${n8Badge(m)}${esc(m.description || '')}</span>${n8Diag(m.n8)}</div>`
+            : `<div class="banner warn" style="margin:10px 0 0"><span>⟲ <span>Reset sent – the modem does not answer yet. Wait a few seconds and scan again.</span></span></div>`;
+    } catch (e) {
+        if (out) out.innerHTML = `<div class="banner warn" style="margin:10px 0 0"><span>${esc(e.message)}</span></div>`;
+    } finally { if (btn) btn.disabled = false; }
 }
 function usePort(p) {
     const set = (n, v) => { const e = document.querySelector(`[name="${n}"]`); if (e) { if (e.type === 'checkbox') e.checked = v; else e.value = v; } };
@@ -1123,15 +1143,17 @@ function fwStatusRender() {
     const b0high = !!(b0 && b0.level === true);
     const can = how === 'gpio' && FW.gpio && (FW.gpio.access || {}).ok && !busy;
     const ctl = how === 'gpio' ? `<span class="fws-ctl">
-        <button class="btn small ${b0high ? 'warn' : ''}" ${can ? '' : 'disabled'} onclick="fwBoot0(${!b0high})" title="GPIO ${esc((b0 || {}).bcm || '')}">${b0high ? '⬇️ ' + esc(T('BOOT0 low')) : '⬆️ ' + esc(T('BOOT0 high'))}</button>
+        <label class="fws-switch ${b0high ? 'on' : ''}" title="GPIO ${esc((b0 || {}).bcm || '')}"><span class="fws-sw-lbl">BOOT0</span>
+            <label class="switch"><input type="checkbox" id="fwBoot0Sw" ${b0high ? 'checked' : ''} ${can ? '' : 'disabled'} onchange="fwBoot0(this.checked)"><span></span></label>
+            <span class="fws-sw-state">${b0high ? 'high' : 'low'}</span></label>
         <button class="btn small" ${can ? '' : 'disabled'} onclick="fwReset()">⟲ ${esc(T('Reset (RST)'))}</button></span>` : '';
     const warn = how === 'gpio' && b0high && !busy ? `<div class="fws-warn">⚠️ ${esc(T('BOOT0 is high – after a reset the modem starts its bootloader, not the firmware. Set BOOT0 low and press Reset to get the modem back.'))}</div>` : '';
     el.innerHTML = `<div class="fws-row">${up}${md}${gp}${ctl}</div>${warn}`;
 }
 async function fwBoot0(high) {
-    if (high && !confirm(T('Set BOOT0 high? After the next reset the modem starts its bootloader and the hotspot is off the air until BOOT0 is low again and the modem is reset.'))) return;
+    if (high && !confirm(T('Set BOOT0 high? After the next reset the modem starts its bootloader and the hotspot is off the air until BOOT0 is low again and the modem is reset.'))) { fwStatusRender(); return; }
     try { await api('POST', '/api/admin/firmware/gpio/boot0', { high }); toast(T(high ? 'BOOT0 is high' : 'BOOT0 is low')); fwGpioPoll(); }
-    catch (e) { toast(e.message, true); }
+    catch (e) { toast(e.message, true); fwStatusRender(); }
 }
 async function fwReset() {
     try { await api('POST', '/api/admin/firmware/gpio/reset', {}); toast(T('Reset sent to the modem')); fwGpioPoll(); }

@@ -4,6 +4,25 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.5.0] – 2026-11-29
+
+### 📟 Modem-Suche erkennt das N8-DMR-Modem · ⟲ Reset direkt aus der Suche
+
+- **Modem suchen** (Einstellungen → Modem → 🔍 Suchen) erkennt die eigene Firmware **N8-DMR-Modem**: Abzeichen mit Version,
+  dazu Laufzeit, letzter Reset (Einschalten, Reset-Pin, Watchdog …) und ob der Watchdog an ist – auch für den Port, den
+  n8radio gerade nutzt, und für freie Ports (die Suche fragt dann zusätzlich `N8_INFO`).
+- **⟲ Reset** in jeder Zeile eines Modems auf der GPIO-Leiste (`ttyAMA`, `ttyS0`): Impuls auf dem Reset-Pin (Vorgabe GPIO 21,
+  wie unter Modem-Firmware eingestellt), danach fragt der Hotspot das Modem neu und zeigt das Ergebnis – beim N8-DMR-Modem mit
+  „letzter Reset: Reset-Pin“ und frischer Laufzeit als Beweis. USB-Boards: Hinweis, einmal aus- und einzustecken.
+  Gesperrt während Firmware-Schreiben, Kalibrierung und laufendem Durchgang; steht im Audit-Protokoll.
+- **Stabilität – Modem-Neustart erkannt:** Startet das Modem neu (Reset-Pin, Watchdog, Spannungseinbruch), meldet es sich
+  wieder „idle“ und hat Frequenz und Konfiguration vergessen – der Hotspot war dann taub, bis n8radio neu startete. Jetzt erkennt
+  n8radio das (Status „idle“ statt DMR, oder die Laufzeit des N8-DMR-Modems springt zurück), öffnet das Modem neu und schickt
+  alles wieder. Das gilt auch für den Reset-Knopf der Firmware-Seite.
+- **BOOT0 als Schalter:** Statt zweier Knöpfe steht in der Statuszeile der Firmware-Seite ein Schalter BOOT0 low/high
+  (high mit Rückfrage, Schalter springt bei Abbruch oder Fehler zurück).
+- Tests: N8-Erkennung in der Suche (Demo und simuliertes Modem), Reset aus der Suche, Neustart-Erkennung im Funkdienst.
+
 ## [2.4.0] – 2026-11-29
 
 ### 🔎 Automatische Kalibrierung bis ±10 kHz mit wählbaren Schritten
