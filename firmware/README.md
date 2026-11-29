@@ -35,7 +35,7 @@ Die Tests in [`tests/host_test.cpp`](tests/host_test.cpp) vergleichen die neue S
 ## Varianten
 
 `./firmware/build.sh` baut alle Varianten nach [`bin/`](bin/), dazu `bin/manifest.json` mit Board, Simplex/Duplex,
-TCXO, Größe und SHA-256. Die Weboberfläche des Hotspots liest dieses Manifest (**Admin → Modem → Firmware**).
+TCXO, Größe und SHA-256. Die Weboberfläche des Hotspots liest dieses Manifest (**Admin → Betrieb → Modem-Firmware**).
 
 | Datei | Board | Betrieb | TCXO |
 |---|---|---|---|
@@ -65,7 +65,7 @@ Die ST-Bibliothek `STM32F10X_Lib` holt das Skript beim ersten Lauf in einer fest
 
 ## Flashen
 
-Am einfachsten im Browser: **Admin → Modem → Firmware** wählt die passende Datei, prüft sie, flasht über den
+Am einfachsten im Browser: **Admin → Betrieb → Modem-Firmware** wählt die passende Datei, prüft sie, flasht über den
 STM32-Bootloader (GPIO-Platinen: BOOT0 = GPIO 20, Reset = GPIO 21, `/dev/ttyAMA0`), liest zur Kontrolle zurück und
 startet das Modem neu. Von Hand geht es wie bisher mit `stm32flash`:
 

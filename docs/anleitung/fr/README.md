@@ -2,7 +2,7 @@
 
 <sub>Langue: [🇩🇪 Deutsch](../de/README.md) · [🇬🇧 English](../en/README.md) · **🇫🇷 Français** · [🇧🇪 Français (Belgique)](../fr-BE/README.md) · [🇭🇺 Magyar](../hu/README.md) · [🇸🇪 Svenska](../sv/README.md) · [🇳🇱 Nederlands](../nl/README.md) · [🇮🇹 Italiano](../it/README.md) · [🇪🇸 Español](../es/README.md)</sub>
 
-Le N8 Hotspot est une interface web pour MMDVMHost et DMRGateway sur un Raspberry Pi équipé d’une carte modem. Ce guide vous accompagne dans les premières étapes.
+Le N8 Hotspot transforme un Raspberry Pi équipé d’une carte modem en hotspot DMR : son propre service radio, son propre firmware de modem et une interface web. Ce guide vous accompagne dans les premières étapes.
 
 > 💡 Les chiffres jaunes des images correspondent aux chiffres du texte.
 
@@ -70,7 +70,7 @@ Sous **🛰️ Réseau DMR** ①, choisissez le serveur dans la liste ② (rempl
 
 <p align="center"><img src="../img/fr/cal.webp" alt="Étalonner la fréquence" width="100%"></p>
 
-Sous **🎛️ Étalonnage** ①, déterminez le décalage de fréquence de votre modem ② : démarrez, émettez avec votre radio sur la fréquence simplex affichée et déplacez la fréquence jusqu’à ce que le BER soit le plus bas (idéalement sous 1 %). Enregistrez ensuite le décalage.
+Sous **🎛️ Étalonnage** ①, déterminez le décalage de fréquence de votre modem ② : appuyez sur **Démarrer**, émettez avec votre radio sur la fréquence du hotspot et appuyez sur **🔎 Trouver automatiquement** – ou déplacez vous-même le décalage avec les boutons jusqu’à ce que le BER soit le plus bas (idéalement sous 1 %). Le hotspot continue de fonctionner. Ensuite **Enregistrer et terminer**.
 
 ## 9. Mettre à jour
 

@@ -1,6 +1,6 @@
 # 📟 Modem-Firmware (N8-DMR-Modem)
 
-[← Übersicht](../../readme.md) · [Installation](installation.md) · [Live & Statistik](bedienung.md) · [Adminbereich](adminbereich.md) · [Updates](updates.md) · [Kalibrierung](kalibrierung.md) · **Modem-Firmware** · [GPS & D-APRS](gps-aprs.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
+[← Übersicht](../../readme.md) · [Installation](installation.md) · [Live & Statistik](bedienung.md) · [Adminbereich](adminbereich.md) · [Updates](updates.md) · [Umstieg auf 2.0](update-2.0.md) · [Kalibrierung](kalibrierung.md) · **Modem-Firmware** · [GPS & D-APRS](gps-aprs.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
 
 ---
 
@@ -56,7 +56,7 @@ sudo systemctl start n8radio
 
 ## Lizenz
 
-N8-DMR-Modem steht wie MMDVM_HS unter der **GPL** (v2 oder später). Alle Copyright-Vermerke von MMDVM_HS (CA6JAU) und MMDVM (G4KLX) bleiben erhalten. Der vollständige Quellcode jeder mitgelieferten `.bin` liegt in [`firmware/N8-DMR-Modem`](../../firmware/N8-DMR-Modem), gebaut wird reproduzierbar mit `firmware/build.sh`. Die Nutzungsbedingungen von MMDVM_HS gelten weiter: **keine kommerzielle Nutzung**.
+MMDVM_HS steht unter der **GPL v2 oder später**, N8-DMR-Modem wird als Ganzes wie der Hotspot unter der **GPL v3 oder später** weitergegeben. Alle Copyright-Vermerke von MMDVM_HS (CA6JAU) und MMDVM (G4KLX) bleiben erhalten. Der vollständige Quellcode jeder mitgelieferten `.bin` liegt in [`firmware/N8-DMR-Modem`](../../firmware/N8-DMR-Modem), gebaut wird reproduzierbar mit `firmware/build.sh`. Die Nutzungsbedingungen von MMDVM_HS gelten weiter: **keine kommerzielle Nutzung**.
 
 ---
 

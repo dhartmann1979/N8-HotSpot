@@ -1,6 +1,6 @@
 # 🎙️ Live & Statistik
 
-[← Übersicht](../../readme.md) · [Installation](installation.md) · **Live & Statistik** · [Adminbereich](adminbereich.md) · [Updates](updates.md) · [Kalibrierung](kalibrierung.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
+[← Übersicht](../../readme.md) · [Installation](installation.md) · **Live & Statistik** · [Adminbereich](adminbereich.md) · [Updates](updates.md) · [Umstieg auf 2.0](update-2.0.md) · [Kalibrierung](kalibrierung.md) · [Modem-Firmware](firmware.md) · [GPS & D-APRS](gps-aprs.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
 
 ---
 
@@ -66,9 +66,9 @@ niedriger als das Menü. Beides bleibt beim Scrollen oben stehen.
 | Anzeige | Bedeutung |
 |---|---|
 | **Live data** | Der Browser bekommt Live-Daten. Rot (*Live data offline*): Verbindung zum Hotspot weg; sie wird automatisch wieder aufgebaut. |
-| **Modem** | MMDVMHost läuft und hat das Modem geöffnet. Rot: *Modem not found* oder *MMDVMHost stopped*. |
-| **N8schicht** (Name des DMR-Servers) | DMRGateway ist beim DMR-Server angemeldet. Gelb: *connecting*; rot mit Grund, z. B. *password wrong*, *timeout* oder *gateway stopped*. |
-| **💤 Idle / 📡 DMR** (rechts) | aktueller Modus von MMDVMHost |
+| **Modem** | Der Funkdienst hat das Modem geöffnet. Rot: *Modem not found* oder Funkdienst gestoppt. |
+| **N8schicht** (Name des DMR-Servers) | Der Funkdienst ist beim DMR-Server angemeldet. Gelb: *connecting*; rot mit Grund, z. B. *password wrong*, *timeout* oder *gateway stopped*. |
+| **💤 Idle / 📡 DMR** (rechts) | aktueller Modus des Funkdienstes |
 
 Am **Smartphone** rutschen die Reiter in eine zweite Zeile (kurze Namen *Stats*, *TGs*), Links und Benutzer sind nur Symbole.
 Die Statusleiste bleibt eine Zeile. Die Fußzeile zeigt © Die N8schicht, die installierte Version mit Commit und deren Datum.
@@ -90,9 +90,9 @@ Zeitschlitzen und der Bilanz des Tages darunter.
 |---|---|---|
 | **RX** | grün, pulsierend | ein Funkgerät sendet gerade **in den Hotspot** (RF) |
 | **TX** | rot | der Hotspot **sendet** gerade – ein Gespräch aus dem Netz geht an deine Funkgeräte |
-| **Modus** | blau `DMR` · grau `IDLE` · gelb blinkend `LOCKOUT` · rot `ERROR`/`STOPPED` | Betriebsart von MMDVMHost |
-| **NET** | grün verbunden · gelb blinkend verbindet · rot Fehler | Anmeldung von DMRGateway am DMR-Server |
-| **MODEM** | grün geöffnet · rot nicht gefunden | Modem von MMDVMHost |
+| **Modus** | blau `DMR` · grau `IDLE` · gelb blinkend `LOCKOUT` · rot `ERROR`/`STOPPED` | Betriebsart des Funkdienstes |
+| **NET** | grün verbunden · gelb blinkend verbindet · rot Fehler | Anmeldung am DMR-Server |
+| **MODEM** | grün geöffnet · rot nicht gefunden | Modem am Funkdienst |
 
 **Display**
 

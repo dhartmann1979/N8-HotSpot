@@ -436,9 +436,9 @@ async def run_update(expected: str, who: str, ip: str) -> Dict[str, Any]:
         if res.get("config_changed") or c["restart_radio"]:
             try:
                 write_config()
-                steps.append({"step": "ini files written", "ok": True, "detail": ""})
+                steps.append({"step": "Configuration written", "ok": True, "detail": ""})
             except Exception as e:
-                steps.append({"step": "ini files written", "ok": False, "detail": str(e)[:200]})
+                steps.append({"step": "Configuration written", "ok": False, "detail": str(e)[:200]})
             if c["restart_radio"] and not DEMO:
                 ok = await apply_radio()
                 steps.append({"step": "radio part restarted", "ok": ok, "detail": "" if ok else "sudo rule missing?"})

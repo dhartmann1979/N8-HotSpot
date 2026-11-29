@@ -2,7 +2,7 @@
 
 <sub>Språk: [🇩🇪 Deutsch](../de/README.md) · [🇬🇧 English](../en/README.md) · [🇫🇷 Français](../fr/README.md) · [🇧🇪 Français (Belgique)](../fr-BE/README.md) · [🇭🇺 Magyar](../hu/README.md) · **🇸🇪 Svenska** · [🇳🇱 Nederlands](../nl/README.md) · [🇮🇹 Italiano](../it/README.md) · [🇪🇸 Español](../es/README.md)</sub>
 
-N8 Hotspot är ett webbgränssnitt för MMDVMHost och DMRGateway på en Raspberry Pi med modemkort. Denna guide tar dig genom de första stegen.
+N8 Hotspot gör en Raspberry Pi med modemkort till en DMR-hotspot: egen radiotjänst, egen modemfirmware och ett webbgränssnitt. Denna guide tar dig genom de första stegen.
 
 > 💡 De gula siffrorna i bilderna hör till siffrorna i texten.
 
@@ -70,7 +70,7 @@ Under **🛰️ DMR-nätverk** ① väljer du servern i listan ② (fyller i nam
 
 <p align="center"><img src="../img/sv/cal.webp" alt="Kalibrera frekvensen" width="100%"></p>
 
-Under **🎛️ Kalibrering** ① hittar du modemets frekvensoffset ②: starta, sänd med din radio på den visade simplexfrekvensen och flytta frekvensen tills BER är lägst (helst under 1 %). Spara sedan offseten.
+Under **🎛️ Kalibrering** ① hittar du modemets frekvensoffset ②: tryck på **Starta**, sänd med din radio på hotspotens frekvens och tryck på **🔎 Hitta automatiskt** – eller flytta offseten själv med knapparna tills BER är lägst (helst under 1 %). Hotspoten fortsätter att gå under tiden. Sedan **Spara och avsluta**.
 
 ## 9. Uppdatera
 

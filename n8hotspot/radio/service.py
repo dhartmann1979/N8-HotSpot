@@ -31,10 +31,10 @@ from .gps import GPS
 from .homebrew import HomeBrewClient, NetConfig
 from .ipc import IPCServer
 from .modem import Modem
+from .. import __version__ as VERSION
 
 log = logging.getLogger("n8radio")
 
-VERSION = "2.0.0"
 CWID_INTERVAL = 600.0
 STATE_INTERVAL = 5.0
 
