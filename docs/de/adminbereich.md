@@ -74,6 +74,20 @@ Netz, wer gerade spricht (TG, Zeitschlitz, RF oder Netz), Durchgänge, Sprechzei
 - Verschlüsselt mit dem Sync-Schlüssel, jede Anfrage nur einmal und höchstens 5 Minuten gültig; ohne Anmeldung, auch wenn die öffentliche
   Ansicht aus ist. Es geht nur hinaus, was die Live-Seite zeigt – keine IP-Adressen, keine Konten. Standard: aus.
 
+
+#### 🔗 Die anderen N8-Systeme in der Link-Liste (seit 1.14.0)
+
+Wie Master und Backup beim FRN-Server stehen die verbundenen Systeme **über Kreuz oben in der Link-Liste**, jeweils mit dem Logo aus dem
+N8schicht-Logo-Set: das **Portal** (adn-frn-server ab 2.39.0, bei Master & Backup beide) und die anderen Systeme mit Widget auf diesem
+Portal (HBlink4 DMR, N8 Crosslink …). Ein Klick, und man ist im anderen System.
+
+- Nichts einzustellen: Das Portal schickt die Liste bei jedem Abruf verschlüsselt mit; gespeichert in `data/n8net.json`, nach 24 h ohne
+  Abruf wieder weg. Eigene Links stehen darunter.
+- Adressen im lokalen Netz (z. B. ein Crosslink unter 192.168.…) sehen nur Besucher aus dem LAN.
+- Die Logos liegen unter `static/n8logos/` (gleiches Set in allen N8schicht-Projekten).
+
+<p align="center"><img src="../images/links-n8-netz.png" alt="Link-Liste mit den N8-Systemen" width="60%"></p>
+
 ### 🔍 Wo steckt das Modem?
 
 Neben **Serial port** im Abschnitt *Modem* öffnet **🔍 Find** ein Fenster mit:

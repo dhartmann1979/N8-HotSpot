@@ -73,11 +73,16 @@ von der Weboberfläche:
 2. **Python-Pakete**, wenn sich `requirements.txt` geändert hat; **Dienste** aus den Vorlagen (`systemd/*.service`, Port bleibt);
    **ini-Dateien** neu geschrieben.
 3. **Berechtigungen und sudo** prüfen und korrigieren (`fix-perms`), Update-Units aktuell halten.
-4. **Neustart:** zuerst die Weboberfläche. **DMRGateway und MMDVMHost** nur, wenn sich ihre ini-Dateien, ihre Dienst-Dateien oder
-   die Programme geändert haben (oder sie nicht laufen) – sonst bleibt das Modem offen und der Hotspot funkt einfach weiter. Im
-   Update-Protokoll steht „Funk-Teil unverändert“ bzw. „Funk-Teil neu gestartet“. Die Seite wartet und lädt sich von selbst neu.
+4. **Neustart – nur, was sich geändert hat** (seit 1.14.0, N8 Admin-Kit, in allen N8schicht-Projekten gleich):
+   - **Weboberfläche** (`n8hotspot`) nur, wenn sich `n8hotspot/`, `static/`, `requirements.txt` oder `VERSION` geändert haben – ein reines
+     Doku-Update startet gar nichts neu;
+   - **DMRGateway und MMDVMHost** nur, wenn sich ihre ini-Dateien, ihre Dienst-Dateien oder die Programme (`/usr/local/bin/…`) geändert
+     haben – sonst bleibt das Modem offen und der Hotspot funkt einfach weiter;
+   - ein Dienst, der nicht läuft (aber aktiviert ist), wird gestartet.
+   Im Update-Protokoll steht je Dienst „Neustart – Programm geändert: …“ / „systemd-Unit oder Konfiguration geändert“ oder „unverändert –
+   läuft weiter“. Vorab ansehen: `sudo /opt/n8hotspot/scripts/n8-admin.sh restart-plan`. Die Seite wartet und lädt sich von selbst neu.
 5. **Prüfung:** Antwortet die Weboberfläche nicht innerhalb von 90 Sekunden, geht es **automatisch zurück** auf den alten Stand
-   (`git reset --keep`) und alles wird neu gestartet.
+   (`git reset --keep`) und genau die Dienste, die eben neu gestartet wurden, starten mit dem alten Stand wieder.
 
 Das Ergebnis steht unter **Letztes Update** und mit dem ganzen Ablauf in der Kachel **📜 Update-Protokoll**
 (`data/update.log`, `data/update.result`). Das gilt auch für automatische Updates.

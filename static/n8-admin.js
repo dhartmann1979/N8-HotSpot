@@ -14,7 +14,9 @@ function renderLinks(L) {
     if (!items.length) { menu.hidden = true; return; }
     menu.hidden = false;
     menu.querySelector('.links-label').textContent = L.label || '🔗 Links';
-    const ic = i => i.icon_key
+    const ic = i => i.logo      // 🔗 a system of the N8 network: its N8schicht logo
+        ? `<span class="li-ic"><img class="li-fav" src="${esc(i.logo)}" alt="" loading="lazy"></span>`
+        : i.icon_key
         ? `<span class="li-ic"><img class="li-fav" src="/api/link-icon/${encodeURIComponent(i.icon_key)}" alt="" loading="lazy"
                onerror="this.replaceWith(document.createTextNode(this.dataset.fb))" data-fb="${esc(i.icon || '🔗')}"></span>`
         : `<span class="li-ic">${esc(i.icon || '🔗')}</span>`;

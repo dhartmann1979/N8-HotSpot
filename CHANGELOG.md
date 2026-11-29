@@ -4,6 +4,37 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [1.14.0] – 2026-11-29
+
+### 🔗 Die N8-Systeme über Kreuz in der Link-Liste · ⚡ Updates starten nur geänderte Dienste neu · 🌙 N8schicht-Logo-Set
+
+**🔗 Link-Liste über Kreuz (wie Master & Backup)**
+- Holt die Portal-Seite eines adn-frn-server (ab 2.39.0) die Live-Daten dieses Hotspots, schickt sie die **Links des N8-Netzes** mit: das
+  Portal selbst (bei Master & Backup beide) und alle anderen Systeme mit Widget (HBlink4 DMR, N8 Crosslink, N8 Gateway).
+- Sie stehen **oben in der Link-Liste**, jeweils mit dem **Logo des Systems** (Mini-Badge aus dem N8schicht-Logo-Set). Eigene Links folgen
+  darunter, doppelte Adressen nur einmal.
+- Nur aus einer gültigen, verschlüsselten Anfrage aus dem LAN; geprüft (bekannte Systeme, nur http/https, höchstens 8), gespeichert in
+  `data/n8net.json`, nach 24 h ohne Abruf wieder weg. LAN-Adressen sehen nur Besucher aus dem LAN.
+- `n8hotspot/n8feed.py` (in allen N8-Systemen gleich): `answer_request(…, on_data)`, `links_from()`, `NetLinks`.
+
+**⚡ Update: nur geänderte Dienste neu starten (N8 Admin-Kit, in allen N8schicht-Projekten gleich)**
+- Bisher startete die Weboberfläche bei jedem Update neu. Jetzt entscheidet das Kit für jeden Dienst:
+  - **n8hotspot** (Weboberfläche) nur bei Änderungen an `n8hotspot/`, `static/`, `requirements.txt`, `VERSION` oder seiner Unit;
+  - **DMRGateway / MMDVMHost** nur, wenn sich ihre ini-Dateien, Programme (`/usr/local/bin/…`) oder Units ändern (wie bisher – jetzt
+    über `N8_RESTART_WATCH` statt eigener Funktion);
+  - Doku, Tests, Skripte: kein Neustart. Ein Dienst, der nicht läuft (aber aktiviert ist), wird gestartet.
+- Im Protokoll je Dienst der Grund; beim Rollback startet genau das wieder, was neu gestartet wurde.
+- Neu: `n8-admin.sh restart-plan [ALT NEU]` zeigt vorab, welche Dienste neu starten würden (ändert nichts).
+- Dazu aus dem Kit: nach dem Vorspulen werden die Projektdaten (`n8-admin.conf`) der **neuen** Version gelesen.
+
+**🌙 N8schicht-Logo-Set**
+- `static/n8logos/`: für jedes N8schicht-System Icon (512×512), breites Logo (1200×360), Symbol und Mini-Badge als SVG – erzeugt mit
+  `tools/n8logos/make.py` im adn-frn-server, gleich in allen Projekten.
+
+**Doku & Tests**
+- [`docs/de/updates.md`](docs/de/updates.md) (Neustart nur geänderter Dienste), [`docs/de/adminbereich.md`](docs/de/adminbereich.md) (Link-Liste).
+- Test `test_portal_feed.py::test_network_links_across`.
+
 ## [1.13.0] – 2026-11-27
 
 ### 📰 Live-Daten für die Portal-Seite des ADN FRN Servers – nur im lokalen Netz

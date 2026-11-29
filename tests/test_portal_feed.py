@@ -39,3 +39,21 @@ def test_feed(client, monkeypatch):  # noqa: F811
                                    ("fd00::1", True), ("::ffff:192.168.1.5", True), ("8.8.8.8", False), ("2a00:1450::1", False), ("x", False)])
 def test_is_local(ip, ok):
     assert n8feed.is_local(ip) is ok
+
+
+def test_network_links_across(client, monkeypatch):  # noqa: F811
+    """🔗 The portal sends the links of the N8 network – the hotspot shows them on top of its link menu, with the N8schicht logo."""
+    import n8hotspot.app as A
+    A.ctx.settings.update({"dashboard.portal_feed": True, "dashboard.portal_key": KEY}, "t")
+    monkeypatch.setattr(A, "ip_of", lambda conn: "192.168.79.150")
+    links = {"links": [{"system": "frn", "title": "Auf der NachtSchicht", "url": "https://www.example.org"},
+                       {"system": "hblink4", "title": "DMR Die N8schicht", "url": "https://dmr.example.org"},
+                       {"system": "crosslink", "title": "Crosslink LAN", "url": "http://192.168.79.20:8080", "local": True}]}
+    body = n8feed.seal({"path": n8feed.PATH, "ts": time.time(), "id": secrets.token_hex(8), "data": links}, KEY)
+    assert client.post(n8feed.PATH, content=body, headers=H).status_code == 200
+    items = client.get("/api/info").json()["links"]["items"]
+    assert [i["system"] for i in items if i.get("auto") == "n8net"] == ["frn", "hblink4", "crosslink"]   # viewer in the LAN
+    assert items[0]["logo"] == "/static/n8logos/frn-mini.svg" and client.get("/static/n8logos/frn.svg").status_code == 200
+    monkeypatch.setattr(A, "ip_of", lambda conn: "8.8.8.8")
+    items = client.get("/api/info").json()["links"]["items"]
+    assert [i["system"] for i in items if i.get("auto") == "n8net"] == ["frn", "hblink4"]              # outside: no LAN address

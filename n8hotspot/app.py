@@ -250,18 +250,27 @@ async def api_info(request: Request):
     u = user_of(request)
     info = station_info()
     if not u and not info["public"]:
-        return {"title": info["title"], "public": False, "user": None, "login_required": True, **ui_public()}
-    return {**info, "user": u, "default_login": bool(u and u.get("default_pw")), **ui_public()}
+        return {"title": info["title"], "public": False, "user": None, "login_required": True, **ui_public(n8feed.is_local(ip_of(request)))}
+    return {**info, "user": u, "default_login": bool(u and u.get("default_pw")), **ui_public(n8feed.is_local(ip_of(request)))}
 
 
 # ---------------------------------------------------------------- appearance, links, updates
-def ui_public() -> Dict[str, Any]:
-    """Colour scheme, link menu and version: needed before login (the login page uses the theme too)."""
+_netlinks = n8feed.NetLinks(DATA / "n8net.json")     # 🔗 links of the N8 network – the portal of the adn-frn-server sends them
+
+
+def ui_public(viewer_local: bool = False) -> Dict[str, Any]:
+    """Colour scheme, link menu and version: needed before login (the login page uses the theme too).
+    On top of the link menu, across like Master & Backup: the other systems of the N8 network with their N8schicht logo."""
     links = ctx.ui.get("links")
     def key(i):
         k = siteicons.key_for(i["url"]) if i.get("site_icon") else None
         return k if k and (not DEMO or ctx.icons.cached(k)) else None
     items = [{**i, "icon_key": key(i)} for i in links["items"]]
+    net = _netlinks.items(viewer_local)
+    if net:
+        have = {n["url"].rstrip("/") for n in net}
+        items = net + [i for i in items if i["url"].rstrip("/") not in have]
+        links = {**links, "enabled": True}
     v = updater.local_version()
     return {"theme": ctx.ui.get("theme"), "links": {**links, "items": items},
             "build": {"version": v["version"] or __version__, "commit": v["short"], "date": v["date"]}}
@@ -516,7 +525,7 @@ async def portal_feed(request: Request):
         return JSONResponse({"error": "The portal feed of a hotspot answers only in the local network."}, status_code=403)
     raw = await request.body()
     try:
-        blob = await asyncio.to_thread(n8feed.answer_request, raw, key, _feed_replay, _feed_summary)
+        blob = await asyncio.to_thread(n8feed.answer_request, raw, key, _feed_replay, _feed_summary, _netlinks.store)
     except n8feed.FeedError as e:
         await asyncio.sleep(1.0)
         return JSONResponse({"error": str(e)}, status_code=403 if key else 404)
