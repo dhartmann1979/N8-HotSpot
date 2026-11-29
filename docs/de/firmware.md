@@ -53,6 +53,34 @@ Das serielle Protokoll bleibt das MMDVM-Protokoll. Die Firmware läuft deshalb a
 
 Dazu wählst du die **Geschwindigkeit** (19200 bis 115200 Baud, Vorgabe 57600; der Bootloader erkennt sie selbst). Die Wahl merkt sich der Hotspot in `data/firmware/flash.json`. Die Vorgabe für die Pins kommt aus `N8HS_BOOT0` / `N8HS_NRST` in der Unit der Weboberfläche, sonst 20/21.
 
+### 📍 GPIO-Pins live und GPIO-Rechte
+
+Beim Weg **GPIO des Pi** zeigt die Seite die vier Pins, auf die es ankommt, und frischt sie jede Sekunde auf, auch während die Firmware geschrieben wird:
+
+| Pin | GPIO (BCM) · Stiftleiste | im Betrieb | beim Schreiben |
+|---|---|---|---|
+| **TX** | 14 · Pin 8 | UART TXD0, high in Ruhe | Daten zum Bootloader |
+| **RX** | 15 · Pin 10 | UART RXD0, high in Ruhe | Antworten des Bootloaders |
+| **BOOT0** | 20 · Pin 38 (einstellbar) | Ausgang, **low** = Firmware startet | **high** = Bootloader |
+| **RST** | 21 · Pin 40 (einstellbar) | Ausgang, **high** = Modem läuft | kurz **low** = Reset |
+
+<p align="center"><img src="../images/firmware-gpio-flash.png" alt="GPIO-Pins während des Schreibens: BOOT0 high" width="90%"></p>
+
+Zu jedem Pin stehen Funktion (UART, Ausgang, Eingang), Pull-Widerstand und Pegel. Die Seite warnt, wenn TX/RX nicht auf dem UART liegen (`enable_uart=1` fehlt) oder BOOT0 im Betrieb high ist. Die Anzeige liest nur, an den Pins ändert sie nichts.
+
+Darunter steht, ob die Weboberfläche die Pins schalten darf: das Werkzeug (`pinctrl` oder `raspi-gpio`), die Gruppe `gpio` und die Geräte `/dev/gpiomem*` und `/dev/gpiochip*`. Dasselbe prüft der Hotspot **vor** dem Schreiben. Fehlt etwas, bricht er ab, bevor das Modem freigegeben oder etwas gelöscht wird.
+
+<p align="center"><img src="../images/firmware-gpio-perm.png" alt="Kein Zugriff auf die GPIO-Pins" width="90%"></p>
+
+Repariert wird mit **Admin → System → 🔐 Berechtigungen & sudo → Korrigieren** oder auf der Konsole:
+
+```bash
+sudo /opt/n8hotspot/scripts/n8-admin.sh fix-perms
+sudo systemctl restart n8hotspot      # nur, wenn die Gruppe gpio neu dazukam
+```
+
+Das installiert `pinctrl` (Paket `raspi-utils`, auf älteren Systemen `raspi-gpio`) nach, legt die Gruppe `gpio` an, nimmt den Dienstbenutzer auf, gibt `/dev/gpiomem*` und `/dev/gpiochip*` mit der udev-Regel `/etc/udev/rules.d/99-n8-gpio.rules` für die Gruppe frei und setzt `enable_uart=1` und `dtoverlay=disable-bt`, wenn sie in `config.txt` fehlen (dann einmal neu starten). Installation und jedes Update erledigen das ebenso.
+
 Erkannt werden STM32F1 (MMDVM_HS) und STM32F4/F7 (MMDVM-Repeaterboards). N8-DMR-Modem passt nur auf STM32F1. Auf einem F4/F7 bricht der Hotspot vor dem Löschen ab.
 
 ## Eigene Datei

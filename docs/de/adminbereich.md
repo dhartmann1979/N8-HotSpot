@@ -13,7 +13,7 @@ mit denselben Gruppen in derselben Reihenfolge:
 
 | Gruppe | Einträge beim Hotspot |
 |---|---|
-| 📡 **Betrieb** | ⚙️ Einstellungen (Zweige: Station, Modem, DMR-Netz, DMR-Betrieb, Dashboard, FreeRadioID.net, Experte) · 🎛️ Kalibrierung · 📜 Protokolle · 🧾 Konfigurationsdateien |
+| 📡 **Betrieb** | ⚙️ Einstellungen (Zweige: Station, Modem, DMR-Netz, DMR-Betrieb, Dashboard, FreeRadioID.net, Experte) · 🎛️ Kalibrierung · 📟 Modem-Firmware ([Weg in den Bootloader, GPIO-Pins live](firmware.md)) · 📜 Protokolle · 🧾 Konfigurationsdateien |
 | 👥 **Benutzer & Zugang** | 👥 Benutzer · 🔑 Sitzungen · 📜 Protokoll |
 | 🎨 **Darstellung** | 🎨 Aussehen · 🔗 Links |
 | 🌐 **Netz, Ports & Domains** | 🔌 Ports |
