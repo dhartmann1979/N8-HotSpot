@@ -4,6 +4,20 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.1.3] – 2026-11-29
+
+### 🌐 Modem-Suche auf Deutsch · 📖 Handbuch und Screenshots für 2.1
+
+- **Modem suchen** (Einstellungen → Modem → 🔍 Suchen) war noch ganz auf Englisch. Der Dialog ist jetzt übersetzt, die
+  Tabelle bleibt in jeder Sprache im Fenster (der Knopf **Wählen** wurde vorher abgeschnitten).
+- Kopfzeile: der Farbcode heißt auch dort **FC** statt *CC*.
+- Demo: die Modem-Suche zeigt den Port als *belegt von n8radio* statt *MMDVMHost*; die Meldung „läuft nicht“ nennt bei 2.x den
+  Funkdienst n8radio.
+- **Handbuch:** Fehlersuche mit den Fällen aus 2.1.1/2.1.2 (halbe Umstellung, Update-Meldung, Firmware bei gestopptem Funkdienst)
+  und deutschen Bezeichnungen; Umstieg auf 2.0 mit dem Keep-Alive-Abschluss; `--rebuild` gibt es nicht mehr.
+- **Screenshots** neu aus der 2.1-Oberfläche: Live, Statistik, Funk-Kachel, Signal, Fußzeile, Mobil, alle Admin-Seiten und die
+  Modem-Suche – ohne MMDVMHost, DMRGateway und MQTT.
+
 ## [2.1.2] – 2026-11-29
 
 ### 🩹 Modem-Firmware schreiben bei gestopptem Funkdienst

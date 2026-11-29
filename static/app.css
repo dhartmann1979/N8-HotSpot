@@ -486,3 +486,7 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 .fw-how > label:not(.check) { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--text-dim); }
 .fw-how select, .fw-how input[type=number] { width: 100%; }
 .fw-how .check { align-self: center; }
+/* modem search: keep the last column (button) inside the dialog in every language */
+.scan-tbl { font-size: 12.5px; }
+.scan-tbl td, .scan-tbl th { padding-left: 8px; padding-right: 8px; }
+.scan-tbl td.num { white-space: nowrap; }

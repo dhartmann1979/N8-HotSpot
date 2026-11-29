@@ -562,7 +562,7 @@ def _feed_summary() -> Dict[str, Any]:
                    (n8feed.midnight(),))[0]
     linked = link.get("state") == "connected"
     status = "ok" if linked and snap.get("mqtt") else "warn" if snap.get("mqtt") else "down"
-    text = "" if status == "ok" else (link.get("message") or link.get("state") or "MMDVMHost not running")
+    text = "" if status == "ok" else (link.get("message") or link.get("state") or ("MMDVMHost not running" if ctx.legacy else "n8radio not running"))
     return n8feed.summary("hotspot", s["dashboard.title"] or "N8 Hotspot", __version__, status, text,
                           [("Network", link.get("network") or s["network.name"] or "–"), ("Calls today", row["n"]),
                            ("Airtime today", n8feed.fmt_dur(row["d"])), ("Stations today", row["s"])], air, lh)
@@ -1094,7 +1094,7 @@ async def idlist_refresh(request: Request):
 
 # ---------------------------------------------------------------- admin: find the modem
 DEMO_SCAN = [
-    {"port": "/dev/ttyAMA0", "real": "", "kind": "gpio", "usb": {}, "users": [{"pid": 812, "name": "MMDVMHost"}],
+    {"port": "/dev/ttyAMA0", "real": "", "kind": "gpio", "usb": {}, "users": [{"pid": 812, "name": "n8radio"}],
      "status": "busy", "modem": None, "speed": None},
     {"port": "/dev/serial0", "real": "/dev/ttyAMA0", "kind": "gpio", "usb": {}, "users": [], "status": "alias",
      "alias_of": "/dev/ttyAMA0", "modem": None, "speed": None},

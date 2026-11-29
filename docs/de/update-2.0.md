@@ -36,6 +36,8 @@ Das Update erkennt den Wechsel von 1.x auf 2.0 und stellt selbst um:
 4. Es trägt `n8radio` in `data/backend` ein und startet `n8radio` und die Weboberfläche neu.
 5. Es prüft, ob die Weboberfläche antwortet. Wenn nicht, geht es von selbst auf die alte Version zurück und startet MMDVMHost und DMRGateway wieder.
 
+> 🛡️ Bleibt die Umstellung auf halbem Weg stehen (zum Beispiel, weil noch der alte Updater das Update eingespielt hat), bringt **Keep-Alive** sie ab 2.1.1 jede Minute selbst zu Ende: MMDVMHost, DMRGateway und mosquitto werden abgeschaltet, nicht gelöscht, und n8radio wird eingeschaltet. Ein bewusster Rückfall auf 1.x (`legacy`) bleibt unberührt.
+
 Nach etwa einer Minute ist der Hotspot wieder da. In der Kopfzeile leuchten **Live-Daten**, **Modem** und der Name deines DMR-Servers grün, unter **Admin → System → 📦 Versionen** steht *Funkdienst: n8radio 2.0.0*.
 
 > 💡 Danach lohnt sich ein Blick in die [Kalibrierung](kalibrierung.md). Die alten Offsets gelten weiter, die neue automatische Suche findet sie aber oft genauer.

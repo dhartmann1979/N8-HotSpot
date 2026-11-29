@@ -245,6 +245,7 @@ N8Kit.i18n.add({
         'The radio service has a port open, so it is not asked directly.': 'Der Funkdienst hat einen Port offen, er wird deshalb nicht direkt gefragt.',
         'The radio service itself has no modem connection.': 'Der Funkdienst selbst hat keine Modem-Verbindung.',
         'For a full scan the radio service can release the modem for a few seconds.': 'Für eine vollständige Suche kann der Funkdienst das Modem ein paar Sekunden freigeben.',
+        'The radio service has a port open, so it is not asked directly. The radio service itself has no modem connection.': 'Der Funkdienst hat einen Port offen, deshalb wird er nicht direkt gefragt. Der Funkdienst selbst hat keine Verbindung zum Modem.',
         'Release the modem & scan': 'Modem freigeben & suchen', 'The radio service released the modem for the scan and has it again.': 'Der Funkdienst hat das Modem für die Suche freigegeben und wieder übernommen.',
         'MMDVMHost (1.x, rollback)': 'MMDVMHost (1.x, Rückfall)',
         'Callsigns and names for the dashboard and the radio service (DMRIds.dat).': 'Rufzeichen und Namen für das Dashboard und den Funkdienst (DMRIds.dat).',
@@ -376,3 +377,35 @@ N8Kit.i18n.add({
     out['fr-BE'] = out.fr;
     N8Kit.i18n.add(out);
 })();
+
+/* 2.1.3: modem search (serial scan) in German */
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'Where is the modem': 'Wo steckt das Modem',
+        'The scan lists all serial ports and asks each free one for its MMDVM firmware. The port the radio service already uses is not touched; its modem info comes from the radio service.':
+            'Die Suche listet alle seriellen Ports auf und fragt jeden freien nach seiner MMDVM-Firmware. Den Port, den der Funkdienst schon nutzt, fasst sie nicht an; dessen Modem-Daten kommen vom Funkdienst.',
+        'Hat on the GPIO header (MMDVM_HS_Hat, Dual Hat, …). Needs the UART switched on and Bluetooth off – the installer does that.':
+            'Hat auf der GPIO-Leiste (MMDVM_HS_Hat, Dual Hat, …). Braucht den eingeschalteten UART und abgeschaltetes Bluetooth – das erledigt die Installation.',
+        'Alias of the GPIO UART; points to ttyAMA0 (or ttyS0 while Bluetooth is on).': 'Zweitname des GPIO-UART; zeigt auf ttyAMA0 (oder auf ttyS0, solange Bluetooth an ist).',
+        'Mini UART of the Pi. A hat only lands here while Bluetooth is on – unreliable, re-run the installer.': 'Mini-UART des Pi. Ein Hat landet nur hier, solange Bluetooth an ist – unzuverlässig, Installation noch einmal ausführen.',
+        'USB with native USB serial: ZUMspot, MMDVM_HS via USB, STM32 repeater boards.': 'USB mit eigener USB-Seriell-Schnittstelle: ZUMspot, MMDVM_HS über USB, STM32-Repeater-Boards.',
+        'Board behind a USB-serial adapter (CH340, CP210x, FTDI).': 'Board hinter einem USB-Seriell-Adapter (CH340, CP210x, FTDI).',
+        'Releasing the modem, scanning, taking it back … (up to 15 seconds)': 'Modem wird freigegeben, gesucht und wieder übernommen … (bis zu 15 Sekunden)',
+        'Scanning … (up to 15 seconds)': 'Suche läuft … (bis zu 15 Sekunden)',
+        'Scan again': 'Noch einmal suchen', 'MMDVM modem': 'MMDVM-Modem', 'no answer': 'keine Antwort', 'no permission': 'keine Berechtigung', 'error': 'Fehler',
+        'GPIO mini UART': 'GPIO-Mini-UART', 'serial': 'seriell', 'Port': 'Port', 'Type': 'Typ', 'Status': 'Status', 'Firmware': 'Firmware', 'Use': 'Wählen', 'set': 'eingestellt',
+        'Permissions are not complete': 'Berechtigungen sind unvollständig', '– the scan may not be able to open every port:': '– die Suche kann eventuell nicht jeden Port öffnen:',
+        'Repair once on the console:': 'Einmal auf der Konsole reparieren:',
+        'The radio service has a port open, so it is not asked directly.': 'Der Funkdienst hat einen Port offen, deshalb wird er nicht direkt gefragt.',
+        'The radio service itself has no modem connection.': 'Der Funkdienst selbst hat keine Verbindung zum Modem.',
+        'For a full scan the radio service can release the modem for a few seconds.': 'Für eine vollständige Suche kann der Funkdienst das Modem ein paar Sekunden freigeben.',
+        'Release the modem & scan': 'Modem freigeben & suchen',
+        'The radio service released the modem for the scan and has it again.': 'Der Funkdienst hat das Modem für die Suche freigegeben und wieder übernommen.',
+        'Modem found on': 'Modem gefunden an',
+        'No modem answered. Is the board plugged in? On a GPIO hat: reboot once after the installation.': 'Kein Modem hat geantwortet. Steckt das Board? Bei einem GPIO-Hat: nach der Installation einmal neu starten.',
+    },
+    rules: [
+        [/^in use by (.+)$/, 'belegt von $1'], [/^(.+) · CC(\d+)( · .+)?$/, (m, a, b, c) => a + ' · FC' + b + (c || '')], [/^(\S+) set – press Save in “Modem”$/, '$1 eingestellt – unter „Modem“ auf Speichern drücken'],
+    ],
+});

@@ -753,7 +753,7 @@ async function openSerialScan(stopMmdvm) {
     $('scanOut').innerHTML = permHtml + busyHtml + (d.stopped ? '<div class="dim" style="margin:0 0 8px;font-size:12.5px">The radio service released the modem for the scan and has it again.</div>' : '') + (found.length ? `<div class="banner" style="margin:0 0 10px;background:linear-gradient(135deg,rgba(48,209,88,.2),rgba(48,209,88,.05));border:1px solid rgba(48,209,88,.4)">
             <span>✓ Modem found on <b class="mono">${esc(found[0].port)}</b>: ${esc(found[0].modem.description)}</span></div>` :
             `<div class="banner warn" style="margin:0 0 10px"><span>No modem answered. Is the board plugged in? On a GPIO hat: reboot once after the installation.</span></div>`) +
-        `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Port</th><th>Type</th><th>Status</th><th class="hide-sm">Firmware</th><th></th></tr></thead><tbody>${d.ports.map(p => `
+        `<div class="tbl-wrap"><table class="tbl scan-tbl"><thead><tr><th>Port</th><th>Type</th><th>Status</th><th class="hide-sm">Firmware</th><th></th></tr></thead><tbody>${d.ports.map(p => `
         <tr><td class="mono"><b>${esc(p.port)}</b>${p.port === d.configured ? ' <span class="pill tg" style="font-size:10.5px;padding:1px 7px">set</span>' : ''}</td>
         <td style="white-space:normal">${kind(p)}${usb(p)}</td><td>${st(p)}</td>
         <td class="hide-sm" style="white-space:normal;font-size:12px">${p.modem ? esc(p.modem.description) + (p.speed ? ` <span class="dim">@ ${p.speed}</span>` : '') : ''}</td>

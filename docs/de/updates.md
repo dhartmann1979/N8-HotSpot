@@ -211,7 +211,7 @@ Ohne Browser – oder bei einer Installation ohne Git – geht es wie bisher:
 sudo /opt/n8hotspot/scripts/update.sh              # wie „Update jetzt“: vorspulen, Pakete, Dienste, Rechte, Neustart, Prüfung
 ```
 
-`update.sh` aktualisiert nur N8-Hotspot. Neue Versionen von MMDVMHost, DMRGateway und MMDVMCal (G4KLX) baut nur `--rebuild`.
+`update.sh` aktualisiert N8-Hotspot mit dem Funkdienst n8radio. Kompiliert wird seit 2.0 nichts mehr; `--rebuild` aus 1.x gibt es nicht mehr und führt ein normales Update aus.
 
 ## Versionsnummern
 
