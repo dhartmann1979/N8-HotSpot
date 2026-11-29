@@ -279,6 +279,21 @@ void main() {
     expect(xzUncompressedSize('${raw.path}.xz'), 3 << 20);
   });
 
+  test('Ganzer Bau aus einer eigenen .img.xz (Entpacken im Isolate + Einrichten)', () async {
+    final fat = makeFat('e2e', 65536, '32', 'bootfs', {'dietpi.txt': dietpiTxt, 'config.txt': '[all]\n', 'cmdline.txt': 'console=serial0,115200 rootwait\n'});
+    final img = makeImage('e2e', [(8192, fat, 131072), (139264, null, 65536)]);
+    final r = Process.runSync('xz', ['-T1', '-1', img.path]);
+    if (r.exitCode != 0) return;
+    final out = Directory('${tmp.path}/out')..createSync();
+    final steps = <String>{};
+    final c = cfg()..localImage = '${img.path}.xz'..outDir = out.path;
+    final res = await ImageBuilder(c, template: template, cacheDir: tmp.path, progress: (s, f, d) => steps.add(s)).run();
+    expect(File(res.image).lengthSync(), (139264 + 65536 + 64) * 512);
+    expect(res.files, contains('Automation_Custom_Script.sh'));
+    expect(steps, contains('Image einrichten'));
+    expect(mtype(extract(File(res.image), 8192, 131072), 'dietpi.txt'), contains('AUTO_SETUP_AUTOMATED=1'));
+  }, skip: !tools);
+
   test('Keine DietPi-Partition → klare Meldung', () {
     final img = makeImage('leer', [(2048, null, 2048)]);
     expect(() => patchImage(img.path, cfg(), template), throwsA(isA<FatError>()));

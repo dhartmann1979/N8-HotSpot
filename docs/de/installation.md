@@ -18,6 +18,10 @@
 
 ## Variante A: eigenes Image bauen (empfohlen)
 
+> 💿 **Ohne Linux und ohne Kommandozeile:** Der **[N8 Image-Builder](imagebuilder.md)** baut dasselbe Image als Desktop-App
+> unter Linux, Windows und macOS – und zwar nicht nur für den Raspberry Pi, sondern für alle Boards, für die es DietPi gibt.
+
+
 Das Skript läuft auf einem **Linux-PC** (Debian, Ubuntu, auch WSL2), nicht auf dem Pi. Es lädt das offizielle DietPi-Image für Raspberry Pi 2/3/4/Zero 2 und richtet die Boot-Partition so ein, dass der Pi beim ersten Start alles selbst installiert.
 
 ```bash

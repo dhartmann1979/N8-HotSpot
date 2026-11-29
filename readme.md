@@ -57,6 +57,7 @@
 | 🔐 **Standard-Login** | `n8schicht` / `n8schicht`. Bis zur Änderung im Adminbereich erscheint eine deutliche Warnung. |
 | 🗄️ **SQLite + Python** | Einstellungen, Benutzer, Gespräche und ID-Liste liegen in einer Datenbank; daraus entsteht die Konfiguration des Funkdienstes. Nichts wird mehr kompiliert. |
 | 🧭 **Geführte Einrichtung** | `scripts/setup.sh` fragt Station, Modem, Frequenz, Server, Passwort und FreeRadioID ab, prüft die DMR-ID live bei FreeRadioID und installiert alles |
+| 💿 **N8 Image-Builder** | Desktop-App für **Linux, Windows und macOS**: Board (Raspberry Pi und 80 weitere DietPi-Boards) und Modem wählen, WLAN und Hotspot-Daten eingeben, fertiges Image bauen – ohne Root-Rechte. [Anleitung](docs/de/imagebuilder.md) |
 | 🥧 **DietPi-Image** | `scripts/build-image.sh` baut ein Image mit WLAN, Passwort und auf Wunsch fertigen Hotspot-Einstellungen. Der Pi installiert sich beim ersten Start selbst. |
 
 <p align="center">
@@ -67,7 +68,13 @@
 
 ## Schnellstart
 
-**Variante A – eigenes Image (empfohlen).** Auf einem Linux-PC:
+**Variante A – N8 Image-Builder (am einfachsten).** Die App für Linux, Windows oder macOS von der
+[Release-Seite](https://github.com/dhartmann1979/N8-HotSpot/releases/latest) laden, Board und Modem wählen, **Image bauen**,
+mit Raspberry Pi Imager oder balenaEtcher flashen. ➡️ **[Anleitung mit Bildern](docs/de/imagebuilder.md)**
+
+<p align="center"><img src="docs/images/imagebuilder/01-board.png" alt="N8 Image-Builder" width="72%"></p>
+
+**Variante A2 – Image per Skript.** Auf einem Linux-PC:
 
 ```bash
 git clone https://github.com/dhartmann1979/N8-HotSpot
@@ -134,6 +141,7 @@ Ohne vorher eingetragene Hotspot-Einstellungen geht es im Browser weiter: **Logi
 
 | Anleitung | Inhalt |
 |---|---|
+| 💿 [N8 Image-Builder](docs/de/imagebuilder.md) | Desktop-App für Linux, Windows, macOS: Download, Installation je System, Schritt für Schritt mit Bildern, Board- und Modem-Liste, Flashen, Fehlersuche |
 | 📦 [Installation & Image](docs/de/installation.md) | Hardware, Image bauen und flashen, geführte Einrichtung, Installation ohne Fragen, erster Start, Aktualisieren |
 | 🎙️ [Live & Statistik](docs/de/bedienung.md) | Kopfzeile, das Funkgerät (LEDs, Display, Zeitschlitze), Vocoder & Signal, Last Heard, Talkgroup-Verzeichnis, Statistik-Diagramme |
 | 🔐 [Sicherheit & N8 Kit](docs/de/sicherheit.md) | Sicherheits-Header, API-Doku aus, Reverse-Proxy (Caddy/nginx), neun Sprachen, Anmeldefenster, Updates mit Prüfung und Rollback |

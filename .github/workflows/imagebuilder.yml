@@ -1,0 +1,119 @@
+# N8 Image-Builder (Flutter): testen, für Linux, Windows und macOS bauen und
+# die Programme an das GitHub-Release der aktuellen Version (VERSION) hängen.
+#
+# Läuft bei Änderungen am Image-Builder oder an VERSION auf main, oder von Hand.
+# Das Release selbst legt release.yml an; der letzte Schritt hier wartet darauf.
+name: Image-Builder
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - imagebuilder/**
+      - image/Automation_Custom_Script.sh
+      - firmware/bin/manifest.json
+      - VERSION
+      - .github/workflows/imagebuilder.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: imagebuilder-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.1
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: imagebuilder } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - run: sudo apt-get update -q && sudo apt-get install -y -q dosfstools mtools xz-utils
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux }
+          - { os: windows-latest, target: windows }
+          - { os: macos-latest, target: macos }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash, working-directory: imagebuilder } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - name: Linux-Pakete
+        if: matrix.target == 'linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libgtk-3-dev xvfb
+      - name: Version
+        id: v
+        run: echo "version=$(tr -d ' \n\r' < ../VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Bauen
+        run: flutter build ${{ matrix.target }} --release --dart-define=N8_VERSION=${{ steps.v.outputs.version }}
+      - name: Packen (Linux)
+        if: matrix.target == 'linux'
+        run: |
+          B=build/linux/x64/release/bundle
+          cp linux/packaging/n8-imagebuilder.desktop linux/packaging/install.sh "$B/"
+          cp ../LICENSE "$B/LICENSE.txt"
+          N="N8-Image-Builder-${{ steps.v.outputs.version }}-linux-x64"
+          mkdir -p dist && mv "$B" "dist/$N" && tar -C dist -czf "dist/$N.tar.gz" "$N"
+          # Screenshots der Linux-Fassung als Artefakt
+          N8IB_SHOTS="$PWD/dist/screenshots" xvfb-run -a -s "-screen 0 1400x900x24" "dist/$N/n8_imagebuilder" || true
+      - name: Packen (Windows)
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          $N = "N8-Image-Builder-${{ steps.v.outputs.version }}-windows-x64"
+          $R = "build/windows/x64/runner/Release"
+          # Visual-C++-Laufzeit beilegen, damit die App ohne Zusatzinstallation startet
+          foreach ($d in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') { Copy-Item "$env:WINDIR/System32/$d" $R -ErrorAction SilentlyContinue }
+          Copy-Item ../LICENSE "$R/LICENSE.txt"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Rename-Item $R $N
+          Compress-Archive -Path "build/windows/x64/runner/$N" -DestinationPath "dist/$N.zip"
+      - name: Packen (macOS)
+        if: matrix.target == 'macos'
+        run: |
+          N="N8-Image-Builder-${{ steps.v.outputs.version }}-macos"
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/N8 Image-Builder.app" "dist/$N.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: imagebuilder-${{ matrix.target }}
+          path: |
+            imagebuilder/dist/*.tar.gz
+            imagebuilder/dist/*.zip
+            imagebuilder/dist/screenshots/*.png
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, pattern: imagebuilder-*, merge-multiple: true }
+      - name: An das Release hängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v$(tr -d ' \n' < VERSION)"
+          # release.yml legt das Release an – kurz darauf warten
+          for i in $(seq 1 40); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 15; done
+          gh release view "$TAG" >/dev/null || { echo "Release $TAG fehlt"; exit 1; }
+          (cd dist && sha256sum *.tar.gz *.zip > N8-Image-Builder-SHA256SUMS.txt)
+          gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/N8-Image-Builder-SHA256SUMS.txt --clobber

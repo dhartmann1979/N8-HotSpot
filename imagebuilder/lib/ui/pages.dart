@@ -1,0 +1,656 @@
+// Die fünf Schritte des Assistenten.
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../core/boards.dart';
+import '../main.dart';
+import 'theme.dart';
+
+// ── 1. Board ──────────────────────────────────────────────────────────────────
+class BoardPage extends StatefulWidget {
+  const BoardPage({super.key, required this.app});
+  final AppState app;
+  static String? demoFamily;
+  @override
+  State<BoardPage> createState() => _BoardPageState();
+}
+
+class _BoardPageState extends State<BoardPage> {
+  String family = BoardPage.demoFamily ?? 'Raspberry Pi';
+  String query = '';
+
+  @override
+  void initState() {
+    super.initState();
+    family = BoardPage.demoFamily ?? widget.app.cfg.boardInfo.family;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app, c = app.cfg;
+    final q = query.toLowerCase();
+    final list = boards
+        .where((b) => q.isNotEmpty
+            ? '${b.name} ${b.models} ${b.id}'.toLowerCase().contains(q)
+            : b.family == family)
+        .toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionTitle('Welches Board?',
+          sub: 'Der Rechner, auf dem der Hotspot läuft. Die App lädt das passende DietPi-Image '
+              'und richtet es für N8-Hotspot ein.'),
+      Row(children: [
+        Expanded(
+          child: TextField(
+            decoration: const InputDecoration(prefixIcon: Icon(Icons.search, size: 20), hintText: 'Board suchen, z. B. „Zero 2“'),
+            onChanged: (v) => setState(() => query = v),
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 210,
+          child: DropdownButtonFormField<String>(
+            initialValue: c.distro,
+            decoration: const InputDecoration(labelText: 'Debian-Version'),
+            items: const [
+              DropdownMenuItem(value: 'Trixie', child: Text('Trixie (Debian 13)')),
+              DropdownMenuItem(value: 'Bookworm', child: Text('Bookworm (Debian 12)')),
+            ],
+            onChanged: (v) {
+              c.distro = v!;
+              app.changed();
+            },
+          ),
+        ),
+      ]),
+      const SizedBox(height: 12),
+      if (query.isEmpty)
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final f in families)
+            ChoiceChip(
+              label: Text('$f (${boards.where((b) => b.family == f).length})'),
+              selected: family == f,
+              showCheckmark: false,
+              onSelected: (_) => setState(() => family = f),
+            ),
+        ]),
+      if (family == 'Raspberry Pi' && query.isEmpty)
+        const Hint('Wie bei WPSD: Raspberry Pi mit aufgestecktem Modem-Hat ist die Standardlösung. '
+            'Alle anderen Boards laufen mit DietPi genauso, Modem-Hats brauchen dort aber eine freigeschaltete UART – '
+            'mit einem USB-Modem geht es sofort.'),
+      const SizedBox(height: 14),
+      LayoutBuilder(builder: (ctx, box) {
+        final cols = box.maxWidth > 900 ? 3 : (box.maxWidth > 560 ? 2 : 1);
+        final w = (box.maxWidth - (cols - 1) * 12) / cols;
+        return Wrap(spacing: 12, runSpacing: 12, children: [
+          for (final b in list) SizedBox(width: w, child: _boardCard(b)),
+        ]);
+      }),
+      const SizedBox(height: 20),
+      _source(),
+    ]);
+  }
+
+  Widget _boardCard(Board b) {
+    final app = widget.app;
+    final sel = app.cfg.board == b.id;
+    final img = app.imageFor(b);
+    final missing = app.available != null && img == null;
+    return Glass(
+      selected: sel,
+      padding: const EdgeInsets.all(14),
+      onTap: () {
+        app.cfg.board = b.id;
+        app.changed();
+      },
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(b.isRpi ? Icons.memory : Icons.developer_board, color: sel ? N8.accent : N8.dim, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text(b.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+          if (sel) const Icon(Icons.check_circle, color: N8.accent, size: 20),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          if (b.recommended) const Badge2('Empfohlen', color: N8.moon, icon: Icons.star),
+          if (b.wpsd) const Badge2('wie WPSD', color: N8.green),
+          Badge2(b.arch.label, color: N8.dim),
+          if (b.piHeader) const Badge2('40-Pin', color: N8.accent) else const Badge2('USB-Modem', color: N8.orange),
+        ]),
+        if (b.models.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(b.models, style: const TextStyle(color: N8.dim, fontSize: 12.5)),
+        ],
+        if (b.note.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(b.note, style: const TextStyle(color: N8.text, fontSize: 12.5, height: 1.35)),
+        ],
+        const SizedBox(height: 8),
+        Text(
+          missing ? 'Kein DietPi-Image gefunden' : (img ?? b.fileName(app.cfg.distro)),
+          style: TextStyle(fontFamily: N8.mono, fontSize: 11, color: missing ? N8.red : N8.dim),
+        ),
+      ]),
+    );
+  }
+
+  Widget _source() {
+    final app = widget.app, c = app.cfg;
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Image-Quelle', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(
+            child: Text(
+              c.localImage.isNotEmpty
+                  ? 'Eigene Datei: ${c.localImage}'
+                  : (app.available != null
+                      ? 'Download von dietpi.com (${app.available!.length} Images verfügbar), mit Prüfsumme'
+                      : (app.listError ?? 'Liste von dietpi.com wird geladen …')),
+              style: const TextStyle(color: N8.dim, fontSize: 13),
+            ),
+          ),
+          if (c.localImage.isNotEmpty)
+            TextButton(
+                onPressed: () {
+                  c.localImage = '';
+                  app.changed();
+                },
+                child: const Text('Download nutzen')),
+          if (app.listError != null && c.localImage.isEmpty)
+            TextButton(onPressed: app.loadList, child: const Text('Erneut versuchen')),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.folder_open, size: 18),
+            label: const Text('Eigene Image-Datei …'),
+            onPressed: () async {
+              final p = await pickImageFile();
+              if (p != null) {
+                c.localImage = p;
+                app.changed();
+              }
+            },
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+// ── 2. Modem ──────────────────────────────────────────────────────────────────
+class ModemPage extends StatelessWidget {
+  const ModemPage({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = app.cfg, b = c.boardInfo;
+    final groups = [
+      ('Auf dem GPIO-Stecker · Simplex', Link.gpio, false),
+      ('Auf dem GPIO-Stecker · Duplex', Link.gpio, true),
+      ('Per USB · Simplex', Link.usb, false),
+      ('Per USB · Duplex / Repeater', Link.usb, true),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionTitle('Welches Modem?',
+          sub: 'Die Modem-Liste wie bei WPSD und Pi-Star. Danach stellt N8-Hotspot Port, Simplex/Duplex '
+              'und Zeitschlitze passend ein – ändern kannst du das später im Browser.'),
+      if (!b.isRpi && c.modemInfo.link == Link.gpio)
+        Hint(
+            '${b.name}: Ein Modem auf dem GPIO-Stecker braucht dort eine freigeschaltete UART '
+            '(dietpi-config → Advanced Options bzw. Overlay in dietpiEnv.txt). Die App trägt ${b.gpioPort} ein; '
+            'nach dem Start unter Einstellungen → Modem → 🔍 Suchen den richtigen Port wählen. '
+            'Ohne Bastelei: ein USB-Modem nehmen.',
+            icon: Icons.warning_amber_rounded,
+            color: N8.orange),
+      for (final g in groups) ...[
+        const SizedBox(height: 16),
+        Text(g.$1, style: const TextStyle(fontWeight: FontWeight.w700, color: N8.dim, letterSpacing: .3)),
+        const SizedBox(height: 8),
+        LayoutBuilder(builder: (ctx, box) {
+          final cols = box.maxWidth > 900 ? 3 : 2;
+          final w = (box.maxWidth - (cols - 1) * 10) / cols;
+          return Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final m in modems.where((m) => m.link == g.$2 && m.duplex == g.$3))
+              SizedBox(width: w, child: _card(m)),
+          ]);
+        }),
+      ],
+    ]);
+  }
+
+  Widget _card(Modem m) {
+    final sel = app.cfg.modem == m.id;
+    return Glass(
+      selected: sel,
+      padding: const EdgeInsets.all(12),
+      onTap: () {
+        app.cfg.modem = m.id;
+        app.changed();
+      },
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(child: Text(m.name, style: const TextStyle(fontWeight: FontWeight.w700))),
+          if (sel) const Icon(Icons.check_circle, color: N8.accent, size: 18),
+        ]),
+        Text(m.maker, style: const TextStyle(color: N8.dim, fontSize: 12)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          if (m.n8fw.isNotEmpty) const Badge2('N8-DMR-Modem', color: N8.moon, icon: Icons.bolt),
+          Badge2(m.portFor(app.cfg.boardInfo), color: N8.dim),
+        ]),
+        if (m.note.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(m.note, style: const TextStyle(fontSize: 12, color: N8.text, height: 1.3)),
+        ],
+      ]),
+    );
+  }
+}
+
+// ── 3. Netzwerk & Zugang ──────────────────────────────────────────────────────
+const timezones = [
+  'Europe/Berlin', 'Europe/Vienna', 'Europe/Zurich', 'Europe/Amsterdam', 'Europe/Brussels', 'Europe/Luxembourg',
+  'Europe/Paris', 'Europe/Rome', 'Europe/Madrid', 'Europe/Budapest', 'Europe/Stockholm', 'Europe/Copenhagen',
+  'Europe/Warsaw', 'Europe/Prague', 'Europe/London', 'UTC',
+];
+const locales = {
+  'de_DE.UTF-8': ('Deutsch (Deutschland)', 'de'),
+  'de_AT.UTF-8': ('Deutsch (Österreich)', 'de'),
+  'de_CH.UTF-8': ('Deutsch (Schweiz)', 'ch'),
+  'en_GB.UTF-8': ('English (UK)', 'gb'),
+  'en_US.UTF-8': ('English (US)', 'us'),
+  'nl_NL.UTF-8': ('Nederlands', 'nl'),
+  'fr_FR.UTF-8': ('Français', 'fr'),
+  'it_IT.UTF-8': ('Italiano', 'it'),
+  'es_ES.UTF-8': ('Español', 'es'),
+  'hu_HU.UTF-8': ('Magyar', 'hu'),
+  'sv_SE.UTF-8': ('Svenska', 'se'),
+};
+
+class NetworkPage extends StatefulWidget {
+  const NetworkPage({super.key, required this.app});
+  final AppState app;
+  @override
+  State<NetworkPage> createState() => _NetworkPageState();
+}
+
+class _NetworkPageState extends State<NetworkPage> {
+  bool showWifi = false, showPw = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app, c = app.cfg;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionTitle('Netzwerk & Zugang',
+          sub: 'Damit der Hotspot beim ersten Start ins Netz kommt. Alles bleibt in deinem Image, '
+              'nichts wird irgendwohin geschickt.'),
+      Glass(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _field('Rechnername', c.hostname, (v) => c.hostname = v.trim(),
+              helper: 'Im Browser dann http://${c.hostname}.local', icon: Icons.dns),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(
+              flex: 3,
+              child: _field('WLAN-Name (SSID)', c.wifiSsid, (v) => c.wifiSsid = v,
+                  helper: 'Leer lassen = nur Netzwerkkabel', icon: Icons.wifi),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              flex: 3,
+              child: _field('WLAN-Passwort', c.wifiPass, (v) => c.wifiPass = v,
+                  secret: !showWifi,
+                  enabled: c.wifiSsid.isNotEmpty,
+                  icon: Icons.key,
+                  suffix: IconButton(
+                      icon: Icon(showWifi ? Icons.visibility_off : Icons.visibility, size: 18),
+                      onPressed: () => setState(() => showWifi = !showWifi))),
+            ),
+            const SizedBox(width: 12),
+            SizedBox(
+              width: 110,
+              child: _field('Land', c.wifiCountry, (v) => c.wifiCountry = v.toUpperCase().trim(),
+                  enabled: c.wifiSsid.isNotEmpty, maxLength: 2),
+            ),
+          ]),
+        ]),
+      ),
+      const SizedBox(height: 14),
+      Glass(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _field('Passwort für SSH (Benutzer root und dietpi)', c.password, (v) => c.password = v,
+              secret: !showPw,
+              icon: Icons.lock,
+              helper: 'Leer = dietpi. Das Web-Login ist getrennt davon: n8schicht / n8schicht, beim ersten Login ändern.',
+              suffix: IconButton(
+                  icon: Icon(showPw ? Icons.visibility_off : Icons.visibility, size: 18),
+                  onPressed: () => setState(() => showPw = !showPw))),
+          const SizedBox(height: 14),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: timezones.contains(c.timezone) ? c.timezone : 'Europe/Berlin',
+                decoration: const InputDecoration(labelText: 'Zeitzone', prefixIcon: Icon(Icons.schedule, size: 20)),
+                items: [for (final t in timezones) DropdownMenuItem(value: t, child: Text(t))],
+                onChanged: (v) {
+                  c.timezone = v!;
+                  app.changed();
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                initialValue: locales.containsKey(c.locale) ? c.locale : 'de_DE.UTF-8',
+                decoration: const InputDecoration(labelText: 'Sprache und Tastatur', prefixIcon: Icon(Icons.language, size: 20)),
+                items: [for (final e in locales.entries) DropdownMenuItem(value: e.key, child: Text(e.value.$1))],
+                onChanged: (v) {
+                  c.locale = v!;
+                  c.keyboard = locales[v]!.$2;
+                  app.changed();
+                },
+              ),
+            ),
+          ]),
+        ]),
+      ),
+      ..._errors(app, hotspot: false),
+    ]);
+  }
+
+  Widget _field(String label, String value, void Function(String) set,
+      {String? helper, bool secret = false, bool enabled = true, IconData? icon, Widget? suffix, int? maxLength}) {
+    return TextFormField(
+      key: ValueKey(label),
+      initialValue: value,
+      obscureText: secret,
+      enabled: enabled,
+      maxLength: maxLength,
+      decoration: InputDecoration(
+          labelText: label,
+          helperText: helper,
+          counterText: '',
+          prefixIcon: icon == null ? null : Icon(icon, size: 20),
+          suffixIcon: suffix),
+      onChanged: (v) {
+        set(v);
+        widget.app.changed();
+      },
+    );
+  }
+}
+
+List<Widget> _errors(AppState app, {required bool hotspot}) => [
+      for (final e in app.cfg.validate().where((e) => _hotspotError(e) == hotspot))
+        Hint(e, icon: Icons.error_outline, color: N8.red)
+    ];
+
+bool _hotspotError(String e) =>
+    e.startsWith('Rufzeichen') || e.startsWith('DMR-ID') || e.startsWith('Hotspot-Suffix') || e.startsWith('Frequenz');
+
+// ── 4. Hotspot ────────────────────────────────────────────────────────────────
+class HotspotPage extends StatefulWidget {
+  const HotspotPage({super.key, required this.app});
+  final AppState app;
+  @override
+  State<HotspotPage> createState() => _HotspotPageState();
+}
+
+class _HotspotPageState extends State<HotspotPage> {
+  bool showPw = false;
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app, c = app.cfg, m = c.modemInfo;
+    Widget f(String label, String v, void Function(String) set,
+            {String? helper, bool secret = false, List<TextInputFormatter>? fmt, Widget? suffix, IconData? icon}) =>
+        TextFormField(
+          key: ValueKey(label),
+          initialValue: v,
+          obscureText: secret,
+          enabled: c.hotspot,
+          inputFormatters: fmt,
+          decoration: InputDecoration(
+              labelText: label,
+              helperText: helper,
+              suffixIcon: suffix,
+              prefixIcon: icon == null ? null : Icon(icon, size: 20)),
+          onChanged: (x) {
+            set(x);
+            app.changed();
+          },
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionTitle('Hotspot gleich mit einrichten?',
+          sub: 'Mit diesen Angaben funkt der Hotspot nach dem ersten Start sofort auf dmr.die-n8schicht.de. '
+              'Ohne sie richtest du ihn danach im Browser ein.'),
+      Glass(
+        child: Row(children: [
+          const Icon(Icons.cell_tower, color: N8.accent),
+          const SizedBox(width: 12),
+          const Expanded(
+              child: Text('Rufzeichen, DMR-ID und Frequenz ins Image schreiben',
+                  style: TextStyle(fontWeight: FontWeight.w600))),
+          Switch(
+              value: c.hotspot,
+              onChanged: (v) {
+                c.hotspot = v;
+                app.changed();
+              }),
+        ]),
+      ),
+      const SizedBox(height: 14),
+      Opacity(
+        opacity: c.hotspot ? 1 : .45,
+        child: Glass(
+          child: Column(children: [
+            Row(children: [
+              Expanded(
+                  child: f('Rufzeichen', c.callsign, (v) => c.callsign = v.trim().toUpperCase(),
+                      icon: Icons.badge,
+                      fmt: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), LengthLimitingTextInputFormatter(8)])),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: f('DMR-ID', c.dmrId, (v) => c.dmrId = v.trim(),
+                      helper: '7 Ziffern, von radioid.net oder FreeRadioID',
+                      fmt: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(7)])),
+              const SizedBox(width: 12),
+              SizedBox(
+                  width: 120,
+                  child: f('Suffix', c.suffix, (v) => c.suffix = v.trim(),
+                      helper: 'ID ${c.dmrId.isEmpty ? '…' : c.dmrId}${c.suffix}',
+                      fmt: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)])),
+            ]),
+            const SizedBox(height: 14),
+            Row(children: [
+              Expanded(
+                  child: f('Frequenz (MHz)', c.freq, (v) => c.freq = v.trim(),
+                      icon: Icons.graphic_eq,
+                      helper: m.duplex ? 'Duplex: RX/TX-Ablage danach im Browser' : 'Simplex, z. B. 438.8000 (70 cm)',
+                      fmt: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))])),
+              const SizedBox(width: 12),
+              Expanded(
+                  child: f('Passwort für dmr.die-n8schicht.de', c.netPassword, (v) => c.netPassword = v,
+                      secret: !showPw,
+                      icon: Icons.key,
+                      helper: 'FreeRadioID-Passwort, leer = Gastzugang passw0rd',
+                      suffix: IconButton(
+                          icon: Icon(showPw ? Icons.visibility_off : Icons.visibility, size: 18),
+                          onPressed: () => setState(() => showPw = !showPw)))),
+            ]),
+          ]),
+        ),
+      ),
+      const Hint('Das DMR-Passwort steht nur im Image, wird beim ersten Start in die Einstellungen übernommen '
+          'und dann von der SD-Karte gelöscht. Die App speichert es nicht.'),
+      if (c.hotspot) ..._errors(app, hotspot: true),
+    ]);
+  }
+}
+
+// ── 5. Bauen ──────────────────────────────────────────────────────────────────
+class BuildPage extends StatelessWidget {
+  const BuildPage({super.key, required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = app.cfg, b = c.boardInfo, m = c.modemInfo;
+    final errs = c.validate();
+    final running = app.state == BuildState.running;
+    Widget kv(String k, String v) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 150, child: Text(k, style: const TextStyle(color: N8.dim))),
+            Expanded(child: Text(v, style: const TextStyle(fontWeight: FontWeight.w600))),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SectionTitle(app.state == BuildState.done ? 'Image fertig ✅' : 'Image bauen',
+          sub: app.state == BuildState.done
+              ? 'Jetzt nur noch auf eine microSD-Karte schreiben.'
+              : 'Die App lädt DietPi, prüft die Prüfsumme, entpackt und schreibt deine Einstellungen hinein. '
+                  'Keine Administratorrechte nötig.'),
+      if (app.state != BuildState.done)
+        Glass(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            kv('Board', '${b.name} · ${b.arch.label}'),
+            kv('Image', c.localImage.isNotEmpty ? c.localImage : (app.imageFor(b) ?? b.fileName(c.distro))),
+            kv('Modem', '${m.name} → ${m.portFor(b)}${m.duplex ? ' (Duplex)' : ''}'),
+            kv('Rechner', 'http://${c.hostname}.local'),
+            kv('Netzwerk', c.wifiSsid.isEmpty ? 'Netzwerkkabel' : 'WLAN „${c.wifiSsid}“ (${c.wifiCountry}) und Kabel'),
+            kv('Hotspot',
+                c.hotspot ? '${c.callsign.toUpperCase()} · ${c.dmrId}${c.suffix} · ${c.freq} MHz' : 'danach im Browser einrichten'),
+            const SizedBox(height: 8),
+            Row(children: [
+              const SizedBox(width: 150, child: Text('Speichern in', style: TextStyle(color: N8.dim))),
+              Expanded(child: Text(c.outDir, style: const TextStyle(fontFamily: N8.mono, fontSize: 12.5))),
+              TextButton.icon(
+                icon: const Icon(Icons.folder, size: 18),
+                label: const Text('Ändern'),
+                onPressed: running
+                    ? null
+                    : () async {
+                        final p = await pickFolder(c.outDir);
+                        if (p != null) {
+                          c.outDir = p;
+                          app.changed();
+                        }
+                      },
+              ),
+            ]),
+          ]),
+        ),
+      for (final e in errs) Hint(e, icon: Icons.error_outline, color: N8.red),
+      const SizedBox(height: 16),
+      if (app.state == BuildState.idle || app.state == BuildState.failed)
+        Row(children: [
+          GradientButton(
+            label: app.state == BuildState.failed ? 'Noch einmal bauen' : 'Image bauen',
+            icon: Icons.build_circle,
+            gradient: N8.pill,
+            onPressed: errs.isEmpty ? app.build : null,
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+              child: Text('Download etwa 200–400 MB, das fertige Image 1–3 GB.',
+                  style: TextStyle(color: N8.dim, fontSize: 13))),
+        ]),
+      if (running) _progress(),
+      if (app.state == BuildState.done) _done(context),
+      if (app.state == BuildState.failed && app.error != null)
+        Hint(app.error!, icon: Icons.error_outline, color: N8.red),
+      if (app.log.isNotEmpty) ...[
+        const SizedBox(height: 14),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+              color: const Color(0x66070A1C), borderRadius: BorderRadius.circular(12), border: Border.all(color: N8.border)),
+          child: SelectableText(app.log.join('\n'),
+              style: const TextStyle(fontFamily: N8.mono, fontSize: 12, height: 1.5, color: Color(0xFFC9DCFF))),
+        ),
+      ],
+    ]);
+  }
+
+  Widget _progress() => Glass(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)),
+            const SizedBox(width: 12),
+            Expanded(child: Text(app.stepName, style: const TextStyle(fontWeight: FontWeight.w700))),
+            if (app.fraction != null)
+              Text('${(app.fraction! * 100).round()} %',
+                  style: const TextStyle(fontFamily: N8.mono, color: N8.accent, fontWeight: FontWeight.w700)),
+          ]),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(99),
+            child: LinearProgressIndicator(value: app.fraction, minHeight: 8, backgroundColor: N8.glass),
+          ),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: Text(app.detail, style: const TextStyle(color: N8.dim, fontSize: 12.5))),
+            TextButton(onPressed: app.cancel, child: const Text('Abbrechen')),
+          ]),
+        ]),
+      );
+
+  Widget _done(BuildContext context) {
+    final c = app.cfg;
+    Widget step(String n, String t, String s) => Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Container(
+              width: 28,
+              height: 28,
+              alignment: Alignment.center,
+              decoration: const BoxDecoration(shape: BoxShape.circle, gradient: N8.pill),
+              child: Text(n, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t, style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text(s, style: const TextStyle(color: N8.dim, fontSize: 13, height: 1.35)),
+              ]),
+            ),
+          ]),
+        );
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.check_circle, color: N8.green, size: 26),
+          const SizedBox(width: 10),
+          Expanded(
+              child: SelectableText(app.result ?? '',
+                  style: const TextStyle(fontFamily: N8.mono, fontWeight: FontWeight.w600, fontSize: 13))),
+          OutlinedButton.icon(
+              icon: const Icon(Icons.folder_open, size: 18),
+              label: const Text('Ordner öffnen'),
+              onPressed: () => openFolder(app.result!)),
+        ]),
+        const SizedBox(height: 16),
+        step('1', 'Auf eine microSD schreiben',
+            'Raspberry Pi Imager („Eigenes Image“, ohne OS-Anpassung) oder balenaEtcher. Mindestens 8 GB.'),
+        step('2', 'Karte ins Board, Modem dran, Strom an', 'Der erste Start dauert 10–20 Minuten (DietPi, N8-Hotspot, ein Neustart).'),
+        step('3', 'Im Browser öffnen', 'http://${c.hostname}.local – Login n8schicht / n8schicht, dann eigenes Passwort setzen.'),
+        Row(children: [
+          TextButton.icon(
+              icon: const Icon(Icons.copy, size: 16),
+              label: const Text('Adresse kopieren'),
+              onPressed: () => Clipboard.setData(ClipboardData(text: 'http://${c.hostname}.local'))),
+          const Spacer(),
+          TextButton(
+              onPressed: () {
+                app.state = BuildState.idle;
+                app.log.clear();
+                app.go(0);
+              },
+              child: const Text('Weiteres Image bauen')),
+        ]),
+      ]),
+    );
+  }
+}
