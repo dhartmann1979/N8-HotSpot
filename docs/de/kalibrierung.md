@@ -24,13 +24,17 @@ Seit **2.0** misst der Funkdienst **n8radio** selbst. Es wird nichts mehr gestop
    | Suchbereich · Schritte | Stufen | Messungen | Dauer |
    |---|---|---|---|
    | ±1 kHz · 50 Hz (Vorgabe) | 100 → 50 Hz | etwa 23 | ½ Minute |
-   | ±2 kHz · 10 Hz | 500 → 100 → 50 → 10 Hz | etwa 35 | ½ Minute |
-   | ±10 kHz · 1 Hz | 1000 → 500 → 100 → 50 → 10 → 5 → 1 Hz | etwa 57 | 1 Minute |
+   | ±2 kHz · 10 Hz | 500 → 100 → 50 → 10 Hz | etwa 27 | ½ Minute |
+   | ±10 kHz · 1 Hz | 1000 → 500 → 100 → 50 → 10 → 5 → 1 Hz | etwa 51 | 1 Minute |
 
    > 💡 Das N8-DMR-Modem stellt die Frequenz in etwa **56-Hz-Schritten** ein (ADF7021 mit TCXO 14,7456 MHz auf 70 cm). Schritte unter 50 Hz messen deshalb dieselbe Einstellung mehrfach und machen das Ergebnis ruhiger, aber nicht genauer. ±10 kHz brauchst du nur, wenn der Hotspot gar nichts empfängt; meist reicht ±1 kHz.
 5. **💾 Speichern & beenden.** Der neue Offset gilt sofort. Ist „RX-Offset auch für TX übernehmen“ angehakt (Vorgabe bei Simplex-Hotspots, die nur einen Quarz haben), wird er auch als TX-Offset gespeichert.
 
-<p align="center"><img src="../images/cal-sweep.png" alt="Automatische Suche mit Messkurve" width="55%"></p>
+<p align="center">
+  <img src="../images/cal-sweep.png" alt="Automatische Suche ±2 kHz in 10-Hz-Schritten" width="45%">
+  &nbsp;
+  <img src="../images/cal-sweep-10k.png" alt="Automatische Suche ±10 kHz in 1-Hz-Schritten" width="45%">
+</p>
 
 Die Kurve zeigt jeden Messpunkt. Die grüne gestrichelte Linie ist das Ergebnis, die Farbe der Punkte die Bewertung der BER.
 

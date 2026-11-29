@@ -188,7 +188,9 @@ def gpio_access(dev: str = "/dev") -> Dict[str, object]:
     return {"tool": tool, "group": member, "devices": devices, "ok": not problems, "problems": problems}
 
 
-_PINCTRL = re.compile(r"^\s*(\d+):\s*(\S+)\s+(?:(\S+)\s+)?\|\s*(hi|lo)\s*(?://\s*(?:\S+)\s*=\s*(\S+))?")
+# pinctrl prints "<pin>: <func> [<drive>] <pull> | <level> // <name> = <function>", e.g.
+#   "20: op -- -- | lo // GPIO20 = output"   "14: a0    -- | hi // GPIO14 = TXD0"   "21: op dh pu | hi // GPIO21 = output"
+_PINCTRL = re.compile(r"^\s*(\d+):\s*([^|]*?)\s*\|\s*(hi|lo)\s*(?://\s*(?:\S+)\s*=\s*(\S+))?")
 _RASPI = re.compile(r"GPIO\s+(\d+):\s*level=(\d).*?(?:fsel=(\d+))?.*?func=(\S+)(?:.*?pull=(\S+))?")
 
 
@@ -214,8 +216,10 @@ def gpio_read(pin: int, tool: str) -> Dict[str, object]:
             if tool == "pinctrl":
                 m = _PINCTRL.match(line[0])
                 if m:
-                    out.update(level=m.group(4) == "hi", func=m.group(5) or m.group(2), pull=m.group(3) or "",
-                               mode=_mode_of(m.group(2), m.group(5) or ""))
+                    fields = m.group(2).split() or [""]
+                    pull = fields[-1] if len(fields) > 1 else ""
+                    out.update(level=m.group(3) == "hi", func=m.group(4) or fields[0], pull="" if pull == "--" else pull,
+                               mode=_mode_of(fields[0], m.group(4) or ""))
             else:
                 m = _RASPI.search(line[0])
                 if m:
@@ -265,6 +269,32 @@ def gpio_pulse(pin: int, low_ms: int = 100) -> None:
     g.set(pin, False)
     time.sleep(low_ms / 1000)
     g.set(pin, True)
+
+
+def mmdvm_answers(port: str, wait: float = 1.5, speed: int = 115200) -> bool:
+    """Does the normal MMDVM firmware answer GET_VERSION (frame E0 03 00) on this port?"""
+    sp = SerialPort(port, speed, parity="N")
+    try:
+        sp.open()
+    except OSError:
+        return False
+    try:
+        t0, buf, sent = time.time(), b"", 0.0
+        while time.time() - t0 < wait:
+            if time.time() - sent > 0.4:          # the firmware may still be booting: ask again
+                try:
+                    os.write(sp.fd, b"\xe0\x03\x00")
+                except OSError:
+                    return False
+                sent = time.time()
+            time.sleep(0.05)
+            buf += sp.read()
+            i = buf.find(b"\xe0")
+            if i >= 0 and len(buf) >= i + 3 and buf[i + 2] == 0x00:
+                return True
+        return False
+    finally:
+        sp.close()
 
 
 # ---------------------------------------------------------------- AN3155 UART bootloader
@@ -400,7 +430,34 @@ class GpioReset:
         self.gpio.set(self.nrst, True)
         time.sleep(0.3)
         bl.open()
-        bl.sync()
+        try:
+            bl.sync()
+        except FlashError:
+            bl.close()
+            progress("The bootloader does not answer – checking the wiring", 0.03)
+            raise FlashError(self.diagnose(bl.sp.path))
+
+    def diagnose(self, port: str) -> str:
+        """Why no bootloader? Ask the normal modem firmware (MMDVM GET_VERSION, 115200 8N1) once with BOOT0 still high
+        and once while RESET is held low: if the firmware answers after a reset with BOOT0 high, BOOT0 is not wired
+        to this pin; if it even answers while RESET is held, RESET is not wired either."""
+        running = mmdvm_answers(port)
+        self.gpio.set(self.nrst, False)
+        try:
+            time.sleep(0.05)
+            in_reset = mmdvm_answers(port, 0.6)
+        finally:
+            self.gpio.set(self.nrst, True)
+        if running and in_reset:
+            return (f"the modem firmware still answers while GPIO {self.nrst} (RST) is held low – RESET is probably not "
+                    f"connected to GPIO {self.nrst} on this board (and BOOT0 not to GPIO {self.boot0}). Use "
+                    f"\"By hand (BOOT0 jumper)\" or check the pins")
+        if running:
+            return (f"after a reset with GPIO {self.boot0} high the modem started its normal firmware: BOOT0 is probably "
+                    f"not connected to GPIO {self.boot0} on this board (reset on GPIO {self.nrst} works). Use "
+                    f"\"By hand (BOOT0 jumper)\" or check the pins")
+        return ("the STM32 bootloader does not answer, and neither does the modem firmware – check the UART "
+                "(enable_uart=1, Bluetooth off, no login console), the port and the BOOT0/RST pins, or use \"By hand (BOOT0 jumper)\"")
 
     def firmware(self, progress: Progress) -> None:
         try:

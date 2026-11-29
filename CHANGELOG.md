@@ -12,12 +12,22 @@ Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/u
   der Offset reicht.
 - **Schrittweite** wählbar: **1, 5, 10, 50 (Vorgabe), 100, 500 oder 1000 Hz**. Die Suche beginnt mit einem groben Raster
   (höchstens 21 Messpunkte über den ganzen Bereich) und verfeinert sich dann Stufe für Stufe um den besten Punkt bis zur
-  gewählten Schrittweite, z. B. ±10 kHz mit 1 Hz: 1000 → 500 → 100 → 50 → 10 → 5 → 1 Hz, rund 60 Messungen, etwa eine Minute.
+  gewählten Schrittweite, z. B. ±10 kHz mit 1 Hz: 1000 → 500 → 100 → 50 → 10 → 5 → 1 Hz, rund 50 Messungen, etwa eine Minute.
   Die Seite zeigt vorher, wie viele Messungen es werden und wie lange es dauert; das Ergebnis wird auf die Schrittweite gerundet.
 - **Offset von Hand** jetzt in denselben Schritten: −1000 … −1 / +1 … +1000 Hz, der Regler reicht so weit wie der Suchbereich.
 - Hinweis: Das N8-DMR-Modem stellt die Frequenz in etwa **56-Hz-Schritten** ein (ADF7021, 70 cm, TCXO 14,7456 MHz).
   Feinere Schritte messen dieselbe Einstellung mehrfach und machen das Ergebnis nur ruhiger, nicht genauer.
 - Tests: Suchplan für alle Bereiche und Schritte, Suche gegen das simulierte Modem, ungültige Eingaben.
+
+### 🩹 Befunde vom echten Hotspot (Pi 3B, MMDVM_HS-Hat-Klon)
+
+- **GPIO-Live-Anzeige ohne Pegel bei Ausgängen:** `pinctrl` gibt Ausgangspins mit zwei Feldern aus
+  (`20: op -- -- | lo // GPIO20 = output`), das kannte der Hotspot nicht. BOOT0 und RST zeigten nach dem Schreiben oder den
+  Knöpfen keinen Pegel, und die Prüfung „BOOT0 bleibt low“ griff nie. Jetzt werden alle Felder bis `|` gelesen.
+- **Bootloader antwortet nicht – jetzt mit Ursache:** Der Hotspot fragt danach die normale Modem-Firmware (115200 Bd) einmal
+  mit BOOT0 high und einmal bei gehaltenem Reset. Startet die Firmware trotz BOOT0 high, meldet er „BOOT0 ist bei diesem Board
+  vermutlich nicht mit GPIO 20 verbunden – Weg ‚Von Hand (BOOT0-Jumper)‘ nutzen oder Pins prüfen“; antwortet sie sogar bei
+  gehaltenem Reset, ist auch RST nicht verbunden. Typisch für Hat-Klone. Gelöscht wird in keinem Fall etwas.
 
 ## [2.3.0] – 2026-11-29
 

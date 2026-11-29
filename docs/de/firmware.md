@@ -53,6 +53,8 @@ Das serielle Protokoll bleibt das MMDVM-Protokoll. Die Firmware läuft deshalb a
 
 Dazu wählst du die **Geschwindigkeit** (19200 bis 115200 Baud, Vorgabe 57600; der Bootloader erkennt sie selbst). Die Wahl merkt sich der Hotspot in `data/firmware/flash.json`. Die Vorgabe für die Pins kommt aus `N8HS_BOOT0` / `N8HS_NRST` in der Unit der Weboberfläche, sonst 20/21.
 
+> 🔍 **Antwortet der Bootloader nicht,** prüft der Hotspot selbst die Verdrahtung: Er fragt die normale Modem-Firmware einmal mit BOOT0 high und einmal bei gehaltenem Reset. Startet sie trotz BOOT0 high, ist BOOT0 bei diesem Board nicht mit dem eingestellten GPIO verbunden (häufig bei Hat-Klonen). Dann hilft der Weg **✋ Von Hand (BOOT0-Jumper)**. Antwortet sie sogar bei gehaltenem Reset, ist auch der Reset-Pin falsch. Gelöscht wird dabei nichts.
+
 ### 🚦 Statuszeile, BOOT0 und Reset von Hand
 
 Oben auf der Seite steht eine Statuszeile mit dem Stand des **Updates** (mit Fortschritt), dem **Modem** und den **GPIO-Pins** TX, RX, BOOT0 und RST als Leuchten. Beim Weg *GPIO des Pi* hat sie zwei Knöpfe:

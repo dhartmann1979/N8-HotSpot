@@ -263,3 +263,74 @@ def test_gpio_set_and_pulse(monkeypatch):
     for bad in (14, 15, 1, 28):
         with pytest.raises(fw.FlashError):
             fw.gpio_set(bad, True)
+
+
+@pytest.mark.parametrize("line,level,mode,func,pull", [
+    ("20: op -- -- | lo // GPIO20 = output", False, "output", "output", ""),      # real Pi 3B, pinctrl (Bookworm)
+    ("21: op -- -- | hi // GPIO21 = output", True, "output", "output", ""),
+    ("14: a0    -- | hi // GPIO14 = TXD0", True, "alt", "TXD0", ""),
+    ("20: ip    pd | lo // GPIO20 = input", False, "input", "input", "pd"),
+    ("21: op dh pu | hi // GPIO21 = output", True, "output", "output", "pu"),
+])
+def test_pinctrl_lines_from_a_real_pi(monkeypatch, line, level, mode, func, pull):
+    class R:
+        stdout, stderr = line + "\n", ""
+    monkeypatch.setattr(fw.subprocess, "run", lambda cmd, **k: R())
+    st = fw.gpio_read(int(line.split(":")[0]), "pinctrl")
+    assert (st["level"], st["mode"], st["func"], st["pull"]) == (level, mode, func, pull)
+
+
+class _PinLog:
+    backend = "pinctrl"
+    def __init__(self, p): self.state = {}
+    def set(self, pin, v): self.state[pin] = v
+    def release(self): pass
+
+
+class _NoBootloader:
+    class sp:
+        path = "/dev/ttyAMA0"
+    def open(self): pass
+    def close(self): pass
+    def sync(self): raise fw.FlashError("the STM32 bootloader does not answer")
+
+
+@pytest.mark.parametrize("answers,expect", [
+    ((True, False), "BOOT0 is probably not connected to GPIO 20"),
+    ((True, True), "RESET is probably not connected to GPIO 21"),
+    ((False, False), "neither does the modem firmware"),
+])
+def test_bootloader_diagnosis(monkeypatch, answers, expect):
+    monkeypatch.setattr(fw, "GPIO", _PinLog)
+    monkeypatch.setattr(fw, "gpio_read", lambda pin, tool: {"level": True})
+    seq = list(answers)
+    monkeypatch.setattr(fw, "mmdvm_answers", lambda port, wait=1.5: seq.pop(0))
+    r = fw.GpioReset(20, 21)
+    with pytest.raises(fw.FlashError, match=expect):
+        r.bootloader(_NoBootloader(), lambda s, f: None)
+    assert r.gpio.state[21] is True and not seq          # reset released again, both probes done
+
+
+def test_mmdvm_answers_on_a_pty():
+    import pty
+    import threading
+    master, slave = pty.openpty()
+    path = os.ttyname(slave)
+    stop = []
+
+    def modem():
+        while not stop:
+            try:
+                if os.read(master, 16).startswith(b"\xe0\x03\x00"):
+                    os.write(master, b"\xe0\x05\x00\x01\x02")
+            except OSError:
+                return
+    t = threading.Thread(target=modem, daemon=True)
+    t.start()
+    try:
+        assert fw.mmdvm_answers(path, 1.0)
+    finally:
+        stop.append(1)
+        os.close(master)
+        os.close(slave)
+    assert not fw.mmdvm_answers("/dev/does-not-exist", 0.2)
