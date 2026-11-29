@@ -1,9 +1,15 @@
 """
-Live data from MMDVMHost and DMRGateway via MQTT (mosquitto on localhost).
+Live data of the radio part.
 
-MMDVMHost publishes JSON on ``mmdvm/json`` (calls, mode, modem, BER, RSSI) and
-log lines on ``mmdvm/log``; DMRGateway publishes ``dmr-gateway/json``
-(connection to the DMR server) and ``dmr-gateway/log``.
+N8-Hotspot 2.0: the own radio service ``n8radio`` sends its events over a Unix socket
+(``data/radio.sock``) with the same topics MMDVMHost and DMRGateway used on MQTT:
+``mmdvm/json`` (calls, mode, modem, BER, RSSI, talker alias, GPS), ``mmdvm/log``,
+``dmr-gateway/json`` (connection to the DMR server), ``dmr-gateway/log``, plus
+``n8radio/state`` (full state) and ``n8radio/cal`` (calibration).
+
+Legacy 1.x (until the old parts are cleaned up): the same topics from MMDVMHost/DMRGateway via
+MQTT (mosquitto on localhost).
+
 Every finished call is stored in SQLite (table ``calls``).
 """
 from __future__ import annotations
@@ -44,6 +50,10 @@ class Live:
         self.last_gateway = 0.0
         self.logs: Deque[Dict[str, Any]] = deque(maxlen=500)
         self.last_heard: List[Dict[str, Any]] = []
+        self.positions: Deque[Dict[str, Any]] = deque(maxlen=50)
+        self.radio: Dict[str, Any] = {}           # last n8radio/state
+        self.cal: Dict[str, Any] = {}             # last n8radio/cal
+        self.feed = "mqtt"
         self._client = None
         self._load_last_heard()
 
@@ -78,8 +88,28 @@ class Live:
             "mqtt": self.mqtt_connected, "modem": self.modem, "mode": self.mode, "link": self.link,
             "slots": {str(k): v for k, v in self.slots.items()},
             "mmdvm_seen": self.last_mmdvm, "gateway_seen": self.last_gateway, "now": now,
-            "last_heard": self.last_heard[:30],
+            "last_heard": self.last_heard[:30], "feed": self.feed, "positions": list(self.positions)[:20],
         }
+
+    # ------------------------------------------------------------ n8radio (Unix socket)
+    def start_radio(self, loop: asyncio.AbstractEventLoop, client) -> None:
+        """Events of the radio service; reconnects by itself."""
+        self.loop = loop
+        self.feed = "n8radio"
+        asyncio.ensure_future(client.events(self.handle_radio, self._set_mqtt))
+
+    def handle_radio(self, topic: str, payload) -> None:
+        if topic == "n8radio/state" and isinstance(payload, dict):
+            self.radio = payload
+            self.last_mmdvm = time.time()
+            return
+        if topic == "n8radio/cal" and isinstance(payload, dict):
+            self.cal = payload
+            self.emit({"type": "radiocal", "cal": payload})
+            return
+        if topic.endswith("/json") and isinstance(payload, dict):
+            payload = json.dumps(payload)
+        self.handle(topic, payload if isinstance(payload, (str, bytes)) else str(payload))
 
     # ------------------------------------------------------------ MQTT
     def start_mqtt(self, loop: asyncio.AbstractEventLoop, host: str = "127.0.0.1", port: int = 1883) -> None:
@@ -125,7 +155,11 @@ class Live:
             fn(*args)
 
     def _set_mqtt(self, ok: bool) -> None:
+        if ok == self.mqtt_connected:
+            return
         self.mqtt_connected = ok
+        if not ok and self.feed == "n8radio":
+            self.modem = {"open": None}
         self.emit({"type": "status", "status": self.snapshot()})
 
     # ------------------------------------------------------------ parsing
@@ -240,6 +274,33 @@ class Live:
             self.modem = {**b, "source": "mmdvm"}
             self.emit({"type": "status", "status": self.snapshot()})
             return
+        if kind == "TA":
+            call = self.slots.get(int(b.get("slot", 0) or 0))
+            text = str(b.get("text", "")).strip()[:40]
+            if call and text and int(b.get("src_id") or 0) == call["src_id"]:
+                call["talker_alias"] = text
+                if not call.get("callsign") or call["callsign"].isdigit():
+                    call["callsign"] = text.split(" ")[0][:10]
+                self.emit({"type": "slot", "slot": int(b["slot"]), "call": call})
+            return
+        if kind == "GPS":
+            try:
+                lat, lon = float(b["lat"]), float(b["lon"])
+            except (KeyError, TypeError, ValueError):
+                return
+            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                return
+            src = int(b.get("src_id") or 0)
+            info = self.lookup(src)
+            pos = {"ts": time.time(), "src_id": src, "callsign": info.get("callsign", "") or str(b.get("callsign", "")),
+                   "lat": round(lat, 5), "lon": round(lon, 5), "source": b.get("source", "rf")}
+            self.positions.appendleft(pos)
+            call = self.slots.get(int(b.get("slot", 0) or 0))
+            if call and call["src_id"] == src:
+                call["gps"] = {"lat": pos["lat"], "lon": pos["lon"]}
+                self.emit({"type": "slot", "slot": int(b["slot"]), "call": call})
+            self.emit({"type": "position", "position": pos})
+            return
         if kind in ("BER", "RSSI") and b.get("mode") == "DMR":
             call = self.slots.get(int(b.get("slot", 0)))
             if call:
@@ -253,6 +314,9 @@ class Live:
             return
         if action in ("start", "late_entry") and b.get("source") == "rf" and self.modem.get("open") is None:
             self.modem = {"open": True, "source": "rf"}             # Funk empfangen → Modem offen
+        if action == "rejected":
+            self._log("mmdvm", f"RF from {b.get('src_id')} to {b.get('dst_id')} rejected: {b.get('reason', '')}")
+            return
         if action in ("start", "late_entry"):
             cur = self.slots.get(slot)
             if cur and (cur["src_id"] != b.get("src_id") or cur["dst_id"] != b.get("dst_id")):

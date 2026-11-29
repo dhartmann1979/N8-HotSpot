@@ -38,7 +38,9 @@ def test_public_view_and_admin(client):
     r = client.post("/api/admin/settings", json={"changes": {"dashboard.public": False, "station.callsign": "DL1ABC"}}, headers=H)
     assert r.status_code == 200 and "station.callsign" in r.json()["changed"]
     files = client.get("/api/admin/config-files").json()
-    assert "Callsign=DL1ABC" in files["MMDVM-Host.ini"] and "Password=••••••••" in files["DMRGateway.ini"]
+    radio = files["n8radio.json"]
+    assert '"callsign": "DL1ABC"' in radio and '"password": "••••••••"' in radio
+    assert "MMDVM-Host.ini" not in files                                   # 2.0 writes no ini files any more
     client.post("/api/auth/logout", json={}, headers=H)
     assert client.get("/api/live").status_code == 401                  # private now
     assert client.get("/api/info").json()["login_required"] is True

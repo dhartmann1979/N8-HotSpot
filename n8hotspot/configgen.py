@@ -1,15 +1,17 @@
 """
-Builds MMDVM-Host.ini and DMRGateway.ini from the settings.
+Builds the configuration of the radio part from the settings.
 
-Current MMDVMHost and DMRGateway (g4klx) log via MQTT and connect to a DMR
-server only through DMRGateway:
+N8-Hotspot 2.0 (default): one JSON file for the own radio service ``n8radio``
 
-    modem ── MMDVMHost ──(UDP 62032/62031)── DMRGateway ──(HomeBrew)── DMR server
-                 │                                │
-                 └──────────── MQTT (mosquitto) ──┴──> N8-Hotspot (live data)
+    modem ── n8radio ──(HomeBrew)── DMR server          n8radio.json
+                └── Unix socket ──> N8-Hotspot (live data, calibration, firmware)
+
+Legacy (1.x, kept for a rollback until ``n8-admin.sh cleanup-legacy``): MMDVM-Host.ini and
+DMRGateway.ini for MMDVMHost and DMRGateway (g4klx), live data via MQTT (mosquitto).
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 from collections import OrderedDict
@@ -145,17 +147,65 @@ def gateway_ini(s: Dict, data_dir: Path) -> str:
     return render(ini, "DMRGateway.ini")
 
 
+def radio_config(s: Dict) -> Dict:
+    """n8radio.json: everything the radio service needs, nothing else (no web or user data)."""
+    duplex = bool(s["modem.duplex"])
+    blocked = [int(x) for x in re.split(r"[ ,;]+", s.get("dmr.blocked_ids") or "") if x.isdigit()]
+    return {
+        "version": 1,
+        "station": {"callsign": s["station.callsign"], "dmr_id": int(s["station.dmr_id"]), "hotspot_id": hotspot_id(s),
+                    "latitude": s["station.latitude"], "longitude": s["station.longitude"], "height": s["station.height"],
+                    "location": s["station.location"] or "Hotspot", "description": s["station.description"] or "N8 Hotspot",
+                    "url": s["station.url"] or "", "power": s["station.power"]},
+        "modem": {"port": s["modem.port"], "speed": int(s["modem.speed"]), "duplex": duplex,
+                  "rx_freq": s["modem.rx_freq"], "tx_freq": s["modem.tx_freq"] if duplex else s["modem.rx_freq"],
+                  "rx_offset": s["modem.rx_offset"], "tx_offset": s["modem.tx_offset"], "rx_level": s["modem.rx_level"],
+                  "tx_level": s["modem.tx_level"], "rf_level": s["modem.rf_level"], "tx_invert": bool(s["modem.tx_invert"]),
+                  "rx_invert": bool(s["modem.rx_invert"]), "ptt_invert": bool(s["modem.ptt_invert"]),
+                  "tx_delay": s["modem.tx_delay"], "dmr_delay": s["modem.dmr_delay"]},
+        "network": {"enabled": bool(s["network.enabled"]), "name": s["network.name"] or "N8schicht",
+                    "host": s["network.host"], "port": s["network.port"], "password": s["network.password"],
+                    "options": (s.get("network.options") or "").strip(), "jitter": s["network.jitter"]},
+        "dmr": {"color_code": s["dmr.color_code"], "slot1": duplex and bool(s["dmr.slot1"]), "slot2": bool(s["dmr.slot2"]),
+                "self_only": bool(s["dmr.self_only"]), "talker_alias": bool(s["dmr.talker_alias"]),
+                "call_hang": s["dmr.call_hang"], "tx_hang": s["dmr.tx_hang"], "timeout": s["dmr.timeout"],
+                "cw_id": bool(s["dmr.cw_id"]), "blocked_ids": blocked},
+        "gps": {"source": s.get("gps.source", "fixed"), "device": s.get("gps.device", ""), "speed": int(s.get("gps.speed", 9600)),
+                "host": s.get("gps.host", "127.0.0.1"), "port": int(s.get("gps.port", 2947))},
+        "aprs": {"enabled": bool(s.get("aprs.enabled")), "ssid": s.get("aprs.ssid", "15"),
+                 "server": s.get("aprs.server", "euro.aprs2.net"), "port": int(s.get("aprs.port", 14580)),
+                 "passcode": s.get("aprs.passcode", ""), "symbol": s.get("aprs.symbol", "/r"),
+                 "comment": s.get("aprs.comment", ""), "beacon": bool(s.get("aprs.beacon", True)),
+                 "radio_positions": bool(s.get("aprs.radio_positions", True)), "radio_ssid": s.get("aprs.radio_ssid", "7")},
+    }
+
+
+def radio_json(s: Dict) -> str:
+    return json.dumps(radio_config(s), indent=2, ensure_ascii=False) + "\n"
+
+
 def _write(path: Path, text: str) -> bool:
     if path.exists() and path.read_text(encoding="utf-8") == text:
         return False
     tmp = path.with_suffix(path.suffix + ".tmp")
     tmp.write_text(text, encoding="utf-8")
-    os.chmod(tmp, 0o640)            # contains the DMR server password
+    os.chmod(tmp, 0o600)            # contains the DMR server password
     os.replace(tmp, path)
     return True
 
 
+def legacy_active(data_dir: Path) -> bool:
+    """The 1.x radio part (MMDVMHost/DMRGateway) is still the one in use: ``data/backend`` says legacy."""
+    try:
+        return (data_dir / "backend").read_text().strip() == "legacy"
+    except OSError:
+        return False
+
+
 def write_all(s: Dict, data_dir: Path) -> Dict[str, bool]:
     data_dir.mkdir(parents=True, exist_ok=True)
-    return {"MMDVM-Host.ini": _write(data_dir / "MMDVM-Host.ini", mmdvm_ini(s, data_dir)),
-            "DMRGateway.ini": _write(data_dir / "DMRGateway.ini", gateway_ini(s, data_dir))}
+    out = {"n8radio.json": _write(data_dir / "n8radio.json", radio_json(s))}
+    if legacy_active(data_dir) or (data_dir / "MMDVM-Host.ini").exists():
+        out["MMDVM-Host.ini"] = _write(data_dir / "MMDVM-Host.ini", mmdvm_ini(s, data_dir))
+        out["DMRGateway.ini"] = _write(data_dir / "DMRGateway.ini", gateway_ini(s, data_dir))
+    return out

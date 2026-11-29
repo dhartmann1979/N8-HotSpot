@@ -12,7 +12,6 @@ sys.path.insert(0, str(ROOT))
 
 from n8hotspot import configgen, stats  # noqa: E402
 from n8hotspot.auth import Auth, AuthError, DEFAULT_PASSWORD, DEFAULT_USER  # noqa: E402
-from n8hotspot.calib import CalSession  # noqa: E402
 from n8hotspot.db import DB  # noqa: E402
 from n8hotspot.idlist import IdList, parse_csv  # noqa: E402
 from n8hotspot.live import Live  # noqa: E402
@@ -70,7 +69,14 @@ def test_settings_and_ini(db, tmp_path):
     st.update({"network.password": ""})                         # empty = keep
     assert st.get("network.password") == "geheim"
     files = configgen.write_all(s, tmp_path)
-    assert all(files.values())
+    assert files == {"n8radio.json": True}                    # 2.0: only the radio service file
+    r = json.loads((tmp_path / "n8radio.json").read_text())
+    assert r["station"]["hotspot_id"] == 262123407 and r["modem"]["rx_freq"] == 433612500
+    assert r["network"]["password"] == "geheim" and r["dmr"]["slot1"] is False
+    assert oct((tmp_path / "n8radio.json").stat().st_mode & 0o777) == "0o600"
+    (tmp_path / "backend").write_text("legacy\n")              # 1.x still in use: the ini files follow
+    files = configgen.write_all(s, tmp_path)
+    assert files["MMDVM-Host.ini"] and files["DMRGateway.ini"]
     m = (tmp_path / "MMDVM-Host.ini").read_text()
     g = (tmp_path / "DMRGateway.ini").read_text()
     assert "Id=262123407" in m and "RXFrequency=433612500" in m and "TXFrequency=433612500" in m
@@ -78,7 +84,7 @@ def test_settings_and_ini(db, tmp_path):
     assert "Duplex=0" in m and "Slot1=0" in m
     assert "Address=dmr.die-n8schicht.de" in g and "Password=geheim" in g and "Options=TS2=262" in g
     assert g.count("PassAllTG=") == 2
-    assert configgen.write_all(s, tmp_path) == {"MMDVM-Host.ini": False, "DMRGateway.ini": False}
+    assert configgen.write_all(s, tmp_path) == {"n8radio.json": False, "MMDVM-Host.ini": False, "DMRGateway.ini": False}
     assert tg_names("262 = Deutschland\n# x\n91: World")[91] == "World"
 
 
@@ -157,21 +163,3 @@ def test_idlist(db, tmp_path):
     assert list(parse_csv(b"RADIO_ID,CALLSIGN,FIRST_NAME,LAST_NAME,CITY,STATE,COUNTRY\n1234567,DB0X,Rep,,,,Germany\n"))[0][1] == "DB0X"
 
 
-# ---------------------------------------------------------------- calibration with the stand-in program
-def test_calibration_fake():
-    async def run():
-        events = []
-        cal = CalSession(f"{sys.executable} {ROOT / 'tools' / 'fake_mmdvmcal.py'}", events.append)
-        await cal.start("/dev/null", 115200, 438800000)
-        await cal.key("b")
-        await asyncio.sleep(1.2)
-        s = cal.snapshot()
-        assert s["running"] and s["mode"].startswith("BER Test Mode") and s["ber"] is not None
-        for _ in range(7):
-            await cal.key("f")
-            await asyncio.sleep(0.1)
-        await asyncio.sleep(0.8)
-        assert cal.snapshot()["offset"] == -350
-        await cal.stop()
-        assert not cal.snapshot()["running"]
-    asyncio.run(run())

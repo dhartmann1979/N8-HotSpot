@@ -1,7 +1,7 @@
 """
 Demo mode (N8HS_DEMO=1): realistic traffic without a modem.
 
-Feeds the same MQTT JSON messages that MMDVMHost and DMRGateway publish into
+Feeds the same JSON messages that the radio service n8radio publishes into
 the live data, and fills the statistics with a few days of calls.
 """
 from __future__ import annotations
@@ -112,7 +112,7 @@ async def run(live: Live) -> None:
 
     ts = lambda: time.strftime("%Y-%m-%d %H:%M:%S.000", time.gmtime())
     pub("mmdvm/log", f"I: {ts()} MMDVM-Host is starting")
-    pub("mmdvm/json", {"Modem": {"open": True, "protocol": 1, "description": "MMDVM_HS_Hat-v1.6.1 20230805 14.7456MHz ADF7021 FW by CA6JAU",
+    pub("mmdvm/json", {"Modem": {"open": True, "protocol": 1, "description": "MMDVM_HS_Hat-v1.6.0-N8.1.0.0 20261129 14.7456MHz ADF7021 N8-DMR-Modem",
                                  "modes": ["D-Star", "DMR", "YSF", "P25", "NXDN", "POCSAG"], "connection": "uart",
                                  "port": "/dev/ttyAMA0", "speed": 115200}})
     pub("dmr-gateway/json", {"status": {"message": "Opening DMR Network: N8schicht"}})
@@ -155,3 +155,86 @@ async def run(live: Live) -> None:
             pub("mmdvm/log", f"M: {ts()} DMR Slot 2, received network end of voice transmission from {st[1]} to TG {tg}, {dur:.1f} seconds, {loss:.0f}% packet loss, BER: 0.0%")
         await asyncio.sleep(1.5)
         pub("mmdvm/json", {"MMDVM": {"mode": "Idle"}})
+
+
+# ------------------------------------------------------------------ demo radio (calibration, firmware page)
+class DemoRadio:
+    """The real radio service against the modem and master simulators, so calibration and the modem
+    pages work in demo mode exactly as on a hotspot. Call traffic still comes from ``run`` above."""
+
+    def __init__(self):
+        self.sim = None
+        self.master = None
+        self.transport = None
+        self.service = None
+        self.tasks: list = []
+
+
+async def start_radio(data_dir, settings, live: Live) -> DemoRadio:
+    from pathlib import Path
+    from . import configgen
+    from .radio.ipc import IPCClient
+    from .radio.service import RadioService
+    from .radio.sim import MasterSim, ModemSim, voice_call
+
+    loop = asyncio.get_running_loop()
+    d = DemoRadio()
+    d.master = MasterSim("demo")
+    d.transport, _ = await loop.create_datagram_endpoint(lambda: d.master, local_addr=("127.0.0.1", 0))
+    mport = d.transport.get_extra_info("sockname")[1]
+    d.sim = ModemSim(duplex=bool(settings.get("modem.duplex")), true_offset=175)
+    d.sim.start()
+    s = dict(settings)
+    s.setdefault("station.dmr_id", 0)
+    if not int(s.get("station.dmr_id") or 0):
+        s["station.dmr_id"] = OWN[0]
+    if not s.get("station.callsign"):
+        s["station.callsign"] = OWN[1]
+    cfg = configgen.radio_config(s)
+    cfg["modem"].update({"port": d.sim.path, "rx_offset": 0, "tx_offset": 0})
+    cfg["network"].update({"enabled": True, "host": "127.0.0.1", "port": mport, "password": "demo"})
+    cfg["aprs"]["enabled"] = False
+    if cfg["gps"]["source"] not in ("fixed", "off"):
+        cfg["gps"]["source"] = "fixed"
+    data_dir = Path(data_dir)
+    cfgp = data_dir / "demo-n8radio.json"
+    cfgp.write_text(json.dumps(cfg))
+    os_sock = data_dir / "radio.sock"
+    d.service = RadioService(cfgp, os_sock)
+    d.tasks.append(asyncio.ensure_future(d.service.run()))
+
+    def only_radio(topic, payload):
+        if topic.startswith("n8radio/"):            # calls come from the demo feed above
+            live.handle_radio(topic, payload)
+
+    client = IPCClient(str(os_sock))
+    d.tasks.append(asyncio.ensure_future(client.events(only_radio, lambda ok: None)))
+
+    async def keyed_radio():
+        """While the RX calibration runs, a radio keeps transmitting on the hotspot frequency."""
+        cc = int(cfg["dmr"]["color_code"])
+        while True:
+            await asyncio.sleep(0.3)
+            if (live.cal or {}).get("mode") == "rx":
+                await d.sim.play(voice_call(OWN[0], 262, cc, superframes=6))
+
+    d.tasks.append(asyncio.ensure_future(keyed_radio()))
+    return d
+
+
+async def stop_radio(d) -> None:
+    if not d:
+        return
+    if d.service:
+        d.service._stop.set()
+    for t in d.tasks[1:]:
+        t.cancel()
+    if d.tasks:
+        try:
+            await asyncio.wait_for(d.tasks[0], 5)
+        except (asyncio.TimeoutError, asyncio.CancelledError, Exception):
+            pass
+    if d.sim:
+        d.sim.close()
+    if d.transport:
+        d.transport.close()
