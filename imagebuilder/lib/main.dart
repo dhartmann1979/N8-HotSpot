@@ -3,6 +3,7 @@
 //
 //   flutter run -d linux|windows|macos
 //   N8IB_SHOTS=<ordner> → Screenshots aller Schritte (Demo-Daten), dann Ende
+//   N8IB_SELFTEST=<image.img.xz> → echter Bau in der App mit dieser Datei, Ende mit 0/1
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -117,9 +118,13 @@ class AppState extends ChangeNotifier {
       final r = await _builder!.run();
       result = r.image;
       state = BuildState.done;
-    } catch (e) {
-      error = e.toString();
-      log.add('✗ $error');
+    } catch (e, st) {
+      // kurze Meldung für die Anzeige, alles Weitere ins Protokoll
+      final full = e.toString().trim();
+      final first = full.split('\n').first;
+      error = first.length > 300 ? '${first.substring(0, 300)} …' : first;
+      log.add('✗ $full');
+      log.add(st.toString().split('\n').take(8).join('\n'));
       state = BuildState.failed;
     }
     _builder = null;
@@ -152,8 +157,11 @@ class _HomeState extends State<Home> {
     super.initState();
     app.addListener(() => setState(() {}));
     final shots = Platform.environment['N8IB_SHOTS'];
+    final selftest = Platform.environment['N8IB_SELFTEST'];
     if (shots != null && shots.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _screenshots(shots));
+    } else if (selftest != null && selftest.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _selftest(selftest));
     } else {
       app.init();
     }
@@ -323,6 +331,30 @@ class _HomeState extends State<Home> {
     final img = await b.toImage(pixelRatio: 2);
     final png = await img.toByteData(format: ui.ImageByteFormat.png);
     File('$dir/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+  }
+
+  /// Selbsttest: derselbe Weg wie der Knopf „Image bauen“, nur mit lokaler Datei.
+  Future<void> _selftest(String image) async {
+    app
+      ..cacheDir = File(image).parent.path
+      ..cfg.board = 'RPi234'
+      ..cfg.modem = 'hs_hat'
+      ..cfg.hostname = 'n8-hotspot'
+      ..cfg.password = 'selbsttest1'
+      ..cfg.callsign = 'DL1ABC'
+      ..cfg.dmrId = '2621234'
+      ..cfg.freq = '446.1938'
+      ..cfg.localImage = image
+      ..cfg.outDir = File(image).parent.path;
+    app.go(4);
+    await app.build();
+    for (final l in app.log) {
+      stdout.writeln(l);
+    }
+    final shots = Platform.environment['N8IB_SELFTEST_SHOT'];
+    if (shots != null && shots.isNotEmpty) await _shot(shots, '07-fertig-echt');
+    stdout.writeln(app.state == BuildState.done ? 'SELBSTTEST OK: ${app.result}' : 'SELBSTTEST FEHLER: ${app.error}');
+    exit(app.state == BuildState.done ? 0 : 1);
   }
 
   Future<void> _screenshots(String dir) async {

@@ -199,20 +199,29 @@ class ImageBuilder {
           '${_mb(n)}${expected > 0 ? ' von ${_mb(expected)}' : ''}');
     });
     try {
-      await Isolate.run(() {
-        final input = InputFileStream(src);
-        final output = OutputFileStream(out);
-        try {
-          final ok = XZDecoder().decodeStream(input, output, verify: true);
-          if (!ok) throw FatError('xz: Image beschädigt');
-        } finally {
-          input.closeSync();
-          output.closeSync();
-        }
-      });
+      await unxzFile(src, out);
     } finally {
       timer.cancel();
     }
+  }
+}
+
+/// Entpackt [src] (.xz) nach [out] in einem eigenen Isolate.
+///
+/// Top-Level, damit der Isolate-Closure nur die beiden Pfade einfängt – ein
+/// Closure in einer Methode nähme `this` samt Callbacks, Timer und Completer
+/// mit, und Dart verweigert das Senden („object is unsendable“).
+Future<void> unxzFile(String src, String out) => Isolate.run(() => _decodeXz(src, out));
+
+void _decodeXz(String src, String out) {
+  final input = InputFileStream(src);
+  final output = OutputFileStream(out);
+  try {
+    final ok = XZDecoder().decodeStream(input, output, verify: true);
+    if (!ok) throw FatError('xz: Image beschädigt');
+  } finally {
+    input.closeSync();
+    output.closeSync();
   }
 }
 

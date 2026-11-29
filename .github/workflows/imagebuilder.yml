@@ -66,7 +66,7 @@ jobs:
         with: { channel: stable, flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - name: Linux-Pakete
         if: matrix.target == 'linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libgtk-3-dev xvfb
+        run: sudo apt-get update -q && sudo apt-get install -y -q ninja-build libgtk-3-dev xvfb dosfstools mtools xz-utils
       - name: Version
         id: v
         env: { TAG_IN: '${{ inputs.tag }}' }
@@ -85,6 +85,10 @@ jobs:
           cp ../LICENSE "$B/LICENSE.txt"
           N="N8-Image-Builder-${{ steps.v.outputs.version }}-linux-x64"
           mkdir -p dist && mv "$B" "dist/$N" && tar -C dist -czf "dist/$N.tar.gz" "$N"
+          # Selbsttest: echter Bau in der fertigen App mit einem kleinen Test-Image
+          T="$(mktemp -d)" && ./tool/make_test_image.sh "$T/DietPi_RPi234-ARMv8-Trixie.img.xz"
+          N8IB_SELFTEST="$T/DietPi_RPi234-ARMv8-Trixie.img.xz" xvfb-run -a -s "-screen 0 1400x900x24" "dist/$N/n8_imagebuilder" | tee "$T/log.txt"
+          grep -q 'SELBSTTEST OK' "$T/log.txt"
           # Screenshots der Linux-Fassung als Artefakt
           N8IB_SHOTS="$PWD/dist/screenshots" xvfb-run -a -s "-screen 0 1400x900x24" "dist/$N/n8_imagebuilder" || true
       - name: Packen (Windows)

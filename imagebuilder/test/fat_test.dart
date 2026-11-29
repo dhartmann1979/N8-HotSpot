@@ -2,6 +2,7 @@
 // in ein Image mit MBR oder GPT gesetzt, dann mit patchImage beschrieben und
 // mit fsck.fat und mtools gegengeprüft. Ohne dosfstools/mtools werden diese
 // Tests übersprungen.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -286,8 +287,14 @@ void main() {
     if (r.exitCode != 0) return;
     final out = Directory('${tmp.path}/out')..createSync();
     final steps = <String>{};
+    // wie in der App: Rückrufe hängen an Objekten, die nicht in ein Isolate dürfen (Completer, Widgets …)
+    final unsendable = Completer<void>();
     final c = cfg()..localImage = '${img.path}.xz'..outDir = out.path;
-    final res = await ImageBuilder(c, template: template, cacheDir: tmp.path, progress: (s, f, d) => steps.add(s)).run();
+    final res = await ImageBuilder(c, template: template, cacheDir: tmp.path, log: (l) => unsendable.isCompleted,
+        progress: (s, f, d) {
+      steps.add(s);
+      unsendable.isCompleted;
+    }).run();
     expect(File(res.image).lengthSync(), (139264 + 65536 + 64) * 512);
     expect(res.files, contains('Automation_Custom_Script.sh'));
     expect(steps, contains('Image einrichten'));

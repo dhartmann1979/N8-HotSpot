@@ -4,6 +4,23 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.7.2] – 2026-11-29
+
+### 🛠️ Image-Builder: „Image bauen“ bricht nicht mehr sofort ab
+
+Beim Klick auf „Image bauen“ brach die App nach dem Download mit „object is unsendable … _AsyncCompleter“ ab. Das
+Entpacken der .img.xz lief in einem eigenen Isolate und nahm dabei versehentlich die ganze App mit (Fenster, Fortschritt,
+Rückrufe), was Dart nicht erlaubt.
+
+- **Entpacken repariert:** Das Isolate bekommt jetzt nur noch die beiden Dateipfade. Der Fortschritt läuft weiter wie
+  bisher.
+- **Kurze Fehlermeldung:** Die App zeigt bei einem Fehler nur noch die erste Zeile. Die ganze Meldung steht im Protokoll
+  darunter.
+- **Selbsttest in der echten App:** `N8IB_SELFTEST=<image.img.xz>` baut über denselben Weg wie der Knopf ein Image aus
+  einer lokalen Datei. Die CI prüft so bei jedem Release die fertige Linux-App mit einem Test-Image
+  (`imagebuilder/tool/make_test_image.sh`).
+- Test: Ganzer Bau mit Rückrufen, die nicht in ein Isolate dürfen (stellt den Fehler nach).
+
 ## [2.7.1] – 2026-11-29
 
 ### 🛡️ Kalibrierung abgesichert – kein falscher Offset mehr durch die Auto-Suche

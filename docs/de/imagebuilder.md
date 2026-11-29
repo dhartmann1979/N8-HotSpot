@@ -314,6 +314,8 @@ flutter test                       # braucht dosfstools und mtools für die FAT-
 flutter run -d linux               # oder windows / macos
 flutter build linux --release --dart-define=N8_VERSION=$(cat ../VERSION)
 N8IB_SHOTS=/tmp/shots ./build/linux/x64/release/bundle/n8_imagebuilder   # Screenshots aller Schritte
+./tool/make_test_image.sh /tmp/t/DietPi_RPi234-ARMv8-Trixie.img.xz   # kleines Test-Image
+N8IB_SELFTEST=/tmp/t/DietPi_RPi234-ARMv8-Trixie.img.xz ./build/linux/x64/release/bundle/n8_imagebuilder   # echter Bau, Ende mit 0/1
 ```
 
 Ändert sich `image/Automation_Custom_Script.sh`, die Kopie in `imagebuilder/assets/` mitziehen
