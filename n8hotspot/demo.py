@@ -208,7 +208,7 @@ async def start_radio(data_dir, settings, live: Live) -> DemoRadio:
     cfgp.write_text(json.dumps(cfg))
     os_sock = data_dir / "radio.sock"
     d.service = RadioService(cfgp, os_sock)
-    d.tasks.append(asyncio.ensure_future(d.service.run()))
+    d.tasks.append(asyncio.ensure_future(d.service.run(handle_signals=False)))
 
     def only_radio(topic, payload):
         if topic.startswith("n8radio/"):            # calls come from the demo feed above

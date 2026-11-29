@@ -814,7 +814,7 @@ async function loadCal() {
             <h3 style="display:flex;justify-content:space-between;align-items:center"><span>Live</span> <span class="pill" id="calPill">stopped</span></h3>
             <div class="subt" id="calSub">Press Start</div>
             <div class="cal-ber none" id="calBer">–</div>
-            <div class="cal-off"><span id="calBerLabel">BER now</span> · <span class="cal-sig" id="calSig"></span> <span id="calRssi">–</span></div>
+            <div class="cal-off"><span id="calBerLabel">BER now</span> <span class="cal-sig" id="calSig"></span> <span id="calRssi">–</span></div>
             <svg class="cal-hist" id="calHist" viewBox="0 0 360 64" preserveAspectRatio="none"></svg>
             <div class="cal-offbox">
                 <div class="cal-off"><span id="calOffName">RX offset</span></div>
@@ -865,9 +865,9 @@ function renderCalState() {
     ['calBer', 'calHist'].forEach(i => $(i).classList.toggle('hidden', !rx));
     const ber = active && rx ? c.ber : null;
     const b = $('calBer'); b.className = 'cal-ber ' + berClass(ber); b.textContent = ber != null ? ber.toFixed(2) + ' %' : '–';
-    $('calBerLabel').textContent = T(rx ? 'BER now' : 'TX test signal');
-    $('calSig').className = 'cal-sig' + (active && c.signal ? ' on' : '');
-    $('calRssi').textContent = rx && c.rssi != null && c.signal ? c.rssi + ' dBm' : '';
+    $('calBerLabel').textContent = T(rx ? 'BER now' : 'TX test signal') + (rx ? ' ·' : '');
+    $('calSig').className = 'cal-sig' + (active && c.signal ? ' on' : '') + (rx ? '' : ' hidden');
+    $('calRssi').textContent = active && rx && c.rssi != null && c.signal ? c.rssi + ' dBm' : '';
     if (active && rx && c.signal && ber != null) { CAL.hist.push(ber); if (CAL.hist.length > 60) CAL.hist.shift(); }
     calDrawHist();
     // offset
@@ -878,7 +878,7 @@ function renderCalState() {
     $('calSweep').classList.toggle('hidden', !rx);
     $('calSweep').disabled = !!sweeping || (active && !rx);
     $('calSweep').textContent = T(sweeping ? '🔎 Searching …' : '🔎 Find automatically');
-    calDrawSweep(c.sweep);
+    calDrawSweep(rx ? c.sweep : null);
 }
 function calDrawHist() {
     const svg = $('calHist'); if (!svg) return;
@@ -967,7 +967,7 @@ async function loadFirmware() {
                 <div class="k">Port</div><div class="v mono">${esc(d.port)} · ${d.usb ? 'USB' : 'GPIO'}</div>
                 <div class="k">Operation</div><div class="v">${d.duplex ? 'Duplex' : 'Simplex'}</div>
                 ${n8 ? `<div class="k">Running for</div><div class="v">${fmtDur(n8.uptime)}</div>
-                <div class="k">Last reset</div><div class="v">${esc(n8.reset_cause)}${n8.watchdog ? ' · watchdog on' : ''}</div>
+                <div class="k">Last reset</div><div class="v"><span>${esc(n8.reset_cause)}</span>${n8.watchdog ? ' · <span>watchdog on</span>' : ''}</div>
                 <div class="k">Buffer overflows</div><div class="v">RX ${n8.rx_overflows} · TX ${n8.tx_overflows} · frame errors ${n8.frame_errors}</div>` : ''}
             </div>
             ${!d.suitable && m.description ? `<div class="note warn" style="margin-top:12px">⚠️ <span>This modem does not report an ADF7021 – N8-DMR-Modem is only for MMDVM_HS boards (hotspot boards with ADF7021).</span></div>` : ''}

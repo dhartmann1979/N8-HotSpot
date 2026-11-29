@@ -341,7 +341,8 @@ class RadioService:
             h(name, fn)
 
     # ------------------------------------------------------------ main
-    async def run(self) -> None:
+    async def run(self, handle_signals: bool = True) -> None:
+        """Until SIGTERM/SIGINT (or ``_stop``). Inside another program (demo mode) that program keeps its signals."""
         self.cfg = self.load()
         await self.ipc.start()
         logging.getLogger("n8radio").addHandler(LogBridge(self))
@@ -349,7 +350,7 @@ class RadioService:
         await self._start_parts()
         log.info(f"n8radio {VERSION} started")
         loop = asyncio.get_running_loop()
-        for sig in (signal.SIGTERM, signal.SIGINT):
+        for sig in ((signal.SIGTERM, signal.SIGINT) if handle_signals else ()):
             try:
                 loop.add_signal_handler(sig, self._stop.set)
             except (NotImplementedError, RuntimeError):

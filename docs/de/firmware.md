@@ -1,0 +1,63 @@
+# 📟 Modem-Firmware (N8-DMR-Modem)
+
+[← Übersicht](../../readme.md) · [Installation](installation.md) · [Live & Statistik](bedienung.md) · [Adminbereich](adminbereich.md) · [Updates](updates.md) · [Kalibrierung](kalibrierung.md) · **Modem-Firmware** · [GPS & D-APRS](gps-aprs.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
+
+---
+
+N8-Hotspot 2.0 bringt eine eigene Firmware für Hotspot-Boards mit STM32F103 und ADF7021 mit: **N8-DMR-Modem**, für **Simplex und Duplex**. Sie ist ein Fork von MMDVM_HS (CA6JAU), auf DMR reduziert und an vielen Stellen verbessert: stabilere Puffer, genauere Frequenz, Hardware-Watchdog und ein Diagnosebefehl. Alle Änderungen stehen in [`firmware/README.md`](../../firmware/README.md).
+
+Das serielle Protokoll bleibt das MMDVM-Protokoll. Die Firmware läuft deshalb auch mit MMDVMHost, Pi-Star oder WPSD (nur DMR), ein Rückweg ist jederzeit möglich.
+
+<p align="center"><img src="../images/admin-firmware.png" alt="Modem-Firmware" width="80%"></p>
+
+## Im Browser schreiben
+
+1. **Admin → Betrieb → Modem-Firmware.** Oben steht, was gerade am Modem-Port antwortet. Mit N8-DMR-Modem siehst du zusätzlich Laufzeit, letzten Neustart (z. B. *Watchdog*) und Pufferüberläufe.
+2. Die Variante, die zu deinem Board passt, ist vorgewählt und als **„passt zu deinem Modem“** markiert. Erkannt wird sie am Firmware-Text des Modems: Board-Name, TCXO (14,7456 oder 12,288 MHz), ein oder zwei ADF7021, GPIO oder USB. Wird nichts erkannt, wähle die Variante, die auf deinem Board steht.
+3. **⚡ Firmware schreiben**, Abfrage bestätigen. Der Fortschritt läuft rechts mit:
+   *Modem-Port freigeben → Bootloader → Löschen → Schreiben → Prüfen (Zurücklesen) → Neustart → Modem antwortet*.
+4. Nach etwa einer Minute meldet sich das Modem mit der neuen Firmware. Der Funkdienst übernimmt es wieder von selbst.
+
+<p align="center">
+  <img src="../images/firmware-flash.png" alt="Schreiben" width="45%">
+  &nbsp;
+  <img src="../images/firmware-done.png" alt="Fertig" width="45%">
+</p>
+
+> ✅ Jede Datei wird **vor** dem Löschen geprüft: Größe, Vektortabelle, Startadresse, bei mitgelieferten Dateien die SHA-256 aus `firmware/bin/manifest.json`. Nach dem Schreiben liest der Hotspot alles zurück und vergleicht es.
+>
+> 🛟 Der STM32-Bootloader steckt im ROM des Mikrocontrollers. Auch ein abgebrochenes Schreiben (Stromausfall) lässt sich immer wiederholen. Eine falsche TCXO-Variante ergibt nur eine falsche Frequenz und lässt sich durch erneutes Schreiben beheben.
+
+## Wie geschrieben wird
+
+| Board | Weg |
+|---|---|
+| GPIO-Boards (MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, Nano hotSPOT, D2RG, SkyBridge) | STM32-ROM-Bootloader über `/dev/ttyAMA0` (57600 Baud, 8E1, ST AN3155). BOOT0 an **GPIO 20**, Reset an **GPIO 21** – wie bei Pi-Star. Andere Pins: `N8HS_BOOT0` / `N8HS_NRST` in der Unit der Weboberfläche. |
+| USB-Boards (ZUMspot USB, NanoDV USB, LoneStar, Libre Kit) | Maple-Bootloader: Reset über die USB-Schnittstelle, dann `dfu-util` (Gerät 1eaf:0003). **Noch ohne Test an echter Hardware.** |
+
+## Eigene Datei
+
+Unter **📁 Eigene Datei** kannst du eine selbst gebaute `.bin` hochladen (höchstens 128 KB). Sie wird geprüft und mit ihrem Firmware-Text angezeigt. Erst dann kannst du sie schreiben. Ein ELF-, HEX- oder ZIP-Archiv wird abgelehnt, ebenso eine Datei für die falsche Startadresse (GPIO ab `0x08000000`, USB-Bootloader ab `0x08002000`).
+
+Selbst bauen:
+
+```bash
+sudo apt install gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+./firmware/build.sh hs_hat
+```
+
+## Von Hand (ohne Weboberfläche)
+
+```bash
+sudo systemctl stop n8radio
+sudo stm32flash -v -w /opt/n8hotspot/firmware/bin/n8-dmr-modem_hs_hat.bin -g 0x0 -R -i 20,-21,21:-20,21 /dev/ttyAMA0
+sudo systemctl start n8radio
+```
+
+## Lizenz
+
+N8-DMR-Modem steht wie MMDVM_HS unter der **GPL** (v2 oder später). Alle Copyright-Vermerke von MMDVM_HS (CA6JAU) und MMDVM (G4KLX) bleiben erhalten. Der vollständige Quellcode jeder mitgelieferten `.bin` liegt in [`firmware/N8-DMR-Modem`](../../firmware/N8-DMR-Modem), gebaut wird reproduzierbar mit `firmware/build.sh`. Die Nutzungsbedingungen von MMDVM_HS gelten weiter: **keine kommerzielle Nutzung**.
+
+---
+
+Weiter: [🛰️ GPS & D-APRS](gps-aprs.md)

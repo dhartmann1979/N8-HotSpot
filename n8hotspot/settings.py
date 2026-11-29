@@ -60,7 +60,7 @@ SECTIONS: List[Tuple[str, str, str]] = [
     ("aprs", "📍 D-APRS", "Positions to APRS-IS (aprs.fi)"),
     ("dashboard", "🌐 Dashboard", "Title, public view, ID list"),
     ("freeradioid", "🛡️ FreeRadioID.net", "Avatars, profiles and registered IDs"),
-    ("expert", "🧪 Expert", "Additional lines for the ini files"),
+    ("expert", "🧪 Expert", "Additional lines for the ini files of 1.x (only until the update switched over)"),
 ]
 
 FIELDS: List[Field] = [

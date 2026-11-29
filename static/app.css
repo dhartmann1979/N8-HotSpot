@@ -234,7 +234,8 @@ select option { background: #151b30; }
 .cal-sweep .best { stroke: var(--green); stroke-width: 2; stroke-dasharray: 4 3; }
 .cal-offbox { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--glass-border); }
 .cal-offbox input[type=range] { width: 100%; accent-color: var(--accent); }
-.cal-btns .btn { min-width: 52px; font-variant-numeric: tabular-nums; }
+.cal-btns { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 420px; margin-left: auto; margin-right: auto; }
+.cal-btns .btn { min-width: 0; padding-left: 4px; padding-right: 4px; font-variant-numeric: tabular-nums; }
 .note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; line-height: 1.45;
     background: rgba(90, 200, 250, 0.08); border: 1px solid rgba(90, 200, 250, 0.25); }
 .note.warn { background: rgba(255, 214, 10, 0.1); border-color: rgba(255, 214, 10, 0.35); }

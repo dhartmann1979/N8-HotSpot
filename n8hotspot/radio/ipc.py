@@ -99,7 +99,7 @@ class IPCServer:
             while True:
                 try:
                     line = await reader.readline()
-                except (asyncio.LimitOverrunError, ValueError):
+                except (asyncio.LimitOverrunError, ValueError, OSError):      # too long, or the client went away
                     break
                 if not line:
                     break
