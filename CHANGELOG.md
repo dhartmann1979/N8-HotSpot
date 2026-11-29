@@ -4,6 +4,38 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.7.0] – 2026-11-29
+
+### 💿 Neu: N8 Image-Builder – Hotspot-Image als Desktop-App für Linux, Windows und macOS
+
+- **Eigene App** (Dart/Flutter, Ordner `imagebuilder/`): baut ein fertiges N8-Hotspot-Image auf Basis von **DietPi** in einem
+  Assistenten mit fünf Schritten – **Board → Modem → Netzwerk & Zugang → Hotspot → Image bauen**. Ergebnis ist eine
+  `.img`-Datei für Raspberry Pi Imager oder balenaEtcher. Beim ersten Start richtet sich der Hotspot selbst ein.
+- **82 Boards in 7 Familien:** Raspberry Pi 1/Zero, 2, 3/4/Zero 2 W, 5/500 (wie WPSD) und alle weiteren Boards, für die DietPi
+  Images baut – Orange Pi, NanoPi/FriendlyELEC, Odroid, Radxa/ROCK, Pine64, Tinker Board, VisionFive 2 u. a. Suche, Familien,
+  Abzeichen für 40-Pin-Stecker und Architektur. Trixie (Debian 13) oder Bookworm; die App fragt die aktuelle Image-Liste bei
+  dietpi.com ab und weicht automatisch auf die vorhandene Version aus.
+- **27 Modems wie bei WPSD/Pi-Star:** MMDVM_HS_Hat (auch 12,288 MHz), Dual Hat, ZUMspot (RPi, USB, Libre, Dualband, Duplex),
+  Nano hotSPOT, NanoDV, D2RG, SkyBridge, MDO, Vyehs, DVMega, LoneStar, OpenGD77, Repeaterboards … – gruppiert nach GPIO/USB und
+  Simplex/Duplex, daraus die passende Voreinstellung (Port, Duplex, Zeitschlitz). Abzeichen **⚡ N8-DMR-Modem**, wenn es eine
+  Variante der eigenen Firmware gibt (geprüft gegen `firmware/bin/manifest.json`).
+- **Keine Root- oder Administratorrechte:** Die App liest MBR/GPT und schreibt direkt in das FAT12/16/32-Dateisystem der
+  Image-Datei – beim Pi in die Boot-Partition, bei allen anderen Boards in DietPis Partition **DIETPISETUP**. Eingerichtet werden
+  `dietpi.txt`, `dietpi-wifi.txt`, beim Pi mit GPIO-Modem `config.txt`/`cmdline.txt` (Pi 5: `dtparam=uart0=on`) und
+  `Automation_Custom_Script.sh` mit den Hotspot-Einstellungen, die nach dem Einlesen gelöscht werden.
+- **Sicher geladen:** Download von dietpi.com mit **SHA-256-Prüfsumme**, geladene Images werden wiederverwendet; xz-Entpacken in
+  reinem Dart (rund 15 s pro GB), Fortschritt und Protokoll in der App, Abbrechen jederzeit. Oder eine eigene `.img`/`.img.xz` wählen.
+- **N8-Look:** eigenes Logo im N8schicht-Logo-Set-Stil, App-Symbole für alle drei Systeme, Schriften IBM Plex Sans und
+  JetBrains Mono eingebaut. Die App merkt sich die Angaben, aber keine Passwörter.
+- **Release-Dateien:** GitHub Actions baut bei jeder Version `N8-Image-Builder-<version>-linux-x64.tar.gz` (mit
+  `install.sh` für das Startmenü), `…-windows-x64.zip` (mit Visual-C++-Laufzeit) und `…-macos.zip` und hängt sie mit
+  Prüfsummen an das Release.
+- **Anleitung mit Screenshots:** [docs/de/imagebuilder.md](docs/de/imagebuilder.md) – Download, Installation und erster Start je
+  System (SmartScreen unter Windows, Gatekeeper unter macOS), alle Schritte, Flashen, Board- und Modem-Tabelle, Fehlersuche.
+- Tests: echte Dateisysteme von `mkfs.fat` (FAT12 wie DIETPISETUP, FAT16, FAT32), MBR und GPT, geprüft mit `fsck.fat` und
+  `mtools`; lange Dateinamen, Dateien über viele Cluster, zweimal bauen ohne Doppelungen, WLAN-Passwort mit Sonderzeichen in
+  bash, ganzer Bau aus einer `.img.xz`.
+
 ## [2.6.0] – 2026-11-29
 
 ### ⚡ Automatische Kalibrierung: schnell über ±5 kHz · 📶 RSSI · 📡 TX-Testton wirklich auf Sendung
