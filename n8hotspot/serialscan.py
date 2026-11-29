@@ -176,7 +176,7 @@ def scan(speeds=(115200, 460800), do_probe: bool = True) -> List[Dict[str, Any]]
                     entry["status"] = "silent"
             except PermissionError:
                 entry["status"] = "no-permission"
-            except OSError as e:
+            except (OSError, termios.error) as e:        # termios.error is no OSError: e.g. EIO on a switched-off mini UART
                 entry.update(status="error", error=str(e))
         out.append(entry)
     return out

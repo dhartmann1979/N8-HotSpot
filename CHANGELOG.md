@@ -4,6 +4,32 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.1.1] – 2026-11-29
+
+### 🩹 Umstieg von 1.x, Update-Meldung, Live-Daten, Modem-Suche
+
+**Fehler:** Wer von 1.x auf 2.0 aktualisiert hat, bekam das Update noch vom alten Updater eingespielt. Der kannte die
+Umstellung nicht („Funk-Teil unverändert – MMDVMHost und DMRGateway laufen weiter“): DMRGateway meldete sich mit derselben ID
+am DMR-Server an und warf n8radio immer wieder hinaus (MSTNAK, neue Anmeldung alle 20–70 s), MMDVMHost startete in einer
+Schleife neu und griff dabei nach dem Modem. n8radio war außerdem nicht für den Systemstart eingeschaltet.
+
+- **Keep-Alive** bringt eine halbe Umstellung jetzt selbst zu Ende (jede Minute geprüft): MMDVMHost, DMRGateway und mosquitto
+  werden abgeschaltet (nicht entfernt – Rückfall bleibt möglich), `data/backend` auf `n8radio`, n8radio eingeschaltet und
+  neu gestartet. Ein gewollter Rückfall (`legacy`) bleibt unberührt.
+- **Rechte prüfen/korrigieren** (`n8-admin.sh check-perms` / `fix-perms`) meldet und behebt denselben Zustand.
+- Neuer Hook `n8_keepalive_extra` im N8 Admin-Kit.
+
+- **Update-Dialog:** meldete „Das Update wurde zurückgenommen“, obwohl es geklappt hatte. Er wartete nur 20 Sekunden auf den
+  Neustart; ein Update braucht aber oft eine Minute, und solange antwortete noch die alte Version. Jetzt endet das Warten erst,
+  wenn die neue Version antwortet oder das Ergebnis dieses Updates (`data/update.result`) vorliegt.
+- **Live-Daten brachen ab:** Der Empfang der Live-Daten von n8radio lief als Hintergrund-Task ohne feste Referenz und wurde vom
+  Garbage Collector beendet („keine Live-Daten vom Funkdienst“, Modem und DMR-Server in der Oberfläche falsch). Dasselbe für die
+  übrigen Hintergrundschleifen der Weboberfläche.
+- **Modem suchen:** „Internal Server Error“, wenn ein Port beim Abfragen einen Ein-/Ausgabefehler meldet (z. B. `/dev/ttyS0`
+  bei abgeschaltetem Mini-UART) – der Port wird jetzt als Fehler gelistet.
+- **Veraltete Skripte im Browser:** die eigenen Skripte und Stylesheets hatten seit 1.12.1 denselben Cache-Schlüssel, der Browser
+  behielt alte Fassungen (z. B. englische Texte mit „MMDVMHost“). Der Schlüssel ist jetzt immer die Programmversion.
+
 ## [2.1.0] – 2026-11-29
 
 ### 🔌 Firmware-Update über GPIO/UART wie bei WPSD · 🛠️ MMDVM-Repeaterboards

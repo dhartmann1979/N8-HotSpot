@@ -17,7 +17,7 @@
 #    n8-admin.sh crashes-clear          alle Befunde samt Protokollen löschen (bereinigen)
 #
 #  Projektdaten stehen in n8-admin.conf neben diesem Skript (Name, Dienste, Datenordner, Hooks: n8_layout, n8_version,
-#  n8_post_update, n8_sudo_extra, n8_restart, n8_check_extra, n8_fix_extra).
+#  n8_post_update, n8_sudo_extra, n8_restart, n8_check_extra, n8_fix_extra, n8_keepalive_extra).
 #  Aus dem Webinterface kommt der Aufruf per sudo aus der Sandbox des Dienstes (ProtectSystem: /etc schreibgeschützt);
 #  dann startet sich das Skript als kurzlebiger systemd-Dienst außerhalb der Sandbox neu.
 # =============================================================================
@@ -57,7 +57,7 @@ N8_CRASH_UNITS=(); N8_CRASH_KEEP=300
 N8_WEB_UNIT=""      # Dienst des Webinterfaces – muss sudo dürfen (NoNewPrivileges=no); leer = N8_MAIN_UNIT
 N8_APP_GROUP=root   # Gruppe des Programmverzeichnisses (z. B. die des Dienstes, wenn „andere“ gar nichts lesen sollen)
 APP=""; SVC_USER=""; STATE_DIR=""
-n8_layout() { :; }; n8_post_update() { :; }; n8_sudo_extra() { :; }; n8_check_extra() { :; }; n8_fix_extra() { :; }; n8_restart() { n8_restart_changed; }
+n8_layout() { :; }; n8_post_update() { :; }; n8_sudo_extra() { :; }; n8_check_extra() { :; }; n8_fix_extra() { :; }; n8_keepalive_extra() { :; }; n8_restart() { n8_restart_changed; }
 # shellcheck source=/dev/null
 . "$CONF"
 unit_val() { sed -n "s/^$2=//p" "/etc/systemd/system/$1" 2>/dev/null | head -1; }
@@ -889,6 +889,7 @@ do_keepalive() {
   local st="$STATE_DIR/keepalive.state" now ent u kind tgt label act healthy why fails last hour n rows="" sep="" allok=1 restarted=0
   now=$(date +%s)
   [[ "$(ka_conf enabled 1)" == 0 ]] && { ka_write "$now" "aus" ""; return 0; }
+  n8_keepalive_extra || true   # projekteigene Nacharbeiten (z. B. eine halbe Umstellung zu Ende bringen)
   local pause; pause=$(ka_conf paused_until 0); [[ "$pause" =~ ^[0-9]+$ ]] || pause=0
   # --- Internet
   local net=1 down_since back=""

@@ -577,11 +577,22 @@
                 step(1, 'run');
                 const t0 = Date.now();
                 let wentDown = false, seen = null;
+                // data/update.result of this run (written by n8-admin.sh at the very end, also after a rollback)
+                const result = async () => {
+                    try {
+                        const d = await (await fetch(o.resultUrl || '/api/admin/update-log', { credentials: 'same-origin', cache: 'no-store' })).json();
+                        const r = d && d.result;
+                        return r && r.time && r.time * 1000 >= t0 - 15000 ? r : null;
+                    } catch (e) { return null; }
+                };
                 await new Promise(r => setTimeout(r, 2500));
                 while (Date.now() - t0 < (o.timeout || 240000)) {
                     try {
                         seen = await o.version();
-                        if (wentDown || Date.now() - t0 > 20000 || (seen && o.to && String(seen).indexOf(o.to) >= 0)) break;
+                        if (wentDown || (seen && o.to && String(seen).indexOf(o.to) >= 0)) break;
+                        // fetching, packages and checks can take minutes before the service restarts: only a result
+                        // of this run ends the wait, not a fixed time (else a slow update was shown as rolled back)
+                        if (Date.now() - t0 > 20000 && await result()) break;
                     } catch (e) { wentDown = true; }
                     await new Promise(r => setTimeout(r, 2000));
                 }
@@ -591,9 +602,10 @@
                 if (seen == null) { step(2, 'bad'); finish(false, esc(t('Der Dienst antwortet noch nicht. Bitte in ein paar Minuten neu laden oder das Update-Protokoll ansehen.'))); return; }
                 if (o.to && String(seen).indexOf(o.to) < 0 && o.from && String(seen).indexOf(o.from) >= 0) {
                     // the version did not change: was it rolled back, or did the update not even start? (data/update.result)
-                    let r = null;
-                    try { const d = await (await fetch(o.resultUrl || '/api/admin/update-log', { credentials: 'same-origin', cache: 'no-store' })).json(); r = d && d.result; } catch (e) { r = null; }
-                    const fresh = r && !r.ok && r.time && r.time * 1000 >= t0 - 15000;
+                    const r = await result();
+                    if (r && r.ok) { step(2, 'done'); finish(true, esc(t('Update installiert. Die Seite wird neu geladen …')));
+                        if (o.reload !== false) setTimeout(() => location.reload(), 1800); return; }
+                    const fresh = r && !r.ok;
                     if (fresh && !/zurück/i.test(r.message || '')) {          // stopped before anything was changed
                         step(0, 'bad');
                         finish(false, esc(t('Nicht aktualisiert – es läuft unverändert die bisherige Version.')) + ' <b>' + esc(seen) + '</b><br>' + esc(t(r.message || ''))

@@ -277,9 +277,26 @@ def station_info() -> Dict[str, Any]:
 
 
 # ---------------------------------------------------------------- pages & public API
+_BG_TASKS: Set[asyncio.Task] = set()
+
+
+def _keep(task: asyncio.Task) -> asyncio.Task:
+    """asyncio holds tasks only weakly: background loops need a reference or the garbage collector ends them."""
+    _BG_TASKS.add(task)
+    task.add_done_callback(_BG_TASKS.discard)
+    return task
+
+
+_STATIC_V = re.compile(r'(/static/[\w.-]+\.(?:js|css))\?v=[\w.-]+')
+
+
 @app.get("/")
 async def index():
-    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+    # every own script and stylesheet with the program version as cache key: after an update the browser
+    # loads the new files instead of mixing old cached scripts with the new server (was a fixed ?v=1.12.1)
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    html = _STATIC_V.sub(lambda m: f"{m.group(1)}?v={__version__}", html)
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/info")
@@ -1743,7 +1760,7 @@ async def startup():
         ctx.live.mqtt_connected = True
         ctx.live.loop = loop
         ctx.live.feed = "n8radio"
-        asyncio.ensure_future(demo.run(ctx.live))
+        _keep(asyncio.ensure_future(demo.run(ctx.live)))
         try:
             ctx.demo_radio = await demo.start_radio(DATA, ctx.settings.all(), ctx.live)
         except Exception as e:
@@ -1752,11 +1769,11 @@ async def startup():
         ctx.live.start_mqtt(loop, os.environ.get("N8HS_MQTT_HOST", "127.0.0.1"), int(os.environ.get("N8HS_MQTT_PORT", "1883")))
     else:
         ctx.live.start_radio(loop, ctx.radio)
-    asyncio.ensure_future(services_task())
-    asyncio.ensure_future(daily_task())
-    asyncio.ensure_future(update_task())
-    asyncio.ensure_future(refresh_link_icons())
-    asyncio.ensure_future(midnight_site_icon_refresh())
+    _keep(asyncio.ensure_future(services_task()))
+    _keep(asyncio.ensure_future(daily_task()))
+    _keep(asyncio.ensure_future(update_task()))
+    _keep(asyncio.ensure_future(refresh_link_icons()))
+    _keep(asyncio.ensure_future(midnight_site_icon_refresh()))
     log.info(f"🌙 N8-Hotspot {__version__} started{' (demo mode)' if DEMO else ''}; data in {DATA}")
 
 

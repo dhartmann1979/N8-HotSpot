@@ -55,6 +55,7 @@ class Live:
         self.cal: Dict[str, Any] = {}             # last n8radio/cal
         self.feed = "mqtt"
         self._client = None
+        self._radio_task: Optional[asyncio.Task] = None
         self._load_last_heard()
 
     # ------------------------------------------------------------ plumbing
@@ -63,7 +64,14 @@ class Live:
             try:
                 r = fn(event)
                 if asyncio.iscoroutine(r):
-                    asyncio.ensure_future(r)
+                    try:
+                        asyncio.get_running_loop()
+                        asyncio.ensure_future(r)
+                    except RuntimeError:                 # called outside the event loop (another thread)
+                        if self.loop and not self.loop.is_closed():
+                            asyncio.run_coroutine_threadsafe(r, self.loop)
+                        else:
+                            r.close()
             except Exception:
                 log.exception("listener failed")
 
@@ -96,7 +104,9 @@ class Live:
         """Events of the radio service; reconnects by itself."""
         self.loop = loop
         self.feed = "n8radio"
-        asyncio.ensure_future(client.events(self.handle_radio, self._set_mqtt))
+        # keep a reference: asyncio holds tasks only weakly – without it the garbage collector destroyed the
+        # listener after a while ("Task was destroyed but it is pending") and the live data stopped for good
+        self._radio_task = loop.create_task(client.events(self.handle_radio, self._set_mqtt))
 
     def handle_radio(self, topic: str, payload) -> None:
         if topic == "n8radio/state" and isinstance(payload, dict):
