@@ -532,7 +532,9 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 @media (max-width: 420px) { .cal-btns { grid-template-columns: repeat(4, auto); } }
 /* modem scan: N8-DMR-Modem badge and reset button */
 .n8-badge { font-size: 11px; padding: 1px 8px; margin-right: 4px; }
-.scan-act { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.scan-act { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.modal.wide.scan { width: min(860px, 100%); }
+.scan-tbl td.hide-sm { min-width: 190px; }
 .fws-switch { display: inline-flex; align-items: center; gap: 8px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border, rgba(255,255,255,.12)); }
 .fws-switch.on { border-color: rgba(255,159,10,.7); }
 .fws-switch .switch { margin: 0; }

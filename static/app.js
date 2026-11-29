@@ -732,7 +732,7 @@ async function openSerialScan(stopMmdvm) {
         <div class="tbl-wrap"><table class="tbl" style="font-size:12.5px"><tbody>${PORT_INFO.map(([p, t]) => `<tr><td class="mono" style="vertical-align:top"><b>${p}</b></td><td style="white-space:normal">${t}</td></tr>`).join('')}</tbody></table></div>
         <div id="scanOut" style="margin-top:14px"><div class="empty">⏳ ${stopMmdvm ? 'Releasing the modem, scanning, taking it back …' : 'Scanning …'} (up to 15 seconds)</div></div>
         <div class="actions"><button class="btn" onclick="openSerialScan()">↻ Scan again</button><button class="btn primary" onclick="closeModal()">Close</button></div>`);
-    $('ov').querySelector('.modal').classList.add('wide');
+    $('ov').querySelector('.modal').classList.add('wide', 'scan');
     let d;
     try { d = await api('POST', '/api/admin/serial/scan', { stop_mmdvmhost: !!stopMmdvm }); } catch (e) { $('scanOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     const st = p => ({ modem: `<span class="pill ok">✓ MMDVM modem</span>`, busy: `<span class="pill ${p.modem ? 'ok' : 'warn'}">in use by ${esc(p.users.map(u => u.name).join(', '))}</span>`,

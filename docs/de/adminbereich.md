@@ -97,6 +97,12 @@ Neben **Serial port** im Abschnitt *Modem* öffnet **🔍 Find** ein Fenster mit
 
 <p align="center"><img src="../images/serial-scan.png" alt="Modem suchen" width="49%"> <img src="../images/serial-scan-stopped.png" alt="Scan mit freigegebenem Modem" width="49%"></p>
 
+**📟 N8-DMR-Modem erkannt:** Läuft auf einem Modem die eigene Firmware, zeigt die Suche ein Abzeichen mit der Version, dazu wie lange das Modem schon läuft und warum es zuletzt neu gestartet ist (Einschalten, Reset-Pin, Watchdog). Das geht auch für den Port, den der Funkdienst gerade nutzt.
+
+**⟲ Zurücksetzen:** Bei einem Modem auf der GPIO-Leiste (`ttyAMA0`, `ttyS0`) gibt der Knopf einen Impuls auf den Reset-Pin (Vorgabe GPIO 21, wie unter *Modem-Firmware* eingestellt) und fragt das Modem danach neu. Beim N8-DMR-Modem steht dann „letzter Reset: Reset-Pin“ mit frischer Laufzeit. Der Funkdienst merkt den Neustart von selbst und schickt Frequenz und Konfiguration neu. Ein USB-Board setzt du zurück, indem du es einmal aus- und wieder einsteckst.
+
+<p align="center"><img src="../images/serial-scan-reset.png" alt="Modem-Suche: N8-DMR-Modem zurückgesetzt" width="70%"></p>
+
 | Schnittstelle | Typisch für |
 |---|---|
 | `/dev/ttyAMA0` | Hat auf der Stiftleiste (MMDVM_HS_Hat, Dual Hat …); UART an, Bluetooth aus, das erledigt der Installer |
