@@ -437,3 +437,19 @@ N8Kit.i18n.add({
         [/^GPIO (\d+) \(BOOT0\) stays low – wrong pin, or something else drives it$/, 'GPIO $1 (BOOT0) bleibt low – falscher Pin, oder etwas anderes treibt ihn'],
     ],
 });
+
+/* 2.3.0: status line and BOOT0/reset by hand */
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'ready': 'bereit', 'writing': 'schreibt', 'checking': 'prüft', 'done': 'fertig', 'check': 'prüfen', 'failed': 'fehlgeschlagen',
+        'not used (serial adapter)': 'nicht genutzt (Seriell-Adapter)', 'not used (BOOT0 jumper)': 'nicht genutzt (BOOT0-Jumper)',
+        'access ok': 'Zugriff ok', 'no access': 'kein Zugriff', 'BOOT0 high': 'BOOT0 high', 'BOOT0 low': 'BOOT0 low',
+        'BOOT0 is high – after a reset the modem starts its bootloader, not the firmware. Set BOOT0 low and press Reset to get the modem back':
+            'BOOT0 ist high – nach einem Reset startet das Modem seinen Bootloader statt der Firmware. BOOT0 auf low stellen und Reset drücken, dann ist das Modem wieder da',
+        'Set BOOT0 high? After the next reset the modem starts its bootloader and the hotspot is off the air until BOOT0 is low again and the modem is reset.':
+            'BOOT0 auf high setzen? Nach dem nächsten Reset startet das Modem seinen Bootloader, und der Hotspot ist nicht in der Luft, bis BOOT0 wieder low ist und das Modem neu gestartet wurde.',
+        'BOOT0 is high': 'BOOT0 ist high', 'BOOT0 is low': 'BOOT0 ist low', 'Reset sent to the modem': 'Reset an das Modem gesendet',
+        'The firmware is being written – the pins belong to the update now.': 'Die Firmware wird geschrieben – die Pins gehören gerade dem Update.',
+    },
+});

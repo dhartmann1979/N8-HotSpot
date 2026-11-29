@@ -53,6 +53,24 @@ Das serielle Protokoll bleibt das MMDVM-Protokoll. Die Firmware läuft deshalb a
 
 Dazu wählst du die **Geschwindigkeit** (19200 bis 115200 Baud, Vorgabe 57600; der Bootloader erkennt sie selbst). Die Wahl merkt sich der Hotspot in `data/firmware/flash.json`. Die Vorgabe für die Pins kommt aus `N8HS_BOOT0` / `N8HS_NRST` in der Unit der Weboberfläche, sonst 20/21.
 
+### 🚦 Statuszeile, BOOT0 und Reset von Hand
+
+Oben auf der Seite steht eine Statuszeile mit dem Stand des **Updates** (mit Fortschritt), dem **Modem** und den **GPIO-Pins** TX, RX, BOOT0 und RST als Leuchten. Beim Weg *GPIO des Pi* hat sie zwei Knöpfe:
+
+- **⬆️ BOOT0 high / ⬇️ BOOT0 low** setzt den BOOT0-Pin von Hand (nach einer Rückfrage).
+- **⟲ Reset (RST)** gibt einen kurzen Reset-Impuls (100 ms low).
+
+<p align="center"><img src="../images/firmware-status.png" alt="Statuszeile mit BOOT0 und Reset" width="95%"></p>
+
+| BOOT0 | nach ⟲ Reset |
+|---|---|
+| low (Betrieb) | Das Modem startet seine Firmware neu, n8radio verbindet sich von selbst wieder. Hilft, wenn das Modem hängt. |
+| high | Das Modem startet seinen **Bootloader**, der Hotspot sendet nicht mehr. So lässt sich zum Beispiel mit `stm32flash` von Hand schreiben. Danach **BOOT0 low** und **⟲ Reset**. |
+
+<p align="center"><img src="../images/firmware-status-boot0.png" alt="Statuszeile: BOOT0 high" width="95%"></p>
+
+Die Knöpfe gibt es nur für Admins und nur mit GPIO-Zugriff. Sie sind gesperrt, solange die Firmware geschrieben wird oder die Kalibrierung läuft; Reset auch während eines Durchgangs. Jede Aktion steht im Audit-Protokoll.
+
 ### 📍 GPIO-Pins live und GPIO-Rechte
 
 Beim Weg **GPIO des Pi** zeigt die Seite die vier Pins, auf die es ankommt, und frischt sie jede Sekunde auf, auch während die Firmware geschrieben wird:

@@ -250,6 +250,23 @@ def gpio_state(boot0: int, nrst: int) -> Dict[str, object]:
     return {"access": acc, "pins": pins, "time": time.time()}
 
 
+def gpio_set(pin: int, high: bool) -> None:
+    """Drive one pin by hand (BOOT0 from the firmware page). The pin stays an output at that level."""
+    if not 2 <= pin <= 27 or pin in (UART_TX, UART_RX):
+        raise FlashError(f"GPIO {pin} cannot be switched here")
+    GPIO([pin]).set(pin, high)
+
+
+def gpio_pulse(pin: int, low_ms: int = 100) -> None:
+    """Reset pulse: low for a moment, then high again (RST from the firmware page)."""
+    if not 2 <= pin <= 27 or pin in (UART_TX, UART_RX):
+        raise FlashError(f"GPIO {pin} cannot be switched here")
+    g = GPIO([pin])
+    g.set(pin, False)
+    time.sleep(low_ms / 1000)
+    g.set(pin, True)
+
+
 # ---------------------------------------------------------------- AN3155 UART bootloader
 class STM32Bootloader:
     def __init__(self, port: str, baud: int = 57600):

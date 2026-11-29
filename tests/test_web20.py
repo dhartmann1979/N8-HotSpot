@@ -181,3 +181,43 @@ def test_flash_checks_gpio_permissions_first(tmp_path, monkeypatch):
                    "how": {"method": "gpio", "port": "/dev/ttyAMA0"}}, headers=H)
         assert r.status_code == 400 and "gpio" in r.json()["error"] and "fix-perms" in r.json()["error"]
         assert c.get("/api/admin/firmware").json()["job"].get("state") in (None, "", "idle")
+
+
+def test_boot0_and_reset_by_hand_demo(demo):
+    c = demo
+    pins = lambda: {p["name"]: p for p in c.get("/api/admin/firmware/gpio").json()["pins"]}
+    assert pins()["BOOT0"]["level"] is False
+    assert c.post("/api/admin/firmware/gpio/boot0", json={"high": True}, headers=H).json()["boot0"] is True
+    assert pins()["BOOT0"]["level"] is True
+    assert c.post("/api/admin/firmware/gpio/boot0", json={"high": False}, headers=H).status_code == 200
+    assert pins()["BOOT0"]["level"] is False
+    r = None
+    for _ in range(40):          # not while a call is on the air
+        r = c.post("/api/admin/firmware/gpio/reset", json={}, headers=H)
+        if r.status_code == 200:
+            break
+        time.sleep(0.5)
+    assert r.status_code == 200 and pins()["RST"]["level"] is False      # the pulse is visible
+    assert _until(lambda: pins()["RST"]["level"] is True, 3)
+    audit = c.get("/api/admin/audit").json()
+    text = str(audit)
+    assert "gpio_boot0" in text and "gpio_reset" in text
+    # not while the calibration owns the modem
+    c.post("/api/admin/cal/start", json={"mode": "rx"}, headers=H)
+    assert c.post("/api/admin/firmware/gpio/boot0", json={"high": True}, headers=H).status_code == 409
+    c.post("/api/admin/cal/stop", json={"save": False}, headers=H)
+
+
+def test_boot0_needs_admin_and_gpio(tmp_path, monkeypatch):
+    appmod = _app(tmp_path, monkeypatch, False)
+    monkeypatch.setattr(appmod.Live, "start_radio", lambda self, *a, **k: None)
+    monkeypatch.setattr(appmod.fw, "gpio_access", lambda *a: {"ok": False, "problems": ["no GPIO tool"], "tool": "", "group": None, "devices": []})
+    called = []
+    monkeypatch.setattr(appmod.fw, "gpio_set", lambda *a: called.append(a))
+    from fastapi.testclient import TestClient
+    with TestClient(appmod.app) as c:
+        assert c.post("/api/admin/firmware/gpio/boot0", json={"high": True}, headers=H).status_code in (401, 403)
+        _admin(c)
+        r = c.post("/api/admin/firmware/gpio/boot0", json={"high": True}, headers=H)
+        assert r.status_code == 400 and "fix-perms" in r.json()["error"] and not called
+        assert c.post("/api/admin/firmware/gpio/reset", json={}, headers=H).status_code == 400

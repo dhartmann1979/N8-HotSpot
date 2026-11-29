@@ -958,6 +958,7 @@ async function loadFirmware() {
     const m = d.modem || {}, n8 = m.n8 || null, B = d.bundle || {};
     const job = d.job || {};
     $('admin-firmware').innerHTML = `
+    <div class="fw-status" id="fwStatus"></div>
     <div class="grid g2">
         <div class="tile">
             <h3>📟 Modem</h3><div class="subt">What answers on the modem port right now.</div>
@@ -1000,7 +1001,7 @@ async function loadFirmware() {
         <div id="fwUp">${fwUpInfo(d.upload)}</div>
     </div>`;
     document.querySelectorAll('input[name="fwv"]').forEach(r => r.addEventListener('change', () => { FW.sel = r.value; }));
-    bindSeg('fwMethod', v => { FW.how.method = v; fwHowShow(); });
+    bindSeg('fwMethod', v => { FW.how.method = v; fwHowShow(); fwStatusRender(); fwGpioPoll(); });
     fwHowShow();
     ['fwBoot0', 'fwNrst'].forEach(i => $(i) && $(i).addEventListener('change', fwGpioPoll));
     fwGpioPoll();
@@ -1064,7 +1065,47 @@ function fwGpioRender(d) {
             <ul style="margin:0 0 0 18px;padding:0;font-size:13px">${(a.problems || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
             <span style="font-size:13px">${devs}</span>
             <span style="font-size:13px">Repair: Admin → System → Permissions &amp; sudo → Fix, or on the console <code class="mono">${esc(d.fix || '')}</code></span></div>`;
+    FW.gpio = d; fwStatusRender();
     $('fwGpio').innerHTML = `<div class="gpio-title"><b>📍 GPIO pins live</b> <span class="dim">updated every second</span></div><div class="gpio-grid">${cards}</div>${perm}`;
+}
+// status line at the top of the firmware page: update, modem, GPIO – with BOOT0 high/low and a reset button
+function fwStatusRender() {
+    const el = $('fwStatus'); if (!el) return;
+    const j = FW.job || {}, st = j.state || 'idle', pct = Math.round((j.progress || 0) * 100);
+    const m = ((FW.data || {}).modem) || {};
+    const how = (FW.how || {}).method || 'gpio';
+    const busy = st === 'running' || st === 'checking';
+    const upCls = { running: 'ok', checking: 'ok', done: 'ok', warning: 'warn', failed: 'bad' }[st] || '';
+    const upTxt = { idle: 'ready', running: 'writing', checking: 'checking', done: 'done', warning: 'check', failed: 'failed' }[st] || st;
+    const up = `<span class="fws-item"><span class="fws-k">⬆️ Update</span><span class="pill ${upCls}">${esc(T(upTxt))}</span>${busy ? `<span class="fws-bar"><span style="width:${pct}%"></span></span><b>${pct} %</b>` : ''}</span>`;
+    const md = `<span class="fws-item"><span class="fws-k">📟 Modem</span><span class="dot ${m.open === false ? 'off' : m.description ? 'on' : 'unk'}"></span><span class="fws-v mono" title="${esc(m.description || '')}">${esc((m.description || '–').split(' ')[0])}</span></span>`;
+    let gp;
+    if (how !== 'gpio') gp = `<span class="fws-item"><span class="fws-k">📍 GPIO</span><span class="dim">${esc(T(how === 'serial' ? 'not used (serial adapter)' : 'not used (BOOT0 jumper)'))}</span></span>`;
+    else if (!FW.gpio) gp = `<span class="fws-item"><span class="fws-k">📍 GPIO</span><span class="dim">…</span></span>`;
+    else {
+        const P = {}; (FW.gpio.pins || []).forEach(p => { P[p.name] = p; });
+        const led = n => { const p = P[n] || {}; const l = p.level === true ? 'hi' : p.level === false ? 'lo' : 'na';
+            return `<span class="fws-pin" title="GPIO ${p.bcm}"><span class="gpio-led ${l}"></span>${n}</span>`; };
+        const acc = (FW.gpio.access || {}).ok;
+        gp = `<span class="fws-item"><span class="fws-k">📍 GPIO</span>${['TX', 'RX', 'BOOT0', 'RST'].map(led).join('')}<span class="pill ${acc ? 'ok' : 'bad'}">${esc(T(acc ? 'access ok' : 'no access'))}</span></span>`;
+    }
+    const b0 = FW.gpio && (FW.gpio.pins || []).find(p => p.name === 'BOOT0');
+    const b0high = !!(b0 && b0.level === true);
+    const can = how === 'gpio' && FW.gpio && (FW.gpio.access || {}).ok && !busy;
+    const ctl = how === 'gpio' ? `<span class="fws-ctl">
+        <button class="btn small ${b0high ? 'warn' : ''}" ${can ? '' : 'disabled'} onclick="fwBoot0(${!b0high})" title="GPIO ${esc((b0 || {}).bcm || '')}">${b0high ? '⬇️ ' + esc(T('BOOT0 low')) : '⬆️ ' + esc(T('BOOT0 high'))}</button>
+        <button class="btn small" ${can ? '' : 'disabled'} onclick="fwReset()">⟲ ${esc(T('Reset (RST)'))}</button></span>` : '';
+    const warn = how === 'gpio' && b0high && !busy ? `<div class="fws-warn">⚠️ ${esc(T('BOOT0 is high – after a reset the modem starts its bootloader, not the firmware. Set BOOT0 low and press Reset to get the modem back.'))}</div>` : '';
+    el.innerHTML = `<div class="fws-row">${up}${md}${gp}${ctl}</div>${warn}`;
+}
+async function fwBoot0(high) {
+    if (high && !confirm(T('Set BOOT0 high? After the next reset the modem starts its bootloader and the hotspot is off the air until BOOT0 is low again and the modem is reset.'))) return;
+    try { await api('POST', '/api/admin/firmware/gpio/boot0', { high }); toast(T(high ? 'BOOT0 is high' : 'BOOT0 is low')); fwGpioPoll(); }
+    catch (e) { toast(e.message, true); }
+}
+async function fwReset() {
+    try { await api('POST', '/api/admin/firmware/gpio/reset', {}); toast(T('Reset sent to the modem')); fwGpioPoll(); }
+    catch (e) { toast(e.message, true); }
 }
 function fwHowShow() {
     const m = (FW.how || {}).method || 'gpio';
@@ -1118,6 +1159,7 @@ function renderFlashJob(j) {
         ${(j.log || []).length ? `<div class="term" style="max-height:140px;margin-top:10px">${esc((j.log || []).join('\n'))}</div>` : ''}` : ''}`;
     const busy = st === 'running' || st === 'checking';
     document.querySelectorAll('#admin-firmware button').forEach(b => { b.disabled = busy; });
+    FW.job = j; fwStatusRender();
     const was = FW.state; FW.state = st;
     if (was && was !== st && (st === 'done' || st === 'warning')) setTimeout(() => { if (S.admin.tab === 'firmware') loadFirmware().catch(() => {}); }, 1500);
 }

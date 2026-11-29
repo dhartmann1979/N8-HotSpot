@@ -507,3 +507,18 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 .gpio-sub.bad { color: #ff6b6b; } .gpio-sub.warn { color: #ff9f0a; }
 .gpio-perm { margin-top: 10px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .gpio-perm.ok > span:first-child { color: #30d158; }
+/* firmware page: status line (update, modem, GPIO) with BOOT0 and reset */
+.fw-status { margin-bottom: 14px; border: 1px solid var(--border, rgba(255,255,255,.12)); border-radius: var(--radius, 14px);
+    background: linear-gradient(135deg, rgba(10,132,255,.10), rgba(255,255,255,.03)); padding: 10px 14px; }
+.fws-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 22px; font-size: 13px; }
+.fws-item { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.fws-k { font-weight: 700; letter-spacing: .03em; }
+.fws-v { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fws-bar { width: 90px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; display: inline-block; }
+.fws-bar > span { display: block; height: 100%; background: #30d158; }
+.fws-pin { display: inline-flex; align-items: center; gap: 4px; font: 600 11.5px/1 ui-monospace, monospace; }
+.fws-pin .gpio-led { width: 9px; height: 9px; }
+.fws-ctl { margin-left: auto; display: inline-flex; gap: 8px; }
+.fws-ctl .btn.warn { border-color: rgba(255,159,10,.7); color: #ff9f0a; }
+.fws-warn { margin-top: 8px; font-size: 12.5px; color: #ff9f0a; }
+@media (max-width: 640px) { .fws-ctl { margin-left: 0; width: 100%; } .fws-ctl .btn { flex: 1; } }

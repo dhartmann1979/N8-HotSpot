@@ -4,6 +4,21 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.3.0] – 2026-11-29
+
+### 🚦 Statuszeile auf der Firmware-Seite · ⬆️ BOOT0 und ⟲ Reset von Hand
+
+- **Statuszeile** oben auf Admin → Betrieb → Modem-Firmware: **Update** (bereit / schreibt mit Fortschritt / fertig /
+  fehlgeschlagen), **Modem** (antwortet, Firmware) und **GPIO** (TX, RX, BOOT0, RST als Leuchten, Zugriff ok oder nicht),
+  jede Sekunde aktuell.
+- **⬆️ BOOT0 high / ⬇️ BOOT0 low:** setzt den BOOT0-Pin (Vorgabe GPIO 20) von Hand, mit Rückfrage. Solange BOOT0 high ist,
+  warnt die Statuszeile: nach einem Reset startet das Modem seinen Bootloader statt der Firmware.
+- **⟲ Reset (RST):** ein 100-ms-Impuls auf dem Reset-Pin (Vorgabe GPIO 21). Mit BOOT0 low startet das Modem neu, n8radio
+  verbindet sich von selbst wieder; mit BOOT0 high geht es in den Bootloader (z. B. für `stm32flash` von Hand).
+- Beide Knöpfe nur für Admins, nur mit GPIO-Zugriff, nicht während die Firmware geschrieben wird oder die Kalibrierung läuft,
+  Reset nicht während eines Durchgangs. Jede Aktion steht im Audit-Protokoll (`gpio_boot0`, `gpio_reset`).
+- Tests für Schalten, Impuls, Sperren, Rechte und Audit.
+
 ## [2.2.0] – 2026-11-29
 
 ### 📍 Firmware-Update über GPIO: Pins live, Rechte geprüft, GPIO-Unterstützung nachinstalliert

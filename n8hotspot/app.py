@@ -1409,10 +1409,14 @@ async def firmware_get(request: Request):
             "ports": _serial_ports(), "bauds": list(fw.BAUDS)}
 
 
+DEMO_PINS: Dict[str, Any] = {"boot0": False, "reset_until": 0.0}
+
+
 def _demo_gpio(boot0: int, nrst: int) -> Dict[str, Any]:
     """Demo: the pins of a hat as a real Pi shows them; BOOT0 high and a reset pulse while the firmware is written."""
-    busy = ctx.flash.get("state") == "running" and (ctx.flash.get("how") or {}).get("method") == "gpio"
     t = time.time()
+    busy = (ctx.flash.get("state") == "running" and (ctx.flash.get("how") or {}).get("method") == "gpio") or DEMO_PINS["boot0"]
+    in_reset = t < DEMO_PINS["reset_until"]
     pin = lambda name, bcm, mode, func, level, pull="": {"name": name, "bcm": bcm, "header": fw.HEADER_PIN.get(bcm),
                                                          "mode": mode, "func": func, "level": level, "pull": pull}
     return {"access": {"tool": "pinctrl", "group": True, "ok": True, "problems": [],
@@ -1421,7 +1425,8 @@ def _demo_gpio(boot0: int, nrst: int) -> Dict[str, Any]:
             "pins": [pin("TX", fw.UART_TX, "alt", "TXD0", int(t * 7) % 5 != 0, "pn"),
                      pin("RX", fw.UART_RX, "alt", "RXD0", int(t * 5) % 4 != 0, "pu"),
                      pin("BOOT0", boot0, "output", "output", busy, "pd"),
-                     pin("RST", nrst, "output", "output", not (busy and (ctx.flash.get("progress") or 0) < 0.03), "pu")],
+                     pin("RST", nrst, "output", "output", not in_reset and not (ctx.flash.get("state") == "running"
+                                                                            and (ctx.flash.get("progress") or 0) < 0.03), "pu")],
             "time": t}
 
 
@@ -1440,6 +1445,60 @@ async def firmware_gpio(request: Request):
     d = _demo_gpio(b0, rst) if DEMO else await asyncio.to_thread(fw.gpio_state, b0, rst)
     d["fix"] = permcheck.fix_command()
     return d
+
+
+def _gpio_manual_check() -> Dict[str, Any]:
+    """BOOT0/RESET by hand: only on the GPIO way and not while something else uses the modem."""
+    cfg = _flash_cfg_load()
+    if ctx.flash.get("state") in ("running", "checking"):
+        raise HTTPError(409, "The firmware is being written – the pins belong to the update now.")
+    if ctx.cal_running():
+        raise HTTPError(409, "The calibration is running – stop it first.")
+    return cfg
+
+
+@app.post("/api/admin/firmware/gpio/boot0")
+async def firmware_gpio_boot0(request: Request):
+    """Set BOOT0 by hand: high = the modem starts its bootloader after the next reset, low = its firmware."""
+    u = need_admin(request)
+    b = await body(request)
+    cfg = _gpio_manual_check()
+    high = bool(b.get("high"))
+    if DEMO:
+        DEMO_PINS["boot0"] = high
+    else:
+        acc = await asyncio.to_thread(fw.gpio_access)
+        if not acc["ok"]:
+            raise HTTPError(400, "No access to the GPIO pins: " + "; ".join(acc["problems"]) + ". Repair: " + permcheck.fix_command())
+        try:
+            await asyncio.to_thread(fw.gpio_set, cfg["boot0"], high)
+        except fw.FlashError as e:
+            raise HTTPError(500, str(e))
+    ctx.auth.audit("gpio_boot0", u["username"], f"GPIO {cfg['boot0']} (BOOT0) {'high' if high else 'low'}", ip_of(request))
+    log.info(f"BOOT0 (GPIO {cfg['boot0']}) set {'high' if high else 'low'} by {u['username']}")
+    return {"ok": True, "boot0": high}
+
+
+@app.post("/api/admin/firmware/gpio/reset")
+async def firmware_gpio_reset(request: Request):
+    """Pulse RESET (100 ms low). With BOOT0 low the modem restarts its firmware and n8radio connects again."""
+    u = need_admin(request)
+    cfg = _gpio_manual_check()
+    if any(ctx.live.slots.values()):
+        raise HTTPError(409, "Somebody is transmitting right now – please try again when the call has ended.")
+    if DEMO:
+        DEMO_PINS["reset_until"] = time.time() + 1.2
+    else:
+        acc = await asyncio.to_thread(fw.gpio_access)
+        if not acc["ok"]:
+            raise HTTPError(400, "No access to the GPIO pins: " + "; ".join(acc["problems"]) + ". Repair: " + permcheck.fix_command())
+        try:
+            await asyncio.to_thread(fw.gpio_pulse, cfg["nrst"])
+        except fw.FlashError as e:
+            raise HTTPError(500, str(e))
+    ctx.auth.audit("gpio_reset", u["username"], f"GPIO {cfg['nrst']} (RST) pulse", ip_of(request))
+    log.info(f"modem reset (GPIO {cfg['nrst']}) by {u['username']}")
+    return {"ok": True}
 
 
 @app.post("/api/admin/firmware/upload")

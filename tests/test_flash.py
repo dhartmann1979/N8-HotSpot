@@ -248,3 +248,18 @@ def test_gpio_reset_stops_when_boot0_stays_low(monkeypatch):
     r = fw.GpioReset(20, 21)
     with pytest.raises(fw.FlashError, match="BOOT0"):
         r.bootloader(None, lambda s, f: None)
+
+
+def test_gpio_set_and_pulse(monkeypatch):
+    seen = []
+
+    class G:
+        def __init__(self, p): pass
+        def set(self, pin, v): seen.append((pin, v))
+    monkeypatch.setattr(fw, "GPIO", G)
+    fw.gpio_set(20, True)
+    fw.gpio_pulse(21, low_ms=1)
+    assert seen == [(20, True), (21, False), (21, True)]
+    for bad in (14, 15, 1, 28):
+        with pytest.raises(fw.FlashError):
+            fw.gpio_set(bad, True)
