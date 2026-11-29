@@ -221,6 +221,36 @@ select option { background: #151b30; }
 .cal-off b { color: var(--text); }
 .cal-ber { font-size: 54px; font-weight: 800; text-align: center; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .cal-ber.good { color: #7ef0a0; } .cal-ber.mid { color: #ffe36a; } .cal-ber.bad { color: #ff8a80; } .cal-ber.none { color: var(--text-faint); }
+.cal-live .cal-ber { margin-top: 6px; }
+.cal-sig { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--text-faint); vertical-align: 0; }
+.cal-sig.on { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.cal-hist { width: 100%; height: 64px; margin-top: 10px; display: block; }
+.cal-hist rect.good, .cal-sweep circle.good { fill: var(--green); } .cal-hist rect.mid, .cal-sweep circle.mid { fill: var(--amber); }
+.cal-hist rect.bad, .cal-sweep circle.bad { fill: var(--red); } .cal-hist rect.none { fill: var(--text-faint); }
+.cal-empty, .cal-sweep text { fill: var(--text-faint); font-size: 11px; }
+.cal-sweep { width: 100%; height: 130px; display: block; margin-top: 6px; }
+.cal-sweep .grid { stroke: var(--glass-border); stroke-width: 1; }
+.cal-sweep .curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
+.cal-sweep .best { stroke: var(--green); stroke-width: 2; stroke-dasharray: 4 3; }
+.cal-offbox { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--glass-border); }
+.cal-offbox input[type=range] { width: 100%; accent-color: var(--accent); }
+.cal-btns { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 420px; margin-left: auto; margin-right: auto; }
+.cal-btns .btn { min-width: 0; padding-left: 4px; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.note { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: var(--radius-sm); font-size: 13px; line-height: 1.45;
+    background: rgba(90, 200, 250, 0.08); border: 1px solid rgba(90, 200, 250, 0.25); }
+.note.warn { background: rgba(255, 214, 10, 0.1); border-color: rgba(255, 214, 10, 0.35); }
+.check { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; color: var(--text-dim); cursor: pointer; }
+.check input { margin-top: 2px; accent-color: var(--accent); }
+.fw-list { display: grid; gap: 8px; margin: 8px 0 10px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.fw-item { display: flex; gap: 10px; align-items: flex-start; padding: 9px 12px; border-radius: var(--radius-sm); border: 1px solid var(--glass-border); cursor: pointer; }
+.fw-item:has(input:checked) { border-color: rgba(90, 200, 250, 0.55); background: rgba(90, 200, 250, 0.08); }
+.fw-item.bad { opacity: .6; cursor: not-allowed; }
+.fw-item input { margin-top: 3px; accent-color: var(--accent); }
+.fw-main { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13.5px; }
+.fw-main .dim { flex-basis: 100%; font-size: 12.5px; }
+.fw-bar { height: 10px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin-top: 12px; }
+.fw-bar > div { height: 100%; background: var(--accent); transition: width .25s ease; }
+.fw-bar > div.bad { background: var(--red); }
 .cal-steps { counter-reset: s; list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
 .cal-steps li { counter-increment: s; display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.45; }
 .cal-steps li::before { content: counter(s); flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800;
@@ -338,6 +368,8 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 .lcd-id { min-width: 0; overflow: hidden; }
 .lcd-callsign .frid { flex: none; }
 .lcd-callsign { font-family: var(--mono); font-size: 22px; font-weight: 800; color: #f4fbff; letter-spacing: .04em; line-height: 1.1; display: flex; gap: 6px; align-items: center; text-shadow: 0 0 12px rgba(143, 220, 255, .35); }
+.lcd-extra { display: flex; gap: 10px; font-size: 11.5px; color: rgba(207, 239, 255, .78); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.lcd-extra a { color: inherit; text-decoration: none; } .lcd-extra a:hover { text-decoration: underline; }
 .lcd-name { font-size: 12.5px; color: rgba(207, 239, 255, .7); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lcd-tg { display: flex; flex-direction: column; min-width: 0; font-family: var(--mono); }
 .lcd-tg b { font-size: 15px; color: #eaf8ff; }

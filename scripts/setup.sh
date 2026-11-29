@@ -35,7 +35,7 @@ row()  { local pad=$((22 - ${#1})); printf "   %s%*s %s\n" "$1" "$((pad > 0 ? pa
 
 echo -e "
    ${B}🌙 N8-Hotspot – geführte Einrichtung${N}
-   DMR-Hotspot mit MMDVMHost, DMRGateway und Weboberfläche · DMR Die N8schicht
+   DMR-Hotspot mit Funkdienst n8radio und Weboberfläche · DMR Die N8schicht
    ${D}Jede Frage hat eine Vorgabe in [Klammern]; Enter übernimmt sie.${N}"
 
 # current values when N8-Hotspot is already installed
@@ -227,7 +227,7 @@ unset N8J_PW N8J_AP
 chown n8hotspot "$TMP"
 (cd "$N8_DIR" && sudo -u n8hotspot env N8HS_DATA="$N8_DIR/data" ./venv/bin/python -m n8hotspot apply-setup "$TMP") | sed 's/^/   /'
 rm -f "$TMP"
-command -v systemctl >/dev/null && systemctl restart dmrgateway mmdvmhost n8hotspot 2>/dev/null || true
+command -v systemctl >/dev/null && systemctl restart n8radio n8hotspot 2>/dev/null || true
 ok "Dienste mit den neuen Einstellungen neu gestartet"
 
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"

@@ -56,9 +56,11 @@ SECTIONS: List[Tuple[str, str, str]] = [
     ("modem", "📡 Modem", "Board, port, frequencies and levels"),
     ("network", "🛰️ DMR network", "Server, password and options"),
     ("dmr", "🎚️ DMR mode", "Color code, time slots, hang times"),
+    ("gps", "🛰️ GPS", "Position of the hotspot: GPS receiver or fixed"),
+    ("aprs", "📍 D-APRS", "Positions to APRS-IS (aprs.fi)"),
     ("dashboard", "🌐 Dashboard", "Title, public view, ID list"),
     ("freeradioid", "🛡️ FreeRadioID.net", "Avatars, profiles and registered IDs"),
-    ("expert", "🧪 Expert", "Additional lines for the ini files"),
+    ("expert", "🧪 Expert", "Additional lines for the ini files of 1.x (only until the update switched over)"),
 ]
 
 FIELDS: List[Field] = [
@@ -123,6 +125,35 @@ FIELDS: List[Field] = [
     Field("dmr.rf_mode_hang", "dmr", "RF mode hang (s)", "int", 10, min=0, max=300),
     Field("dmr.net_mode_hang", "dmr", "Network mode hang (s)", "int", 3, min=0, max=300),
     Field("dmr.cw_id", "dmr", "CW ID", "bool", False, "Morse callsign every 10 minutes"),
+    Field("dmr.blocked_ids", "dmr", "Blocked IDs", "text", "",
+          "DMR IDs that may not use the hotspot via RF, separated by commas", pattern=r"[0-9, ]*"),
+
+    # gps
+    Field("gps.source", "gps", "Position source", "choice", "fixed",
+          "Fixed = latitude/longitude from Station. gpsd = GPS daemon on this Pi. NMEA = GPS receiver on a serial port",
+          choices=[("fixed", "Fixed (Station settings)"), ("gpsd", "gpsd"), ("nmea", "NMEA receiver (serial)"),
+                   ("off", "Off")]),
+    Field("gps.device", "gps", "NMEA serial port", "text", "/dev/ttyUSB0", "Only for NMEA, e.g. /dev/ttyUSB0 or /dev/ttyACM1",
+          pattern=r"(|/dev/[A-Za-z0-9_./-]{1,60})"),
+    Field("gps.speed", "gps", "NMEA speed", "choice", 9600,
+          choices=[(4800, "4800"), (9600, "9600"), (19200, "19200"), (38400, "38400"), (115200, "115200")]),
+    Field("gps.host", "gps", "gpsd address", "text", "127.0.0.1", pattern=r"[A-Za-z0-9.:-]{1,64}"),
+    Field("gps.port", "gps", "gpsd port", "int", 2947, min=1, max=65535),
+
+    # aprs
+    Field("aprs.enabled", "aprs", "Send positions to APRS-IS", "bool", False,
+          "The hotspot position (with GPS: live, SmartBeaconing) and positions of radios that send GPS over DMR"),
+    Field("aprs.ssid", "aprs", "SSID of the hotspot", "text", "15", "Usually 15 for a DMR hotspot", pattern=r"(|[0-9]|1[0-5])"),
+    Field("aprs.server", "aprs", "APRS-IS server", "text", "euro.aprs2.net", pattern=r"[A-Za-z0-9.-]{1,64}"),
+    Field("aprs.port", "aprs", "APRS-IS port", "int", 14580, min=1, max=65535),
+    Field("aprs.passcode", "aprs", "Passcode", "password", "", "Empty = computed from the callsign"),
+    Field("aprs.symbol", "aprs", "Symbol", "choice", "/r", choices=[("/r", "Antenna (/r)"), ("/&", "Gateway (/&)"),
+          ("/>", "Car (/>)"), ("/[", "Person (/[)"), ("/-", "House (/-)"), ("D&", "D-Star style gateway (D&)")]),
+    Field("aprs.comment", "aprs", "Comment", "text", "N8-Hotspot DMR", pattern=r"[ -~]{0,43}"),
+    Field("aprs.beacon", "aprs", "Beacon the hotspot", "bool", True),
+    Field("aprs.radio_positions", "aprs", "Gate radio positions (D-APRS)", "bool", True,
+          "Positions that radios send over DMR, with the callsign from the ID list"),
+    Field("aprs.radio_ssid", "aprs", "SSID for radios", "text", "7", pattern=r"(|[0-9]|1[0-5])"),
 
     # dashboard
     Field("dashboard.title", "dashboard", "Title", "text", "N8 Hotspot", restart=False),

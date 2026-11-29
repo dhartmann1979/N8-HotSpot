@@ -1,0 +1,42 @@
+[Unit]
+Description=N8-Hotspot radio service n8radio (modem, DMR server, GPS, D-APRS)
+After=network-online.target
+Wants=network-online.target
+# a modem that keeps failing must not stop the restarts (the Keep-Alive watches as well)
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=n8hotspot
+Group=n8hotspot
+# dialout: modem and GPS receiver (/dev/tty*)
+SupplementaryGroups=dialout
+WorkingDirectory=/opt/n8hotspot
+Environment=N8HS_DATA=/opt/n8hotspot/data
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/n8hotspot/venv/bin/python -m n8hotspot.radio
+Restart=always
+RestartSec=2
+TimeoutStopSec=10
+# real-time voice: a little more CPU priority than the web interface
+Nice=-5
+# hardening: only the data folder is writable, no new privileges, only local and internet sockets
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/opt/n8hotspot/data
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+UMask=0007
+
+[Install]
+WantedBy=multi-user.target

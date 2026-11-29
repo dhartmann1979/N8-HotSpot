@@ -2,7 +2,7 @@
 
 <sub>Nyelv: [🇩🇪 Deutsch](../de/README.md) · [🇬🇧 English](../en/README.md) · [🇫🇷 Français](../fr/README.md) · [🇧🇪 Français (Belgique)](../fr-BE/README.md) · **🇭🇺 Magyar** · [🇸🇪 Svenska](../sv/README.md) · [🇳🇱 Nederlands](../nl/README.md) · [🇮🇹 Italiano](../it/README.md) · [🇪🇸 Español](../es/README.md)</sub>
 
-Az N8 Hotspot webes felület az MMDVMHosthoz és a DMRGatewayhez egy modem-hattal felszerelt Raspberry Pi-n. Ez az útmutató végigvezet az első lépéseken.
+Az N8 Hotspot egy modem-hattal felszerelt Raspberry Pi-ből DMR hotspotot készít: saját rádiószolgáltatással, saját modem firmware-rel és webes felülettel. Ez az útmutató végigvezet az első lépéseken.
 
 > 💡 A képeken lévő sárga számok a szövegben szereplő számokhoz tartoznak.
 
@@ -70,7 +70,7 @@ A **🛰️ DMR-hálózat** alatt ① válassza ki a szervert a listából ② (
 
 <p align="center"><img src="../img/hu/cal.webp" alt="A frekvencia kalibrálása" width="100%"></p>
 
-A **🎛️ Kalibrálás** alatt ① megtalálja a modem frekvenciaeltolását ②: indítsa el, adjon a rádiójával a megjelenített simplex frekvencián, és tolja el a frekvenciát, amíg a BER a legalacsonyabb (ideálisan 1 % alatt). Ezután mentse az eltolást.
+A **🎛️ Kalibrálás** alatt ① megtalálja a modem frekvenciaeltolását ②: nyomja meg az **Indítás** gombot, adjon a rádiójával a hotspot frekvenciáján, és nyomja meg az **🔎 Automatikus keresés** gombot – vagy tolja el az eltolást a gombokkal, amíg a BER a legalacsonyabb (ideálisan 1 % alatt). A hotspot közben tovább működik. Ezután **Mentés és befejezés**.
 
 ## 9. Frissítés
 

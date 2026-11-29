@@ -1,6 +1,6 @@
 # ⚙️ Adminbereich
 
-[← Übersicht](../../readme.md) · [Installation](installation.md) · [Live & Statistik](bedienung.md) · **Adminbereich** · [Updates](updates.md) · [Kalibrierung](kalibrierung.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
+[← Übersicht](../../readme.md) · [Installation](installation.md) · [Live & Statistik](bedienung.md) · **Adminbereich** · [Updates](updates.md) · [Umstieg auf 2.0](update-2.0.md) · [Kalibrierung](kalibrierung.md) · [Modem-Firmware](firmware.md) · [GPS & D-APRS](gps-aprs.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
 
 ---
 
@@ -46,7 +46,7 @@ Nach 5 falschen Passwörtern ist der Login für 15 Minuten gesperrt. Mit *Stay l
 
 <p align="center"><img src="../images/admin-settings.png" alt="Einstellungen" width="95%"></p>
 
-Jeder Abschnitt hat einen eigenen **Save**-Knopf. Die Werte landen in SQLite, und daraus schreibt N8-Hotspot sofort `MMDVM-Host.ini` und `DMRGateway.ini`. MMDVMHost und DMRGateway lesen sie beim nächsten Start; dafür erscheint oben der blaue Hinweis mit **Restart now**.
+Jeder Abschnitt hat einen eigenen **Save**-Knopf. Die Werte landen in SQLite, und daraus schreibt N8-Hotspot sofort `n8radio.json`. Der Funkdienst n8radio liest sie beim nächsten Start; dafür erscheint oben der blaue Hinweis mit **Restart now**.
 
 | Abschnitt | Einstellungen |
 |---|---|
@@ -56,7 +56,8 @@ Jeder Abschnitt hat einen eigenen **Save**-Knopf. Die Werte landen in SQLite, un
 | 🎚️ **DMR mode** | Color Code, Zeitschlitz 1 (nur Duplex) und 2, *nur eigene ID darf senden*, Talker Alias, Call-/TX-Hang, Timeout, Mode-Hang, CW-ID |
 | 🌐 **Dashboard** | Titel, **Public view** (Sichtbereich ohne Login), Sitzungsdauer, DMR-ID-Liste (**FreeRadioID.net**, Vorgabe, oder radioid.net), Uhrzeit des täglichen Updates, Aufbewahrung der Gespräche, **Talkgroup-Liste der N8schicht** an/aus und ihre URL, **eigene Talkgroup-Namen** (`26500 = N8schicht Ortsrunde`, eine pro Zeile; sie überschreiben die Liste oder ergänzen fehlende Talkgroups) |
 | 🛡️ **FreeRadioID.net** | registrierte IDs laden (FRID), **Avatare** anzeigen, **Profile** abrufen; siehe [FreeRadioID](freeradioid.md) |
-| 🧪 **Expert** | Zusätzliche Zeilen für `MMDVM-Host.ini` und `DMRGateway.ini` im ini-Format. Sie ersetzen gleichnamige Schlüssel oder ergänzen ganze Abschnitte, z. B. `[Modem]` + `Trace=1`. |
+| 🛰️ **GPS** · 📡 **APRS** | Positionsquelle und D-APRS, siehe [GPS & D-APRS](gps-aprs.md). |
+| 🧪 **Expert** | Nur für 1.x: zusätzliche Zeilen für `MMDVM-Host.ini` und `DMRGateway.ini` im ini-Format. Sie ersetzen gleichnamige Schlüssel oder ergänzen ganze Abschnitte, z. B. `[Modem]` + `Trace=1`. |
 
 ### 📰 Live-Daten für die Portal-Seite des ADN FRN Servers (nur im lokalen Netz)
 
@@ -94,7 +95,7 @@ Neben **Serial port** im Abschnitt *Modem* öffnet **🔍 Find** ein Fenster mit
 - einer kurzen Erklärung, welche Schnittstelle wofür steht
 - einem **Scan** aller seriellen Schnittstellen
 
-<p align="center"><img src="../images/serial-scan.png" alt="Modem suchen" width="49%"> <img src="../images/serial-scan-stopped.png" alt="Scan mit angehaltenem MMDVMHost" width="49%"></p>
+<p align="center"><img src="../images/serial-scan.png" alt="Modem suchen" width="49%"> <img src="../images/serial-scan-stopped.png" alt="Scan mit freigegebenem Modem" width="49%"></p>
 
 | Schnittstelle | Typisch für |
 |---|---|
@@ -105,9 +106,9 @@ Neben **Serial port** im Abschnitt *Modem* öffnet **🔍 Find** ein Fenster mit
 | `/dev/ttyUSB0` | Board hinter einem USB-Seriell-Adapter (CH340, CP210x, FTDI) |
 
 Der Scan schickt jeder freien Schnittstelle die MMDVM-Abfrage *GET_VERSION* (bei 115200 und 460800 Baud) und zeigt die Antwort, also Board, Firmware und Version.
-- **Belegt:** Die Schnittstelle, die MMDVMHost gerade benutzt, fasst der Scan nicht an. Er zeigt, wer sie belegt, und nimmt die Modem-Daten von MMDVMHost.
-  Hat MMDVMHost eine Schnittstelle offen, erscheint der Knopf **Stop MMDVMHost & scan**: MMDVMHost wird für ein paar Sekunden angehalten,
-  alle Schnittstellen werden direkt gefragt, danach läuft MMDVMHost wieder. Das hilft, wenn MMDVMHost am falschen Port hängt
+- **Belegt:** Die Schnittstelle, die der Funkdienst gerade benutzt, fasst der Scan nicht an. Er zeigt, wer sie belegt, und nimmt die Modem-Daten vom Funkdienst.
+  Dann erscheint der Knopf **Modem freigeben & suchen**: der Funkdienst gibt das Modem für ein paar Sekunden frei,
+  alle Schnittstellen werden direkt gefragt, danach übernimmt er es wieder. Das hilft, wenn der Funkdienst am falschen Port hängt
   und deshalb selbst kein Modem meldet. (Während einer Kalibrierung geht das nicht.)
 - **Berechtigungen:** Darf die Weboberfläche eine Schnittstelle nicht öffnen (*no permission*), steht oben ein gelber Kasten mit dem Grund
   und dem Befehl zum Reparieren: `sudo /opt/n8hotspot/scripts/n8-admin.sh fix-perms` (oder *System → Berechtigungen & sudo → Korrigieren*). Siehe [Updates → Dienste, Berechtigungen & sudo](updates.md#-dienste-berechtigungen--sudo).
@@ -196,7 +197,7 @@ Heimnetz), höchstens 256 KB, und SVG-Dateien mit Skripten werden abgelehnt. All
 **System → ⬆️ Update** – dieselbe Ansicht wie in allen N8-Systemen: installierte Version, Stand auf GitHub, zuletzt geprüft,
 **↻ Jetzt prüfen** und **⬆️ Update jetzt installieren** (seit 1.6.0 **ohne Passwortabfrage**, mit Fortschritt und automatischem
 Rollback), rechts das **📜 Update-Protokoll**. Darunter die **Update-Einstellungen** des Hotspots: stündliche Prüfung, automatische
-Updates zu einer festen Stunde und ob MMDVMHost/DMRGateway mit neu starten. Alles dazu: **[⬆️ Updates & Versionen](updates.md)**.
+Updates zu einer festen Stunde und ob der Funkdienst mit neu startet. Alles dazu: **[⬆️ Updates & Versionen](updates.md)**.
 
 ## 🧩 Dienste · 🔐 Berechtigungen & sudo · 💓 Keep-Alive
 
@@ -205,11 +206,11 @@ Updates zu einer festen Stunde und ob MMDVMHost/DMRGateway mit neu starten. Alle
   <img src="../images/admin-perms.png" alt="Berechtigungen & sudo" width="48%">
 </p>
 
-- **🧩 Dienste**: MMDVMHost, DMRGateway, MQTT, Weboberfläche und Update-Auslöser mit Zustand, Autostart und Starten · Stoppen · Neu starten
+- **🧩 Dienste**: Funkdienst n8radio, Weboberfläche und Update-Auslöser (bei 1.x noch MMDVMHost, DMRGateway, MQTT) mit Zustand, Autostart und Starten · Stoppen · Neu starten
 - **🔐 Berechtigungen & sudo**: zeigt nur, was nicht stimmt; **🛠️ Korrigieren** repariert und prüft erneut
 - **💓 Keep-Alive**: prüft jede Minute als root, ob alles wirklich läuft, startet kranke Dienste neu, erkennt Internet-Ausfälle und
   meldet sich bei einer Heartbeat-Adresse – Einzelheiten unter [Updates & Versionen → Keep-Alive](updates.md#-keep-alive)
-- **💥 Abstürze**: jeder Absturz, Hänger und Notfall-Neustart von MMDVMHost, DMRGateway, MQTT und Weboberfläche mit Teil, Ursache und Protokoll;
+- **💥 Abstürze**: jeder Absturz, Hänger und Notfall-Neustart von Funkdienst und Weboberfläche mit Teil, Ursache und Protokoll;
   neue Befunde erscheinen nach der Anmeldung als Hinweisfenster – siehe [Updates & Versionen → Abstürze](updates.md#-abstürze-erkennen-und-aufklären)
 
 ## 🖥️ System
@@ -219,7 +220,8 @@ Updates zu einer festen Stunde und ob MMDVMHost/DMRGateway mit neu starten. Alle
 Seit 1.6.0 heißt der Eintrag **🖥️ Hardware & Daten**; Update, Dienste, Berechtigungen und Keep-Alive haben eigene Einträge im Menü.
 
 - **Hardware**: Board, Betriebssystem, Hostname, IP, **CPU-Temperatur** (grün < 60 °C), Last, Speicher, SD-Karte, Laufzeit; dazu **Reboot** und **Shut down**
-- **Versionen** von MMDVMHost, DMRGateway, MMDVMCal und N8-Hotspot, Status der MQTT-Live-Daten (Updates: *System → ⬆️ Update*)
+- **Versionen**: Funkdienst, Modem-Firmware, GPS, D-APRS und N8-Hotspot, Status der Live-Daten (Updates: *System → ⬆️ Update*)
+- **🧹 Altteile von Version 1.x**: nach dem Umstieg MMDVMHost & Co. entfernen, siehe [Umstieg auf 2.0](update-2.0.md)
 - **DMR ID list**: Zahl der IDs, letztes Update, **⟳ Update now** (lädt auch die FreeRadioID-Liste)
 - **FreeRadioID.net**: registrierte IDs, gespeicherte Avatare, letztes Update
 - **Talkgroup list**: Zahl der Namen aus der N8schicht-Liste und der eigenen Namen, letztes Update (wird mit **⟳ Update now** neu geladen)
@@ -231,13 +233,13 @@ Seit 1.6.0 heißt der Eintrag **🖥️ Hardware & Daten**; Update, Dienste, Ber
 
 <p align="center"><img src="../images/admin-logs.png" alt="Logs" width="90%"></p>
 
-Das Live-Log von MMDVMHost und DMRGateway (über MQTT), filterbar. Warnungen sind gelb, Fehler rot. Darunter holst du das **systemd-Journal** eines Dienstes, z. B. wenn MMDVMHost gar nicht erst startet.
+Das Live-Log des Funkdienstes, filterbar. Warnungen sind gelb, Fehler rot. Darunter holst du das **systemd-Journal** eines Dienstes, z. B. wenn der Funkdienst gar nicht erst startet.
 
 ## 🧾 Config files
 
 <p align="center"><img src="../images/admin-files.png" alt="Konfigurationsdateien" width="90%"></p>
 
-Die erzeugten `MMDVM-Host.ini` und `DMRGateway.ini` zum Nachlesen; Passwörter sind ausgeblendet. Ändern bitte nur über *Settings*, sonst sind die Änderungen beim nächsten Speichern weg.
+Die erzeugte `n8radio.json` zum Nachlesen; Passwörter sind ausgeblendet. Ändern bitte nur über *Settings*, sonst sind die Änderungen beim nächsten Speichern weg.
 
 ## 🔑 Sitzungen · 📜 Protokoll
 
@@ -252,7 +254,7 @@ Anmeldungen, Fehlversuche, Einstellungen, Neustarts, Kalibrierungen und Benutzer
 
 Seit **1.8.0** wie in allen N8-Systemen. Der Hotspot läuft im Heimnetz und braucht **keine Portfreigabe** und kein eigenes HTTPS –
 darum gibt es hier nur **🔌 Ports**: Web-Port (aus dem systemd-Dienst), DMR-Server-Port (ausgehend, UDP – änderbar, gleiches Feld wie
-unter *Einstellungen → DMR-Netz*) und MQTT (intern, 127.0.0.1).
+unter *Einstellungen → DMR-Netz*) APRS-IS und gpsd (ausgehend, nur wenn eingeschaltet) und den Unix-Socket zum Funkdienst (intern, kein Netzwerk-Port).
 
 ---
 

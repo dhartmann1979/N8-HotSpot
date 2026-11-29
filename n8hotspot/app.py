@@ -5,14 +5,16 @@ Environment:
   N8HS_DATA      data directory (database, generated ini files, DMRIds.dat); default <repo>/data
   N8HS_BIND      listen address, default 0.0.0.0
   N8HS_PORT      web port, default 80
-  N8HS_DEMO      1 = demo mode (no modem, simulated traffic)
-  N8HS_MMDVMCAL  calibration program, default /usr/local/bin/MMDVMCal
+  N8HS_DEMO      1 = demo mode (no modem: simulated traffic, modem and DMR server simulators)
+  N8HS_BOOT0 / N8HS_NRST  GPIO pins of the modem's STM32 for firmware updates (default 20 / 21)
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import os
+import re
 import sys
 import time
 from datetime import datetime, timedelta
@@ -26,13 +28,14 @@ from fastapi.staticfiles import StaticFiles
 from . import n8_security as _sec
 from . import __version__, configgen, demo, n8feed, permcheck, siteicons, stats, updater
 from .auth import Auth, AuthError, DEFAULT_PASSWORD, DEFAULT_USER
-from .calib import KEYS, CalSession
 from .db import DB
 from .freeradioid import FreeRadioID
 from .idlist import IdList
 from .talkgroups import Talkgroups
 from .uiconfig import UIConfig
 from .live import Live
+from .radio import flash as fw
+from .radio.ipc import IPCClient
 from .n8_admin import N8Admin
 from .settings import MASTER_PRESETS, MODEM_PRESETS, Settings, SettingsError, hotspot_id, tg_names
 from .system import SERVICES, System
@@ -43,6 +46,8 @@ STATIC = ROOT / "static"
 DATA = Path(os.environ.get("N8HS_DATA", ROOT / "data"))
 DEMO = os.environ.get("N8HS_DEMO", "") not in ("", "0")
 COOKIE = "n8hs_session"
+FIRMWARE_DIR = ROOT / "firmware" / "bin"
+MAX_UPLOAD = fw.MAX_IMAGE
 
 
 class Ctx:
@@ -56,9 +61,12 @@ class Ctx:
         self.tgs = Talkgroups(self.db)
         self.live = Live(self.db, self.lookup)
         self.system = System(demo=DEMO)
-        cal_bin = os.environ.get("N8HS_MMDVMCAL") or (
-            f"{sys.executable} {ROOT / 'tools' / 'fake_mmdvmcal.py'}" if DEMO else "/usr/local/bin/MMDVMCal")
-        self.cal = CalSession(cal_bin, self.cal_event)
+        # the radio service n8radio (2.0) – or MMDVMHost/DMRGateway until the update finished (legacy)
+        self.radio = IPCClient(str(DATA / "radio.sock"))
+        self.legacy = configgen.legacy_active(DATA) and not DEMO
+        self.flash: Dict[str, Any] = {"state": "idle"}
+        self.cleanup: Dict[str, Any] = {"state": "idle"}
+        self.demo_radio: Any = None
         self.sockets: Dict[WebSocket, Dict[str, Any]] = {}
         self.services: Dict[str, str] = {}
         self.restart_needed = False
@@ -70,9 +78,7 @@ class Ctx:
         self.n8 = N8Admin(DATA, demo=DEMO)
         if DEMO and not (DATA / "n8-admin.json").exists():      # Demo: was n8-admin.sh sudo-setup schreiben würde
             import json as _json
-            units = [("mmdvmhost.service", "MMDVMHost (Modem)", ["start", "stop", "restart", "enable", "disable"]),
-                     ("dmrgateway.service", "DMRGateway (DMR-Server)", ["start", "stop", "restart", "enable", "disable"]),
-                     ("mosquitto.service", "MQTT (Live-Daten)", ["start", "stop", "restart", "enable", "disable"]),
+            units = [("n8radio.service", "Funkdienst n8radio (Modem, DMR-Server, GPS, D-APRS)", ["start", "stop", "restart", "enable", "disable"]),
                      ("n8hotspot.service", "Weboberfläche", ["restart", "enable"]),
                      ("n8hotspot-update.path", "Update-Auslöser („Update jetzt“)", ["start", "stop", "restart", "enable", "disable"])]
             (DATA / "n8-admin.json").write_text(_json.dumps({
@@ -117,8 +123,20 @@ class Ctx:
                 out["frid_error"] = str(e)
         return out
 
-    def cal_event(self, ev: Dict[str, Any]) -> None:
-        asyncio.ensure_future(broadcast(ev, admin_only=True))
+    def cal_running(self) -> bool:
+        return bool(self.live.cal.get("active"))
+
+    async def radio_req(self, cmd: str, args: Optional[Dict[str, Any]] = None, timeout: float = 10.0) -> Any:
+        """A request to the radio service; its errors become readable HTTP errors."""
+        if self.legacy:
+            raise HTTPError(409, "This needs the radio service of N8-Hotspot 2.0 – the update has not switched over yet "
+                                 "(Admin → System → Update, or: sudo /opt/n8hotspot/scripts/n8-admin.sh update).")
+        try:
+            return await self.radio.request(cmd, args or {}, timeout)
+        except (OSError, ConnectionError, asyncio.TimeoutError):
+            raise HTTPError(503, "The radio service n8radio does not answer (Admin → System → Services).")
+        except RuntimeError as e:
+            raise HTTPError(409, str(e))
 
 
 ctx: Optional[Ctx] = None
@@ -222,6 +240,24 @@ async def broadcast(ev: Dict[str, Any], admin_only: bool = False) -> None:
 
 def write_config() -> Dict[str, bool]:
     return configgen.write_all(ctx.settings.all(), DATA)
+
+
+async def apply_radio() -> bool:
+    """New settings for the radio service: n8radio reloads its file without a restart (the modem stays open
+    when nothing of it changed); legacy: restart MMDVMHost and DMRGateway."""
+    if DEMO:
+        return True
+    if ctx.legacy:
+        ok = True
+        for svc in ("dmrgateway", "mmdvmhost"):
+            ok = (await svc_ctl(svc, "restart"))["rc"] == 0 and ok
+        return ok
+    try:
+        await ctx.radio.request("reload", {}, 20)
+        return True
+    except Exception as e:
+        log.warning(f"radio reload failed: {e}")
+        return (await svc_ctl("n8radio", "restart"))["rc"] == 0
 
 
 def station_info() -> Dict[str, Any]:
@@ -400,13 +436,12 @@ async def run_update(expected: str, who: str, ip: str) -> Dict[str, Any]:
         if res.get("config_changed") or c["restart_radio"]:
             try:
                 write_config()
-                steps.append({"step": "ini files written", "ok": True, "detail": ""})
+                steps.append({"step": "Configuration written", "ok": True, "detail": ""})
             except Exception as e:
-                steps.append({"step": "ini files written", "ok": False, "detail": str(e)[:200]})
+                steps.append({"step": "Configuration written", "ok": False, "detail": str(e)[:200]})
             if c["restart_radio"] and not DEMO:
-                for svc in ("dmrgateway", "mmdvmhost"):
-                    ok = await asyncio.to_thread(updater.systemctl, "restart", svc)
-                    steps.append({"step": f"{svc} restarted", "ok": ok, "detail": "" if ok else "sudo rule missing?"})
+                ok = await apply_radio()
+                steps.append({"step": "radio part restarted", "ok": ok, "detail": "" if ok else "sudo rule missing?"})
         perms = await permissions()
         if not perms["ok"]:
             steps.append({"step": "Permissions", "ok": False,
@@ -465,7 +500,7 @@ async def update_task():
                     await broadcast({"type": "update", "available": True,
                                      "version": res.get("remote_version") or "", "behind": res["behind"]}, admin_only=True)
                     busy = any(ctx.live.slots.values())       # somebody is transmitting right now
-                    if c["auto"] and updater.in_window(c["auto_hour"]) and not busy and not ctx.cal.running \
+                    if c["auto"] and updater.in_window(c["auto_hour"]) and not busy and not ctx.cal_running() \
                             and not ctx.update_lock.locked():
                         try:
                             await run_update((res.get("latest") or {}).get("commit", ""), "auto-update", "")
@@ -662,9 +697,14 @@ async def admin_ports(request: Request):
                 {"title": "🛰️ DMR-Netz", "help": "Server und Passwort unter Betrieb → Einstellungen → DMR-Netz.", "rows": [
                     {"key": "network.port", "label": "DMR-Server-Port", "dir": "out", "proto": "UDP", "value": v.get("network.port"),
                      "help": f"zu {v.get('network.host') or '–'} (HomeBrew, Standard 62031)"}]},
+                {"title": "📍 D-APRS und GPS", "help": "Unter Betrieb → Einstellungen → D-APRS und GPS.", "rows": [
+                    {"key": "aprs.port", "label": "APRS-IS", "dir": "out", "proto": "TCP", "value": v.get("aprs.port"),
+                     "help": f"zu {v.get('aprs.server') or '–'} ({'an' if v.get('aprs.enabled') else 'aus'})"},
+                    {"key": "gps.port", "label": "gpsd", "dir": "out", "proto": "TCP", "value": v.get("gps.port"),
+                     "help": f"nur wenn die Positionsquelle gpsd ist ({v.get('gps.host')})"}]},
                 {"title": "📡 Intern (nur dieser Rechner)", "help": "Verbindungen zwischen den Diensten auf dem Hotspot – nichts freigeben.", "rows": [
-                    {"key": "mqtt.port", "label": "MQTT (mosquitto)", "dir": "in", "proto": "TCP", "readonly": True, "value": 1883,
-                     "help": "Live-Daten von MMDVMHost und DMRGateway an die Weboberfläche (127.0.0.1)"}]},
+                    {"key": "radio.socket", "label": "Funkdienst n8radio", "dir": "in", "proto": "Unix", "readonly": True,
+                     "value": "radio.sock", "help": "Live-Daten, Kalibrierung und Firmware-Update – ein Unix-Socket im Datenordner, kein Netzwerk-Port"}]},
             ]}
 
 
@@ -673,7 +713,7 @@ async def admin_ports_save(request: Request):
     u = need_admin(request)
     b = await body(request)
     vals = b.get("values") or {}
-    changes = {k: vals[k] for k in ("network.port",) if k in vals and vals[k] != ctx.settings.get(k)}
+    changes = {k: vals[k] for k in ("network.port", "aprs.port", "gps.port") if k in vals and vals[k] != ctx.settings.get(k)}
     try:
         changed = ctx.settings.update(changes, u["username"])
     except Exception as e:  # SettingsError
@@ -684,20 +724,18 @@ async def admin_ports_save(request: Request):
             ctx.restart_needed = True
         ctx.auth.audit("settings_changed", u["username"], ", ".join(f.key for f in changed), ip_of(request))
     return {"ok": True, "changed": [f.key for f in changed],
-            "message": ("Gespeichert – DMRGateway neu starten, damit der Port gilt (Admin → System → Dienste)." if changed else "Nichts geändert.")}
+            "message": ("Gespeichert – „Jetzt übernehmen“ oben lädt die Einstellungen in den Funkdienst." if changed else "Nichts geändert.")}
 
 
 @app.post("/api/admin/apply")
 async def apply_config(request: Request):
     u = need_admin(request)
     write_config()
-    out = {}
-    for svc in ("dmrgateway", "mmdvmhost"):
-        out[svc] = (await svc_ctl(svc, "restart"))["rc"] == 0
-    ctx.restart_needed = False
+    ok = await apply_radio()
+    ctx.restart_needed = not ok
     ctx.auth.audit("services_restarted", u["username"], "settings applied", ip_of(request))
     await poll_services(force=True)
-    return {"ok": all(out.values()), "services": out}
+    return {"ok": ok, "legacy": ctx.legacy}
 
 
 @app.get("/api/admin/config-files")
@@ -705,10 +743,19 @@ async def config_files(request: Request):
     need_admin(request)
     write_config()
     out = {}
+    import json as _json
+    cfg = configgen.radio_config(ctx.settings.all())
+    if cfg["network"].get("password"):
+        cfg["network"]["password"] = "••••••••"
+    if cfg["aprs"].get("passcode"):
+        cfg["aprs"]["passcode"] = "••••••••"
+    out["n8radio.json"] = _json.dumps(cfg, indent=2, ensure_ascii=False)
     for name in ("MMDVM-Host.ini", "DMRGateway.ini"):
+        if not (DATA / name).exists():
+            continue
         text = (DATA / name).read_text(encoding="utf-8")
-        out[name] = "\n".join(("Password=••••••••" if l.startswith("Password=") and "mmdvm" not in l else l)
-                              for l in text.splitlines())
+        out[name + " (1.x, rollback)"] = "\n".join(("Password=••••••••" if l.startswith("Password=") and "mmdvm" not in l else l)
+                                                for l in text.splitlines())
     return out
 
 
@@ -776,13 +823,71 @@ async def system_info(request: Request):
             "frid": {"enabled": ctx.settings.get("frid.ids"), "registered": ctx.frid.count(), "updated": ctx.frid.updated,
                      "error": ctx.frid.error, "avatars": ctx.frid.avatar_stats()},
             "calls": calls["n"], "calls_since": calls["first"],
-            "mqtt": ctx.live.mqtt_connected, "app_version": __version__, "demo": DEMO, "data_dir": str(DATA)}
+            "mqtt": ctx.live.mqtt_connected, "feed": ctx.live.feed, "legacy": ctx.legacy,
+            "radio": {"version": (ctx.live.radio or {}).get("version"), "started": (ctx.live.radio or {}).get("started"),
+                      "modem": (ctx.live.radio or {}).get("modem"), "aprs": (ctx.live.radio or {}).get("aprs"),
+                      "gps": (ctx.live.radio or {}).get("gps")},
+            "app_version": __version__, "demo": DEMO, "data_dir": str(DATA)}
 
 
 async def svc_ctl(svc: str, action: str) -> Dict[str, Any]:
     """Dienst steuern – ein von Hand (oder für die Kalibrierung) gestoppter Dienst wird vom Keep-Alive nicht wieder gestartet."""
     ctx.n8._hold(f"{svc}.service", action)
     return await ctx.system.control(svc, action)
+
+
+# ---------------------------------------------------------------- admin: remove what 1.x needed (scripts/cleanup-legacy.sh)
+LEGACY_PATHS = ("/usr/local/bin/MMDVMHost", "/usr/local/bin/DMRGateway", "/usr/local/bin/MMDVMCal", "/usr/local/src/g4klx",
+                "/usr/local/share/DMRGateway", "/etc/systemd/system/mmdvmhost.service", "/etc/systemd/system/dmrgateway.service",
+                "/etc/mosquitto/conf.d/n8hotspot.conf")
+
+
+def _legacy_state() -> Dict[str, Any]:
+    if DEMO:
+        present = list(LEGACY_PATHS) if not (DATA / "backend.cleaned").exists() else []
+    else:
+        present = [p for p in LEGACY_PATHS if os.path.exists(p)]
+        present += [str(DATA / n) for n in ("MMDVM-Host.ini", "DMRGateway.ini") if (DATA / n).exists()]
+    radio_ok = bool(ctx.live.mqtt_connected) and ctx.live.feed == "n8radio"
+    return {"present": present, "legacy": ctx.legacy, "radio_ok": radio_ok, "job": ctx.cleanup,
+            "possible": bool(present) and not ctx.legacy and radio_ok}
+
+
+@app.get("/api/admin/legacy")
+async def legacy_get(request: Request):
+    need_admin(request)
+    return _legacy_state()
+
+
+@app.post("/api/admin/legacy/cleanup")
+async def legacy_cleanup(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    dry = bool(b.get("dry_run", True))
+    st = _legacy_state()
+    if ctx.cleanup.get("state") == "running":
+        raise HTTPError(409, "The cleanup is already running.")
+    if not dry and not st["possible"]:
+        raise HTTPError(409, "Only possible when the radio service n8radio runs and delivers live data.")
+    if not dry and not b.get("confirm"):
+        raise HTTPError(400, "Please confirm.")
+    ctx.cleanup = {"state": "running", "dry_run": dry, "started": time.time(), "out": ""}
+    if DEMO:
+        await asyncio.sleep(1)
+        out = "  ✔ Funkdienst n8radio läuft und antwortet\n" + "".join(f"     {p}\n" for p in st["present"])
+        if not dry:
+            (DATA / "backend.cleaned").write_text("cleaned\n")
+            out += "  ✔ Fertig – N8-Hotspot läuft nur noch mit dem Funkdienst n8radio.\n"
+        r = {"rc": 0, "out": out}
+    else:
+        from .system import run
+        script = str(ROOT / "scripts" / "cleanup-legacy.sh")
+        r = await run([*(["sudo", "-n"] if os.geteuid() else []), script, "--dry-run" if dry else "--yes"], 900)
+    ctx.cleanup = {"state": "done" if r["rc"] == 0 else "failed", "dry_run": dry, "rc": r["rc"],
+                   "out": re.sub(r"\x1b\[[0-9;]*m", "", r["out"])[-20000:], "finished": time.time()}
+    if not dry:
+        ctx.auth.audit("legacy_cleanup", u["username"], "ok" if r["rc"] == 0 else f"failed rc {r['rc']}", ip_of(request))
+    return {**_legacy_state(), "job": ctx.cleanup}
 
 
 @app.get("/api/n8/health")
@@ -792,14 +897,16 @@ async def n8_health(request: Request):
     if host not in ("127.0.0.1", "::1") or any(h in request.headers for h in ("x-forwarded-for", "x-real-ip", "forwarded", "via")):
         raise HTTPError(403, "local only")
     L, s = ctx.live, ctx.settings.all()
-    cal = ctx.cal.running
+    cal = ctx.cal_running() or ctx.flash.get("state") == "running"
     link = L.link.get("state")
     has_net = bool(station_info().get("network"))
     modem_open = L.modem.get("open")
+    feed = "Funkdienst n8radio" if L.feed == "n8radio" else "MQTT (mosquitto)"
     return {"ok": True, "items": {
         "web": {"ok": True},
-        "mqtt": {"ok": L.mqtt_connected, "why": "" if L.mqtt_connected else "keine Live-Daten von MQTT (mosquitto)"},
-        "modem": {"ok": cal or modem_open is not False, "why": "MMDVMHost hat das Modem nicht geöffnet"},
+        "radio": {"ok": L.mqtt_connected, "why": "" if L.mqtt_connected else f"keine Live-Daten vom {feed}"},
+        "mqtt": {"ok": L.mqtt_connected, "why": "" if L.mqtt_connected else f"keine Live-Daten vom {feed}"},
+        "modem": {"ok": cal or modem_open is not False, "why": "das Modem ist nicht geöffnet"},
         "network": {"ok": cal or not has_net or link == "connected",
                     "why": f"nicht beim DMR-Server angemeldet ({link}{' · ' + L.link.get('reason') if L.link.get('reason') else ''})"},
         "calibration": {"ok": True, "running": cal},
@@ -947,7 +1054,7 @@ async def logs(request: Request):
 
 
 @app.get("/api/admin/journal")
-async def journal(request: Request, service: str = "mmdvmhost", lines: int = 200):
+async def journal(request: Request, service: str = "n8radio", lines: int = 200):
     need_admin(request)
     if service not in SERVICES:
         raise HTTPError(400, "unknown service")
@@ -1018,29 +1125,41 @@ async def serial_scan(request: Request):
     else:
         from . import serialscan
         if b.get("stop_mmdvmhost"):
-            if ctx.cal.running:
+            if ctx.cal_running():
                 raise HTTPError(409, "The calibration is running – stop it first.")
-            ctx.n8._hold("mmdvmhost.service", "stop")         # Keep-Alive: nicht dazwischen starten
-            stopped = await asyncio.to_thread(updater.systemctl, "stop", "mmdvmhost")
-            if not stopped:
-                raise HTTPError(500, "MMDVMHost could not be stopped (sudo rule missing?). " + permcheck.fix_command())
+            if ctx.legacy:
+                ctx.n8._hold("mmdvmhost.service", "stop")         # Keep-Alive: nicht dazwischen starten
+                stopped = await asyncio.to_thread(updater.systemctl, "stop", "mmdvmhost")
+                if not stopped:
+                    raise HTTPError(500, "MMDVMHost could not be stopped (sudo rule missing?). " + permcheck.fix_command())
+            else:
+                await ctx.radio_req("modem.release")
+                stopped = True
             await asyncio.sleep(1.5)
         try:
             ports = await asyncio.to_thread(serialscan.scan)
         finally:
             if stopped:
-                await asyncio.to_thread(updater.systemctl, "start", "mmdvmhost")
-                ctx.n8._hold("mmdvmhost.service", "start")
+                if ctx.legacy:
+                    await asyncio.to_thread(updater.systemctl, "start", "mmdvmhost")
+                    ctx.n8._hold("mmdvmhost.service", "start")
+                else:
+                    try:
+                        await ctx.radio.request("modem.resume")
+                    except Exception as e:
+                        log.warning(f"modem resume after the scan: {e}")
         if stopped:
-            ctx.auth.audit("service", u["username"], "mmdvmhost stopped for the modem scan", ip_of(request))
+            ctx.auth.audit("service", u["username"], "modem released for the modem scan", ip_of(request))
     s = ctx.settings.all()
     modem = ctx.live.modem if ctx.live.modem.get("open") else None
-    for p in ports:          # the port MMDVMHost has open: what it reported via MQTT
+    for p in ports:          # the port the radio service has open: what it reported
         if p["status"] == "busy" and modem and os.path.realpath(s["modem.port"]) in (p["port"], p.get("real") or p["port"]):
-            p["modem"] = {"protocol": modem.get("protocol"), "description": modem.get("description", ""), "via": "MMDVMHost"}
+            p["modem"] = {"protocol": modem.get("protocol"), "description": modem.get("description", ""),
+                          "via": "MMDVMHost" if ctx.legacy else "n8radio"}
     perms = await permissions()
     return {"ports": ports, "configured": s["modem.port"], "speed": s["modem.speed"], "stopped": stopped,
-            "mmdvmhost": ctx.services.get("mmdvmhost", "unknown"),
+            "mmdvmhost": ctx.services.get("mmdvmhost" if ctx.legacy else "n8radio", "unknown"),
+            "holder": "MMDVMHost" if ctx.legacy else "n8radio",
             "permissions": {"ok": perms["ok"], "fix": perms["fix"],
                             "problems": [i for i in perms["items"] if not i["ok"]]}}
 
@@ -1059,69 +1178,89 @@ async def talkgroups(request: Request):
             "list": {"enabled": ctx.settings.get("dashboard.tg_list"), "count": ctx.tgs.count(), "updated": ctx.tgs.updated}}
 
 
-# ---------------------------------------------------------------- admin: calibration
+# ---------------------------------------------------------------- admin: calibration (inside n8radio)
+def _cal_cfg() -> Dict[str, Any]:
+    s = ctx.settings.all()
+    duplex = bool(s["modem.duplex"])
+    return {"port": s["modem.port"], "speed": s["modem.speed"], "rx_freq": s["modem.rx_freq"],
+            "tx_freq": s["modem.tx_freq"] if duplex else s["modem.rx_freq"], "duplex": duplex,
+            "color_code": s["dmr.color_code"], "rx_offset": s["modem.rx_offset"], "tx_offset": s["modem.tx_offset"],
+            "legacy": ctx.legacy, "modem": ctx.live.modem}
+
+
 @app.get("/api/admin/cal")
 async def cal_state(request: Request):
     need_admin(request)
-    s = ctx.settings.all()
-    return {"cal": ctx.cal.snapshot(), "keys": KEYS, "port": s["modem.port"], "speed": s["modem.speed"],
-            "rx_freq": s["modem.rx_freq"], "rx_offset": s["modem.rx_offset"], "tx_offset": s["modem.tx_offset"]}
+    cal = ctx.live.cal or {}
+    if not ctx.legacy:
+        try:
+            cal = (await ctx.radio.request("status", {}, 3)).get("cal") or cal
+        except Exception:
+            pass
+    return {"cal": cal, **_cal_cfg()}
 
 
 @app.post("/api/admin/cal/start")
 async def cal_start(request: Request):
     u = need_admin(request)
     b = await body(request)
-    s = ctx.settings.all()
-    freq = int(b.get("freq") or s["modem.rx_freq"])
-    for svc in ("mmdvmhost", "dmrgateway"):
-        await svc_ctl(svc, "stop")
-    await poll_services(force=True)
-    try:
-        await ctx.cal.start(s["modem.port"], int(s["modem.speed"]), freq)
-    except Exception as e:
-        for svc in ("dmrgateway", "mmdvmhost"):
-            await svc_ctl(svc, "start")
-        raise HTTPError(500, str(e))
-    ctx.auth.audit("calibration_started", u["username"], f"{freq} Hz", ip_of(request))
-    return {"cal": ctx.cal.snapshot()}
+    mode = str(b.get("mode", "rx"))
+    if mode not in ("rx", "tx"):
+        raise HTTPError(400, "unknown mode")
+    st = await ctx.radio_req("cal.start", {"mode": mode})
+    ctx.auth.audit("calibration_started", u["username"], f"mode {mode}", ip_of(request))
+    return {"cal": st}
 
 
-@app.post("/api/admin/cal/key")
-async def cal_key(request: Request):
+@app.post("/api/admin/cal/offset")
+async def cal_offset(request: Request):
     need_admin(request)
     b = await body(request)
-    try:
-        await ctx.cal.key(str(b.get("key", "")))
-    except (ValueError, RuntimeError) as e:
-        raise HTTPError(400, str(e))
-    return {"ok": True}
+    args: Dict[str, int] = {}
+    for k in ("rx_offset", "tx_offset"):
+        if b.get(k) is not None:
+            try:
+                v = int(b[k])
+            except (TypeError, ValueError):
+                raise HTTPError(400, f"{k}: whole number in Hz")
+            if not -10000 <= v <= 10000:
+                raise HTTPError(400, "Offsets are limited to ±10 kHz.")
+            args[k] = v
+    return {"cal": await ctx.radio_req("cal.set", args)}
 
 
-@app.post("/api/admin/cal/freq")
-async def cal_freq(request: Request):
-    need_admin(request)
-    b = await body(request)
-    try:
-        if "step" in b:
-            await ctx.cal.set_step(int(b["step"]))
-        else:
-            await ctx.cal.enter_freq(int(b.get("hz", 0)))
-    except (ValueError, RuntimeError) as e:
-        raise HTTPError(400, str(e))
-    return {"ok": True}
+@app.post("/api/admin/cal/sweep")
+async def cal_sweep(request: Request):
+    u = need_admin(request)
+    st = await ctx.radio_req("cal.sweep")
+    ctx.auth.audit("calibration_started", u["username"], "automatic RX offset search", ip_of(request))
+    return {"cal": st}
+
+
+def _save_offsets(u: Dict[str, Any], rx: Optional[int], tx: Optional[int], ip: str) -> Dict[str, int]:
+    changes = {}
+    if rx is not None:
+        changes["modem.rx_offset"] = int(rx)
+    if tx is not None:
+        changes["modem.tx_offset"] = int(tx)
+    ctx.settings.update(changes, u["username"])
+    write_config()
+    ctx.auth.audit("calibration_saved", u["username"], ", ".join(f"{k.split('.')[1]} {v} Hz" for k, v in changes.items()), ip)
+    return {k.split(".")[1]: v for k, v in changes.items()}
 
 
 @app.post("/api/admin/cal/stop")
 async def cal_stop(request: Request):
     u = need_admin(request)
-    await ctx.cal.stop()
-    write_config()
-    for svc in ("dmrgateway", "mmdvmhost"):
-        await svc_ctl(svc, "start")
-    await poll_services(force=True)
-    ctx.auth.audit("calibration_stopped", u["username"], "", ip_of(request))
-    return {"cal": ctx.cal.snapshot()}
+    b = await body(request)
+    save = bool(b.get("save", False))
+    st = await ctx.radio_req("cal.stop", {"save": save})
+    saved = {}
+    if save and st.get("result"):
+        r = st["result"]
+        saved = _save_offsets(u, r.get("rx_offset"), r.get("tx_offset") if b.get("tx", True) else None, ip_of(request))
+    ctx.auth.audit("calibration_stopped", u["username"], "offsets kept" if save else "offsets restored", ip_of(request))
+    return {"cal": st, "saved": saved, **_cal_cfg()}
 
 
 @app.post("/api/admin/cal/save")
@@ -1129,17 +1268,219 @@ async def cal_save(request: Request):
     u = need_admin(request)
     b = await body(request)
     try:
-        off = int(b.get("offset"))
+        rx = None if b.get("rx_offset") is None else int(b["rx_offset"])
+        tx = None if b.get("tx_offset") is None else int(b["tx_offset"])
     except (TypeError, ValueError):
         raise HTTPError(400, "No offset.")
-    changes = {"modem.rx_offset": off}
-    if b.get("tx", True):
-        changes["modem.tx_offset"] = off
-    ctx.settings.update(changes, u["username"])
-    write_config()
-    ctx.restart_needed = not ctx.cal.running
-    ctx.auth.audit("calibration_saved", u["username"], f"offset {off} Hz", ip_of(request))
-    return {"ok": True, "offset": off}
+    if rx is None and tx is None:
+        raise HTTPError(400, "No offset.")
+    saved = _save_offsets(u, rx, tx, ip_of(request))
+    return {"ok": True, "saved": saved, **_cal_cfg()}
+
+
+# ---------------------------------------------------------------- admin: modem firmware (N8-DMR-Modem)
+def _bundle() -> Dict[str, Any]:
+    m = fw.load_manifest(FIRMWARE_DIR)
+    out = []
+    for v in m.get("variants", []):
+        v = dict(v)
+        p = FIRMWARE_DIR / str(v.get("file", ""))
+        try:
+            data = p.read_bytes()
+            info = fw.image_info(data, fw.APP_BASE_USB if v.get("bootloader") else fw.FLASH_BASE)
+            v["description"] = info["description"]
+            v["ok"] = info["sha256"] == v.get("sha256")
+        except (OSError, fw.FlashError) as e:
+            v["ok"], v["error"] = False, str(e)
+        out.append(v)
+    return {"name": m.get("name", "N8-DMR-Modem"), "version": m.get("version", ""), "license": m.get("license", ""),
+            "source": m.get("source", ""), "variants": out}
+
+
+def _flash_upload_path() -> Path:
+    return DATA / "firmware" / "upload.bin"
+
+
+@app.get("/api/admin/firmware")
+async def firmware_get(request: Request):
+    need_admin(request)
+    s = ctx.settings.all()
+    modem = dict(ctx.live.modem or {})
+    radio_modem = (ctx.live.radio or {}).get("modem") or {}
+    if radio_modem:
+        modem.update({k: radio_modem.get(k) for k in ("description", "protocol", "n8", "port", "open", "duplex")})
+    desc = str(modem.get("description") or "")
+    usb = "ACM" in s["modem.port"] or "USB" in s["modem.port"]
+    bundle = await asyncio.to_thread(_bundle)
+    upload = None
+    up = _flash_upload_path()
+    if up.exists():
+        try:
+            upload = fw.image_info(up.read_bytes(), fw.APP_BASE_USB if usb else fw.FLASH_BASE)
+        except fw.FlashError as e:
+            upload = {"error": str(e)}
+    n8 = re.search(r"N8\.(\d+\.\d+\.\d+)", desc)
+    return {"modem": modem, "port": s["modem.port"], "usb": usb, "duplex": bool(s["modem.duplex"]),
+            "installed": n8.group(1) if n8 else None, "is_n8": "N8-DMR-Modem" in desc,
+            "suitable": "adf7021" in desc.lower(),
+            "recommended": fw.guess_variant(desc, usb, bundle["variants"]), "bundle": bundle, "upload": upload,
+            "job": ctx.flash, "legacy": ctx.legacy, "demo": DEMO}
+
+
+@app.post("/api/admin/firmware/upload")
+async def firmware_upload(request: Request):
+    """Own firmware file (raw .bin, sent as the request body)."""
+    need_admin(request)
+    if int(request.headers.get("content-length") or 0) > MAX_UPLOAD + 4096:
+        raise HTTPError(413, f"The file is too big (at most {MAX_UPLOAD // 1024} KB).")
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_UPLOAD:
+            raise HTTPError(413, f"The file is too big (at most {MAX_UPLOAD // 1024} KB).")
+    usb = request.query_params.get("usb") == "1"
+    try:
+        info = fw.image_info(data, fw.APP_BASE_USB if usb else fw.FLASH_BASE)
+    except fw.FlashError as e:
+        raise HTTPError(400, f"Not accepted: {e}")
+    up = _flash_upload_path()
+    up.parent.mkdir(parents=True, exist_ok=True)
+    tmp = up.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    os.replace(tmp, up)
+    return {"ok": True, "upload": info}
+
+
+def _flash_event(**kw) -> None:
+    ctx.flash.update(kw)
+    ctx.flash["updated"] = time.time()
+    asyncio.ensure_future(broadcast({"type": "flash", "job": dict(ctx.flash)}, admin_only=True))
+
+
+async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str) -> None:
+    loop = asyncio.get_running_loop()
+    last = {"t": 0.0}
+    s = ctx.settings.all()
+    port = s["modem.port"]
+
+    def progress(step: str, frac: float) -> None:
+        now = time.time()
+        if frac >= 1 or now - last["t"] > 0.25 or step != ctx.flash.get("step"):
+            last["t"] = now
+            ctx.flash.setdefault("log", []).append(f"{time.strftime('%H:%M:%S')} {step}") if step != ctx.flash.get("step") else None
+            loop.call_soon_threadsafe(lambda: _flash_event(step=step, progress=round(frac, 3)))
+
+    released = False
+    try:
+        progress("Releasing the modem port", 0.01)
+        if DEMO:
+            await asyncio.sleep(0.5)
+        elif ctx.legacy:
+            ctx.n8._hold("mmdvmhost.service", "stop")
+            await svc_ctl("mmdvmhost", "stop")
+        else:
+            await ctx.radio.request("modem.release", {}, 10)
+        released = True
+        await asyncio.sleep(0.5)
+        if DEMO:
+            for i in range(41):
+                progress("Writing" if i < 28 else "Verifying", 0.05 + 0.93 * i / 40)
+                await asyncio.sleep(0.08)
+            info = fw.image_info(image, fw.APP_BASE_USB if method == "usb" else fw.FLASH_BASE)
+            progress("Done", 1.0)
+        elif method == "usb":
+            info = await asyncio.to_thread(fw.flash_usb, port, image, progress)
+        else:
+            boot0 = int(os.environ.get("N8HS_BOOT0", "20"))
+            nrst = int(os.environ.get("N8HS_NRST", "21"))
+            info = await asyncio.to_thread(fw.flash_gpio, port, image, progress, boot0, nrst)
+        result = {"description": info.get("description"), "sha256": info.get("sha256")}
+        _flash_event(state="checking", step="Waiting for the modem with the new firmware", progress=1.0)
+        if released and not DEMO:
+            released = False
+            if ctx.legacy:
+                await svc_ctl("mmdvmhost", "start")
+            else:
+                await ctx.radio.request("modem.resume", {}, 10)
+        seen = ""
+        for _ in range(30):
+            await asyncio.sleep(0.5)
+            if DEMO:
+                seen = info.get("description") or ""
+                break
+            m = (ctx.live.radio or {}).get("modem") or {}
+            if not ctx.legacy:
+                try:
+                    m = (await ctx.radio.request("modem.info", {}, 3)) or {}
+                    m = {"open": m.get("open"), "description": (m.get("version") or {}).get("description", "")}
+                except Exception:
+                    m = {}
+            if m.get("open") and m.get("description"):
+                seen = m["description"]
+                break
+        result["modem"] = seen
+        if not seen:
+            _flash_event(state="warning", result=result,
+                         step="Written and verified, but the modem does not answer yet – check the settings (port, speed) "
+                              "or power the hotspot off and on once.")
+        else:
+            _flash_event(state="done", result=result, step=f"Modem answers: {seen}")
+        ctx.auth.audit("firmware_flashed", who, f"{label} → {seen or 'no answer'}", ip)
+        log.info(f"modem firmware written ({label}) by {who}: {seen or 'no answer yet'}")
+    except Exception as e:
+        msg = str(e) or e.__class__.__name__
+        _flash_event(state="failed", error=msg, step=f"Failed: {msg}")
+        ctx.auth.audit("firmware_failed", who, f"{label}: {msg[:160]}", ip)
+        log.warning(f"firmware update failed: {msg}")
+    finally:
+        if released and not DEMO:
+            try:
+                if ctx.legacy:
+                    await svc_ctl("mmdvmhost", "start")
+                else:
+                    await ctx.radio.request("modem.resume", {}, 10)
+            except Exception:
+                pass
+
+
+@app.post("/api/admin/firmware/flash")
+async def firmware_flash(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    src = str(b.get("variant", ""))
+    if src == "upload":
+        up = _flash_upload_path()
+        if not up.exists():
+            raise HTTPError(400, "No uploaded file.")
+        image = up.read_bytes()
+        method = "usb" if b.get("method") == "usb" else "gpio"
+        label = f"own file {hashlib.sha256(image).hexdigest()[:12]}"
+    else:
+        v = next((x for x in fw.load_manifest(FIRMWARE_DIR).get("variants", []) if x.get("id") == src), None)
+        if not v:
+            raise HTTPError(400, "Unknown firmware variant.")
+        image = (FIRMWARE_DIR / v["file"]).read_bytes()
+        if hashlib.sha256(image).hexdigest() != v.get("sha256"):
+            raise HTTPError(500, "The bundled file does not match its checksum – update N8-Hotspot again.")
+        method = "usb" if v.get("host") == "usb" else "gpio"
+        label = f"{v['id']} {fw.load_manifest(FIRMWARE_DIR).get('version', '')}"
+    try:
+        fw.image_info(image, fw.APP_BASE_USB if method == "usb" else fw.FLASH_BASE)
+    except fw.FlashError as e:
+        raise HTTPError(400, str(e))
+    if not b.get("confirm"):
+        raise HTTPError(400, "Please confirm.")
+    if ctx.flash.get("state") in ("running", "checking"):
+        raise HTTPError(409, "A firmware update is already running.")
+    if ctx.cal_running():
+        raise HTTPError(409, "The calibration is running – stop it first.")
+    if any(ctx.live.slots.values()):
+        raise HTTPError(409, "Somebody is transmitting right now – please try again when the call has ended.")
+    ctx.flash = {"state": "running", "step": "Starting", "progress": 0.0, "variant": src, "method": method,
+                 "label": label, "started": time.time(), "by": u["username"], "log": []}
+    ctx.auth.audit("firmware_started", u["username"], f"{label} via {method}", ip_of(request))
+    asyncio.ensure_future(_flash_job(image, method, label, u["username"], ip_of(request)))
+    return {"job": ctx.flash}
 
 
 # ---------------------------------------------------------------- FreeRadioID: avatars and station view
@@ -1208,6 +1549,8 @@ _modem_probe = {"pid": "", "at": 0.0}
 
 
 async def probe_modem(states: Dict[str, str]) -> None:
+    if not ctx.legacy:
+        return
     """MMDVMHost meldet „Modem geöffnet“ nur einmal beim Start. Lief er schon, als die Weboberfläche neu startete
     (z. B. nach einem Update), fehlt die Meldung – dann aus dem Journal des laufenden MMDVMHost-Prozesses nachholen."""
     if DEMO or ctx.live.modem.get("open") is not None or states.get("mmdvmhost") != "active":
@@ -1277,7 +1620,7 @@ async def daily_task():
 
 
 CRASH_SERVICES = [   # welcher Teil der Weboberfläche steckt in einem Stack (Absturz-Befunde, auch für den crash-hook)
-    (r"/n8hotspot/live\.py$", "Live-Daten (MQTT)"), (r"/n8hotspot/calib\.py$", "Kalibrierung"), (r"/n8hotspot/configgen\.py$", "Konfiguration (ini)"),
+    (r"/n8hotspot/live\.py$", "Live-Daten"), (r"/n8hotspot/radio/calibrate\.py$", "Kalibrierung"), (r"/n8hotspot/radio/", "Funkdienst n8radio"), (r"/n8hotspot/configgen\.py$", "Konfiguration (ini)"),
     (r"/n8hotspot/(freeradioid|idlist|talkgroups)\.py$", "ID-Listen"), (r"/n8hotspot/stats\.py$", "Statistik"), (r"/n8hotspot/db\.py$", "Datenbank"),
     (r"/n8hotspot/updater\.py$", "Update"), (r"/n8hotspot/serialscan\.py$", "Modem-Suche"), (r"/n8hotspot/(system|permcheck)\.py$", "System"),
     (r"/n8hotspot/auth\.py$", "Anmeldung"), (r"/n8hotspot/(settings|uiconfig)\.py$", "Einstellungen"), (r"/n8hotspot/siteicons\.py$", "Site-Icons"),
@@ -1314,9 +1657,16 @@ async def startup():
         ctx.live._load_last_heard()
         ctx.live.mqtt_connected = True
         ctx.live.loop = loop
+        ctx.live.feed = "n8radio"
         asyncio.ensure_future(demo.run(ctx.live))
-    else:
+        try:
+            ctx.demo_radio = await demo.start_radio(DATA, ctx.settings.all(), ctx.live)
+        except Exception as e:
+            log.warning(f"demo radio simulator not started: {e}")
+    elif ctx.legacy:
         ctx.live.start_mqtt(loop, os.environ.get("N8HS_MQTT_HOST", "127.0.0.1"), int(os.environ.get("N8HS_MQTT_PORT", "1883")))
+    else:
+        ctx.live.start_radio(loop, ctx.radio)
     asyncio.ensure_future(services_task())
     asyncio.ensure_future(daily_task())
     asyncio.ensure_future(update_task())
@@ -1327,8 +1677,8 @@ async def startup():
 
 @app.on_event("shutdown")
 async def shutdown():
-    if ctx and ctx.cal.running:
-        await ctx.cal.stop()
+    if ctx and ctx.demo_radio:
+        await demo.stop_radio(ctx.demo_radio)
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

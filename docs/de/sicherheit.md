@@ -34,8 +34,7 @@ Der Header `server: uvicorn` wird **nicht** mehr gesendet.
 
 ### Daten aus dem Funkverkehr
 
-Rufzeichen, Namen und Orte kommen aus der ID-Liste, Talkgroup-Namen aus der Liste der N8schicht, Meldungen von MMDVMHost und
-DMRGateway aus deren Logs. Jedes dieser Felder geht beim Anzeigen durch `esc()` bzw. wird als `textContent` gesetzt – in Live,
+Rufzeichen, Namen und Orte kommen aus der ID-Liste, Talkgroup-Namen aus der Liste der N8schicht, Meldungen aus dem Log des Funkdienstes, Talker Alias aus dem Funk. Jedes dieser Felder geht beim Anzeigen durch `esc()` bzw. wird als `textContent` gesetzt – in Live,
 Last heard, Statistik, Talkgroups, Live-Protokoll und im Adminbereich.
 
 ### Anmeldung

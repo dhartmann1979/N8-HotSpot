@@ -1,12 +1,12 @@
 # ⬆️ Updates & Versionen
 
-[← Übersicht](../../readme.md) · [Installation](installation.md) · [Live & Statistik](bedienung.md) · [Adminbereich](adminbereich.md) · **Updates** · [Kalibrierung](kalibrierung.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
+[← Übersicht](../../readme.md) · [Installation](installation.md) · [Live & Statistik](bedienung.md) · [Adminbereich](adminbereich.md) · **Updates** · [Umstieg auf 2.0](update-2.0.md) · [Kalibrierung](kalibrierung.md) · [Modem-Firmware](firmware.md) · [GPS & D-APRS](gps-aprs.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
 
 ---
 
 Ab Version **1.1.0** aktualisiert sich N8-Hotspot auf Knopfdruck im Browser. Er sieht selbst nach, ob es auf GitHub
-eine neue Version gibt, zeigt dir die Änderungen und startet nach dem Update die Weboberfläche neu – MMDVMHost und DMRGateway nur,
-wenn sich für sie etwas geändert hat.
+eine neue Version gibt, zeigt dir die Änderungen und startet nach dem Update die Weboberfläche neu – den Funkdienst n8radio nur,
+wenn sich für ihn etwas geändert hat. Von 1.x auf 2.0: **[🚀 Umstieg auf 2.0](update-2.0.md)**.
 
 ## Hinweis auf neue Versionen
 
@@ -48,7 +48,7 @@ Darunter stehen die **Update-Einstellungen**:
 | **Check every (hours)** | 1 | 1 bis 168 Stunden |
 | **Install automatically** | aus | neue Versionen ohne Klick installieren (siehe unten) |
 | **Hour for automatic updates** | 04:00–04:59 | in dieser Stunde wird automatisch installiert |
-| **Restart MMDVMHost & DMRGateway** | an | nur für das alte Update ohne Admin-Kit: ini-Dateien neu schreiben und beide Funkdienste neu starten. „Update jetzt“ startet sie seit 1.8.1 nur bei Änderungen neu (siehe unten) |
+| **Funkdienst neu starten** | an | nur für das alte Update ohne Admin-Kit: Konfiguration neu schreiben und den Funkdienst neu starten. „Update jetzt“ startet ihn nur bei Änderungen neu (siehe unten) |
 | **Repository / Branch** | `dhartmann1979/N8-HotSpot` / `main` | nur ändern, wenn du einen eigenen Fork benutzt |
 
 ## Update jetzt installieren
@@ -71,12 +71,12 @@ von der Weboberfläche:
 1. **Vorspulen:** `git fetch` vom eingetragenen Remote, dann nur ein *Fast-Forward*. Wurden Dateien im Programmordner von Hand
    geändert, bricht das Update ab, ohne etwas zu ändern.
 2. **Python-Pakete**, wenn sich `requirements.txt` geändert hat; **Dienste** aus den Vorlagen (`systemd/*.service`, Port bleibt);
-   **ini-Dateien** neu geschrieben.
+   **Konfiguration** (`n8radio.json`) neu geschrieben; beim ersten Update auf 2.0 die Umstellung von MMDVMHost auf n8radio ([Umstieg auf 2.0](update-2.0.md)).
 3. **Berechtigungen und sudo** prüfen und korrigieren (`fix-perms`), Update-Units aktuell halten.
 4. **Neustart – nur, was sich geändert hat** (seit 1.14.0, N8 Admin-Kit, in allen N8schicht-Projekten gleich):
    - **Weboberfläche** (`n8hotspot`) nur, wenn sich `n8hotspot/`, `static/`, `requirements.txt` oder `VERSION` geändert haben – ein reines
      Doku-Update startet gar nichts neu;
-   - **DMRGateway und MMDVMHost** nur, wenn sich ihre ini-Dateien, ihre Dienst-Dateien oder die Programme (`/usr/local/bin/…`) geändert
+   - **Funkdienst** (`n8radio`) nur, wenn sich `n8hotspot/radio/`, seine Konfiguration oder seine Dienst-Datei geändert
      haben – sonst bleibt das Modem offen und der Hotspot funkt einfach weiter;
    - ein Dienst, der nicht läuft (aber aktiviert ist), wird gestartet.
    Im Update-Protokoll steht je Dienst „Neustart – Programm geändert: …“ / „systemd-Unit oder Konfiguration geändert“ oder „unverändert –
@@ -111,7 +111,7 @@ Ein Update wird **abgelehnt**, wenn
 
 Seit 1.6.0 haben beide einen eigenen Eintrag im Menü unter **System** (vorher Kacheln unter *System*):
 
-**🧩 Dienste** – MMDVMHost, DMRGateway, MQTT (mosquitto), die Weboberfläche und der Update-Auslöser, jeweils mit Zustand,
+**🧩 Dienste** – der Funkdienst n8radio, die Weboberfläche und der Update-Auslöser (bei 1.x noch MMDVMHost, DMRGateway und MQTT), jeweils mit Zustand,
 **Autostart**-Schalter und **↻ Neu starten · ▶ Starten · ■ Stoppen** (die Weboberfläche lässt sich nur neu starten).
 
 **🔐 Berechtigungen & sudo** – *Erneut prüfen* zeigt alle Abweichungen, **Korrigieren** behebt sie (prüfen → korrigieren → erneut
@@ -146,11 +146,9 @@ Seit **1.6.0** wacht ein Keep-Alive über den Hotspot. `n8hotspot-keepalive.time
 | Was | Wie |
 |---|---|
 | **Weboberfläche** | antwortet sie auf `http://127.0.0.1:<Port>/api/info`? |
-| **MQTT** | sind die Live-Daten verbunden? (`/api/n8/health`, nur lokal erreichbar) |
-| **MMDVMHost** | ist das Modem offen? |
-| **DMRGateway** | ist die Verbindung zum DMR-Server da? |
+| **Funkdienst** | liefert n8radio Live-Daten, ist das Modem offen, ist die Verbindung zum DMR-Server da? (`/api/n8/health`, nur lokal erreichbar; bei 1.x: MQTT, MMDVMHost, DMRGateway) |
 | **Neustart** | nach **3 Minuten** krank (sofort bei `failed`), **höchstens 4× je Stunde** – danach „aufgegeben“ im Protokoll |
-| **Internet-Ausfall** | 1.1.1.1, 9.9.9.9 und github.com (Port 443) nicht erreichbar → keine sinnlosen Neustarts; ist das Netz nach mindestens 60 s wieder da, wird DMRGateway einmal neu gestartet |
+| **Internet-Ausfall** | 1.1.1.1, 9.9.9.9 und github.com (Port 443) nicht erreichbar → keine sinnlosen Neustarts; ist das Netz nach mindestens 60 s wieder da, wird der Funkdienst einmal neu gestartet |
 | **Heartbeat** | optional jede Minute ein Ping an Uptime Kuma („Push“) oder Healthchecks.io, bei Fehlern an die Fehler-Adresse |
 | **Wartung** | **⏸ 1 h pausieren**; ein unter *Dienste* gestoppter Dienst bleibt gestoppt, bis du ihn dort startest |
 
@@ -169,12 +167,12 @@ tail -f /opt/n8hotspot/data/keepalive.log
 <img src="../images/admin-abstuerze.png" alt="System → Abstürze" width="49%"> <img src="../images/absturz-hinweis.png" alt="Hinweis nach der Anmeldung" width="49%">
 
 Seit **N8-Hotspot 1.7.0** wird jedes unerwartete Ende festgehalten – in allen N8-Systemen gleich (N8 Kit 1.3). Überwacht werden
-MMDVMHost, DMRGateway, MQTT (mosquitto) und die Weboberfläche (`n8hotspot.service`).
+der Funkdienst (`n8radio.service`) und die Weboberfläche (`n8hotspot.service`).
 
 | Ebene | Was festgehalten wird |
 |---|---|
 | **Absturz-Wächter** (systemd, als root) | Drop-in `/etc/systemd/system/<dienst>.d/n8-crashwatch-<id>.conf` mit `ExecStopPost=+… crash-hook`. Nach jedem nicht geplanten Ende: Art (Signal, Fehlercode, Watchdog, OOM, Zeitüberschreitung), letzte 200 Journal-Zeilen, Coredump-Kurzinfo, Python-Stack. systemd startet den Dienst sofort neu |
-| **Python-Dienste** | faulthandler (`crash/fault-<dienst>.log`), Hänger-Wächter der Event-Loop (> 8 s, mit Stack und Teil), abgestürzte Tasks und Threads. Teile: Live-Daten (MQTT) · Kalibrierung · Konfiguration (ini) · ID-Listen · Statistik · Datenbank · Update · Modem-Suche · System · Anmeldung · Einstellungen · Webinterface. Zwei Teile bedeuten „wartet auf“, z. B. *Datenbank ← Live-Daten* |
+| **Python-Dienste** | faulthandler (`crash/fault-<dienst>.log`), Hänger-Wächter der Event-Loop (> 8 s, mit Stack und Teil), abgestürzte Tasks und Threads. Teile: Funkdienst · Live-Daten · Kalibrierung · Konfiguration · ID-Listen · Statistik · Datenbank · Update · Modem-Suche · System · Anmeldung · Einstellungen · Webinterface. Zwei Teile bedeuten „wartet auf“, z. B. *Datenbank ← Live-Daten* |
 | **Keep-Alive** | jeder Neustart durch den Keep-Alive (mit Grund); Dienste im Zustand `failed` werden mit `reset-failed` neu gestartet; Neustarts durch systemd ohne Absturz-Wächter werden erkannt; fehlt der Wächter, richtet der Keep-Alive ihn ein |
 
 **Anzeigen:** ⚙️ Admin → 🖥️ System → **💥 Abstürze** (Liste mit Art, Teil, Ursache, vollständigem Protokoll, Zähler je Teil). Neue Befunde
@@ -199,7 +197,8 @@ Fällt die Stunde in ein QSO, wird es in der nächsten Runde (spätestens nach e
 
 Die Weboberfläche läuft als Benutzer `n8hotspot`, nicht als root. `n8-admin.sh` schreibt `/etc/sudoers.d/n8hotspot-n8admin`
 (440, mit `visudo` geprüft, bei jedem Update neu). Sie erlaubt **nur**: `systemctl start|stop|restart|enable|disable` für
-`mmdvmhost`, `dmrgateway`, `mosquitto` und `n8hotspot-update.path`, `restart|enable` für `n8hotspot`,
+`n8radio` und `n8hotspot-update.path` (bei 1.x auch `mmdvmhost`, `dmrgateway`, `mosquitto`), `restart|enable` für `n8hotspot`,
+`cleanup-legacy.sh --dry-run|--yes`,
 `systemctl start n8hotspot-update.service`, `n8-admin.sh check-perms --json` und `fix-perms` sowie `systemctl reboot|poweroff`.
 Keine Shell, keine anderen Programme. Die alte Datei `/etc/sudoers.d/n8hotspot` (bis 1.4) entfernt das erste Update.
 Prüfen: `sudo -l -U n8hotspot`.
@@ -210,7 +209,6 @@ Ohne Browser – oder bei einer Installation ohne Git – geht es wie bisher:
 
 ```bash
 sudo /opt/n8hotspot/scripts/update.sh              # wie „Update jetzt“: vorspulen, Pakete, Dienste, Rechte, Neustart, Prüfung
-sudo /opt/n8hotspot/scripts/update.sh --rebuild    # dazu aktuelle MMDVMHost/DMRGateway/MMDVMCal bauen
 ```
 
 `update.sh` aktualisiert nur N8-Hotspot. Neue Versionen von MMDVMHost, DMRGateway und MMDVMCal (G4KLX) baut nur `--rebuild`.

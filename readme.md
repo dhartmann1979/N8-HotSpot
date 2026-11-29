@@ -3,8 +3,8 @@
 </p>
 
 <p align="center">
-  <b>Eigener DMR-Hotspot mit MMDVMHost, DMRGateway und einer Weboberfläche im Design von DMR Die N8schicht</b><br>
-  Fertiges Image auf Basis von DietPi · Live-Ansicht · Statistiken · Kalibrierung · Adminbereich · Updates im Browser · alles in SQLite und Python<br>
+  <b>Eigener DMR-Hotspot mit eigenem Funkdienst, eigener Modem-Firmware und einer Weboberfläche im Design von DMR Die N8schicht</b><br>
+  Fertiges Image auf Basis von DietPi · Live-Ansicht · Statistiken · Kalibrierung live · Firmware-Update im Browser · GPS &amp; D-APRS · alles in Python und SQLite<br>
   <a href="CHANGELOG.md"><img src="https://img.shields.io/github/v/release/dhartmann1979/N8-HotSpot?label=Version&color=5ac8fa" alt="Version"></a>
 </p>
 
@@ -15,7 +15,10 @@
   <a href="docs/de/bedienung.md">Live &amp; Statistik</a> ·
   <a href="docs/de/adminbereich.md">Adminbereich</a> ·
   <a href="docs/de/updates.md">Updates</a> ·
+  <a href="docs/de/update-2.0.md"><b>Umstieg auf 2.0</b></a> ·
   <a href="docs/de/kalibrierung.md">Kalibrierung</a> ·
+  <a href="docs/de/firmware.md">Modem-Firmware</a> ·
+  <a href="docs/de/gps-aprs.md">GPS &amp; D-APRS</a> ·
   <a href="docs/de/freeradioid.md">FreeRadioID</a> ·
   <a href="docs/de/technik.md">Technik</a> ·
   <a href="docs/de/fehlersuche.md">Fehlersuche</a> ·
@@ -28,6 +31,8 @@
 
 **N8-Hotspot** macht aus einem Raspberry Pi mit MMDVM-Board einen DMR-Hotspot, ähnlich wie Pi-Star oder WPSD, aber schlanker und im Look des [N8schicht-Dashboards](https://github.com/dhartmann1979/HBlink4-FreeRadioID). Ab Werk verbindet er sich mit **dmr.die-n8schicht.de**.
 
+**Neu in 2.0:** Der Funkdienst **n8radio** ersetzt MMDVMHost, DMRGateway und MQTT. Er spricht direkt mit dem Modem und dem DMR-Server, misst die BER selbst und stellt die Frequenz ohne Neustart um. Dazu kommen die eigene Modem-Firmware **N8-DMR-Modem** (Simplex und Duplex), GPS mit **D-APRS** und eine Kalibrierung mit automatischer Suche. Ein Hotspot mit 1.x wird ganz normal aktualisiert und kann danach aufgeräumt werden: [Umstieg auf 2.0](docs/de/update-2.0.md).
+
 | | |
 |---|---|
 | 📻 **Live wie ein Funkgerät** | Ein Block wie ein digitales Funkgerät: **LEDs** für RX, TX, Modus, Netz und Modem, ein **Display mit beiden Zeitschlitzen** (Rufzeichen, Talkgroup, Sprechzeit, S-Meter, BER-Balken) und die Bilanz des Tages. Dazu schlankes Last Heard. |
@@ -37,7 +42,10 @@
 | 📰 **Portal-Widget** | Live-Daten als Widget am Rand der Portal-Seite eines adn-frn-server **im lokalen Netz** – verschlüsselt mit dem Sync-Schlüssel ([mehr](docs/de/adminbereich.md)) |
 | 🔍 **Modem finden** | Scan aller seriellen Schnittstellen mit MMDVM-Abfrage, Erklärung der Ports, Übernahme per Klick |
 | 📈 **Statistiken** | Talkgroups, Sprechzeit, RF und Netz, aktivste Stationen; heute, 24 h, 7 oder 30 Tage, als Diagramm und Tabelle |
-| 🎛️ **Kalibrierung** | Frequenzabgleich mit MMDVMCal im Browser: BER live, Frequenz per Knopf verschieben, Offset mit einem Klick speichern |
+| 📡 **Funkdienst n8radio** | DMR-Client Simplex und Duplex, beide Zeitschlitze, alle Talkgroups und Einzelrufe, HomeBrew-Anmeldung mit FreeRadioID-Login, Talker Alias, CW-ID; eigener abgeschotteter Dienst ohne Root-Rechte |
+| 🎛️ **Kalibrierung live** | BER aus der FEC jedes Sprach-Bursts, 4 × pro Sekunde, Offset per Knopf oder Regler ohne Neustart, **automatische Suche** mit Messkurve, TX-Testsignal mit Zeitlimit |
+| 📟 **N8-DMR-Modem** | eigene Firmware für STM32/ADF7021-Boards (Fork von MMDVM_HS): 40 % kleiner, stabilere Puffer, genauere Frequenz, Watchdog, Diagnose; **im Browser schreiben** mit Prüfung vor und nach dem Schreiben |
+| 🛰️ **GPS & D-APRS** | Position fest, über gpsd oder einen NMEA-Empfänger, SmartBeaconing; GPS-Positionen der Funkgeräte gehen mit ihrem Rufzeichen ins APRS-IS |
 | ⚙️ **Adminbereich** | Station, Modem, Frequenzen, DMR-Server, Zeitschlitze, Expertenzeilen. Dazu Benutzer, Logs, System-Infos, Neustart. |
 | 🧩 **Dienste & Berechtigungen** | schlanke Dienste-Liste (Autostart an/aus, Starten, Stoppen, Neu starten) und **Berechtigungen & sudo prüfen und korrigieren** auf Knopfdruck – das gemeinsame **N8 Admin-Kit** wie im adn-frn-server, HBlink4 und N8 Crosslink |
 | ⬆️ **Update prüfen · Update jetzt** | Prüfung zu jeder vollen Stunde auf GitHub, Hinweis für Admins, **Update jetzt** mit Passwortabfrage: läuft als root (N8 Admin-Kit) – nur vorspulen, Pakete, Dienste, ini-Dateien, Rechte und sudo, Neustart, Prüfung; antwortet die Weboberfläche nicht, automatisch zurück. Update-Protokoll im Browser, auf Wunsch automatisch nachts |
@@ -47,7 +55,7 @@
 | 🔗 **Link-Menü** | eigene Links oben rechts, mit den Favicons der verlinkten Seiten (im Hotspot zwischengespeichert) |
 | 👁️ **Sichtbereich** | Die Live-Ansicht ist öffentlich (abschaltbar). Benutzer der Rolle *Viewer* sehen alles, ändern aber nichts. |
 | 🔐 **Standard-Login** | `n8schicht` / `n8schicht`. Bis zur Änderung im Adminbereich erscheint eine deutliche Warnung. |
-| 🗄️ **SQLite + Python** | Einstellungen, Benutzer, Gespräche und ID-Liste liegen in einer Datenbank; daraus entstehen `MMDVM-Host.ini` und `DMRGateway.ini`. |
+| 🗄️ **SQLite + Python** | Einstellungen, Benutzer, Gespräche und ID-Liste liegen in einer Datenbank; daraus entsteht die Konfiguration des Funkdienstes. Nichts wird mehr kompiliert. |
 | 🧭 **Geführte Einrichtung** | `scripts/setup.sh` fragt Station, Modem, Frequenz, Server, Passwort und FreeRadioID ab, prüft die DMR-ID live bei FreeRadioID und installiert alles |
 | 🥧 **DietPi-Image** | `scripts/build-image.sh` baut ein Image mit WLAN, Passwort und auf Wunsch fertigen Hotspot-Einstellungen. Der Pi installiert sich beim ersten Start selbst. |
 
@@ -90,7 +98,11 @@ Ohne vorher eingetragene Hotspot-Einstellungen geht es im Browser weiter: **Logi
 <table>
 <tr>
 <td width="50%"><img src="docs/images/stats.png" alt="Statistik"><br><b>📈 Statistik</b>: Top-Talkgroups, Verlauf nach Talkgroup oder RF/Netz, aktivste Stationen.</td>
-<td width="50%"><img src="docs/images/admin-cal.png" alt="Kalibrierung"><br><b>🎛️ Kalibrierung</b>: BER live, Frequenz verschieben, Offset speichern.</td>
+<td width="50%"><img src="docs/images/admin-cal.png" alt="Kalibrierung"><br><b>🎛️ Kalibrierung</b>: BER live, automatische Suche, Offset ohne Neustart.</td>
+</tr>
+<tr>
+<td><img src="docs/images/admin-firmware.png" alt="Modem-Firmware"><br><b>📟 Modem-Firmware</b>: passende Variante erkannt, Schreiben mit Fortschritt.</td>
+<td><img src="docs/images/cal-sweep.png" alt="Automatische Suche"><br><b>🔎 Automatische Suche</b>: grob, dann fein, Ergebnis in der Mitte des besten Bereichs.</td>
 </tr>
 <tr>
 <td><img src="docs/images/station.png" alt="Stationsansicht"><br><b>🛡️ Stationsansicht</b>: Avatar und Profil von FreeRadioID.net, Gespräche und Talkgroups.</td>
@@ -101,7 +113,7 @@ Ohne vorher eingetragene Hotspot-Einstellungen geht es im Browser weiter: **Logi
 <td><img src="docs/images/serial-scan.png" alt="Modem finden"><br><b>🔍 Modem finden</b>: Scan der seriellen Schnittstellen.</td>
 </tr>
 <tr>
-<td><img src="docs/images/admin-keepalive.png" alt="Keep-Alive"><br><b>💓 Keep-Alive</b>: prüft jede Minute Modem, DMR-Server, MQTT und Weboberfläche, startet neu, Heartbeat.</td>
+<td><img src="docs/images/admin-keepalive.png" alt="Keep-Alive"><br><b>💓 Keep-Alive</b>: prüft jede Minute Modem, DMR-Server, Funkdienst und Weboberfläche, startet neu, Heartbeat.</td>
 <td><img src="docs/images/setup-2.png" alt="Zusammenfassung"><br><b>🧭 Geführte Einrichtung</b>: Zusammenfassung, Installation, fertig.</td>
 </tr>
 <tr>
@@ -127,9 +139,13 @@ Ohne vorher eingetragene Hotspot-Einstellungen geht es im Browser weiter: **Logi
 | 🔐 [Sicherheit & N8 Kit](docs/de/sicherheit.md) | Sicherheits-Header, API-Doku aus, Reverse-Proxy (Caddy/nginx), neun Sprachen, Anmeldefenster, Updates mit Prüfung und Rollback |
 | ⚙️ [Adminbereich](docs/de/adminbereich.md) | Baum-Menü, Standard-Login, alle Einstellungen, Modem finden, Benutzer, Aussehen, Links, System, Logs, Konfigurationsdateien |
 | ⬆️ [Updates & Versionen](docs/de/updates.md) | Update-Prüfung, Update jetzt (N8 Admin-Kit), Update-Protokoll, automatische Updates, Dienste, Berechtigungen & sudo, Keep-Alive, Versionsnummern, [Änderungen](CHANGELOG.md) |
-| 🎛️ [Kalibrierung](docs/de/kalibrierung.md) | Frequenz-Offset mit MMDVMCal finden, weitere Tests |
+| 🚀 [Umstieg auf 2.0](docs/de/update-2.0.md) | Update von 1.x, was sich ändert, Altteile entfernen, Rückweg |
+| 🎛️ [Kalibrierung](docs/de/kalibrierung.md) | RX-Offset automatisch oder von Hand, TX-Testsignal |
+| 📟 [Modem-Firmware](docs/de/firmware.md) | N8-DMR-Modem im Browser schreiben, Varianten, eigene Datei, von Hand |
+| 🛰️ [GPS & D-APRS](docs/de/gps-aprs.md) | Positionsquelle, APRS-IS, SmartBeaconing, Positionen der Funkgeräte |
 | 🛡️ [FreeRadioID](docs/de/freeradioid.md) | Avatare, FRID, Profile, ID-Datenbank, Stationsansicht |
-| 🧩 [Technik](docs/de/technik.md) | Aufbau (MMDVMHost ↔ DMRGateway ↔ MQTT), Dateien, Ports, API, Sicherheit |
+| 🧩 [Technik](docs/de/technik.md) | Aufbau mit n8radio, Dateien, Ports, API, Sicherheit, Demo-Modus |
+| 📝 [Bericht 2.0](docs/de/bericht-2.0.md) | Was in 2.0 neu gebaut wurde, Firmware-Optimierungen, Tests, Sicherheit, offene Punkte |
 | 🩺 [Fehlersuche](docs/de/fehlersuche.md) | Modem, Verbindung, Passwort vergessen, Logs, Sicherung |
 
 ## Aktualisieren
@@ -141,16 +157,17 @@ als root über das N8 Admin-Kit mit Prüfung und automatischem Rückweg; das Pro
 ```bash
 sudo /opt/n8hotspot/scripts/update.sh              # wie „Update jetzt“
 sudo /opt/n8hotspot/scripts/n8-admin.sh fix-perms  # Berechtigungen & sudo prüfen und korrigieren (einmal nach dem Update von 1.4.x)
-sudo /opt/n8hotspot/scripts/update.sh --rebuild    # zusätzlich MMDVMHost, DMRGateway, MMDVMCal neu bauen
+sudo /opt/n8hotspot/scripts/cleanup-legacy.sh --dry-run   # nach dem Umstieg auf 2.0: zeigen, was von 1.x übrig ist
 ```
 
 ## Danksagung & Lizenz
 
-- **MMDVMHost, DMRGateway, MMDVMCal** von Jonathan Naylor, G4KLX: [github.com/g4klx](https://github.com/g4klx). Die Programme werden bei der Installation aus dem Quellcode gebaut.
+- **MMDVM, MMDVMHost, DMRGateway** von Jonathan Naylor, G4KLX: [github.com/g4klx](https://github.com/g4klx). Version 1.x des Hotspots baute auf ihnen auf. Der Funkdienst n8radio von 2.0 ist eine eigene Umsetzung nach den ETSI-Standards und enthält keinen Code daraus.
+- **MMDVM_HS** von Andy Uribe, CA6JAU: [github.com/juribeparada/MMDVM_HS](https://github.com/juribeparada/MMDVM_HS). N8-DMR-Modem ist ein Fork davon, mit allen Copyright-Vermerken und ohne kommerzielle Nutzung.
 - **DietPi**: [dietpi.com](https://dietpi.com)
 - Vorbild für den Funktionsumfang: **Pi-Star** und **WPSD**
 - Design, Logo und Betrieb des Servers: **DMR Die N8schicht** · ID-Listen von **FreeRadioID.net** (DO5ALF)
 
-N8-Hotspot steht unter der **GNU GPL v3**, siehe [LICENSE](LICENSE).
+N8-Hotspot steht unter der **GNU GPL v3**, siehe [LICENSE](LICENSE). Die Firmware in `firmware/` baut auf MMDVM_HS (GPL v2 oder später) auf und wird als Ganzes ebenfalls unter der GPL v3 weitergegeben, siehe [firmware/README.md](firmware/README.md).
 
 <p align="center"><img src="static/n8schicht-icon-192.png" width="96" alt="DMR Die N8schicht"></p>

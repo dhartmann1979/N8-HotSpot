@@ -10,10 +10,10 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-SERVICES = ("mmdvmhost", "dmrgateway", "mosquitto", "n8hotspot")
+# n8radio is the 2.0 radio service; the three 1.x services stay listed until "cleanup-legacy" removed them
+SERVICES = ("n8radio", "n8hotspot", "mmdvmhost", "dmrgateway", "mosquitto")
 ACTIONS = ("start", "stop", "restart")
-BIN = {"mmdvmhost": "/usr/local/bin/MMDVMHost", "dmrgateway": "/usr/local/bin/DMRGateway",
-       "mmdvmcal": "/usr/local/bin/MMDVMCal"}
+BIN = {"mmdvmhost": "/usr/local/bin/MMDVMHost", "dmrgateway": "/usr/local/bin/DMRGateway"}
 
 
 def _sudo() -> List[str]:
@@ -72,9 +72,12 @@ class System:
         if self._versions is not None:
             return self._versions
         v: Dict[str, str] = {}
+        from . import __version__
+        from .radio.service import VERSION as RADIO_VERSION
+        v["n8radio"] = f"n8radio {RADIO_VERSION}"
+        v["n8hotspot"] = f"N8-Hotspot {__version__}"
         if self.demo:
-            v = {"mmdvmhost": "MMDVM-Host version 20261117 git #f030273", "dmrgateway": "DMRGateway version 20261102",
-                 "mmdvmcal": "present"}
+            v.update({"mmdvmhost": "not installed", "dmrgateway": "not installed"})
         else:
             for name in ("mmdvmhost", "dmrgateway"):
                 path = BIN[name]
@@ -83,7 +86,6 @@ class System:
                     continue
                 r = await run([path, "-v"], 5)
                 v[name] = (r["out"].strip().splitlines() or ["?"])[-1][:120]
-            v["mmdvmcal"] = "present" if Path(BIN["mmdvmcal"]).exists() else "not installed"
         self._versions = v
         return v
 

@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # =============================================================================
-#  N8-Hotspot – Installation auf DietPi / Raspberry Pi OS / Debian
+#  N8-Hotspot 2.0 – Installation auf DietPi / Raspberry Pi OS / Debian
 #
-#  Installiert: mosquitto (MQTT), MMDVMHost, DMRGateway und MMDVMCal (G4KLX,
-#  aus dem Quellcode), die Weboberfläche N8-Hotspot und die systemd-Dienste.
+#  Installiert den Funkdienst n8radio (Modem, DMR-Server, GPS, D-APRS – in Python, ohne MMDVMHost,
+#  DMRGateway und MQTT), die Weboberfläche N8-Hotspot und die systemd-Dienste. Nichts wird kompiliert.
 #
 #    sudo ./scripts/install.sh
 #
 #  Umgebungsvariablen (optional):
 #    N8_DIR=/opt/n8hotspot      Zielverzeichnis
 #    N8_PORT=80                 Web-Port
-#    N8_SKIP_BUILD=1            MMDVMHost/DMRGateway/MMDVMCal nicht neu bauen
 #    N8_SKIP_UART=1             serielle Schnittstelle des Raspberry Pi nicht anfassen
-#    MMDVMHOST_REF / DMRGATEWAY_REF / MMDVMCAL_REF   Git-Stand (Branch, Tag, Commit)
+#
+#  Ein vorhandenes 1.x wird umgestellt (MMDVMHost, DMRGateway und mosquitto abgeschaltet, nicht gelöscht).
+#  Aufräumen danach: sudo /opt/n8hotspot/scripts/cleanup-legacy.sh --yes
 # =============================================================================
 set -euo pipefail
 
@@ -20,7 +21,6 @@ N8_DIR="${N8_DIR:-/opt/n8hotspot}"
 N8_PORT="${N8_PORT:-80}"
 SVC_USER=n8hotspot
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUILD_DIR=/usr/local/src/g4klx
 LOG=/var/log/n8hotspot-install.log
 
 C='\033[0;36m'; G='\033[0;32m'; Y='\033[1;33m'; R='\033[0;31m'; B='\033[1m'; N='\033[0m'
@@ -33,74 +33,30 @@ fail()  { echo -e "   ${R}✗ $*${N}"; exit 1; }
 exec > >(tee -a "$LOG") 2>&1
 
 echo -e "
-   ${B}🌙 N8-Hotspot – Installation${N}
-   MMDVMHost · DMRGateway · MMDVMCal · Weboberfläche im Design von DMR Die N8schicht
+   ${B}🌙 N8-Hotspot 2.0 – Installation${N}
+   Funkdienst n8radio · N8-DMR-Modem-Firmware · Weboberfläche im Design von DMR Die N8schicht
 "
 
 # ---------------------------------------------------------------------------
-step "1/7 Systempakete"
+step "1/6 Systempakete"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null
-apt-get install -y -q --no-install-recommends git ca-certificates build-essential libmosquitto-dev \
-    nlohmann-json3-dev mosquitto python3 python3-venv python3-pip sudo avahi-daemon >/dev/null
-ok "git, Compiler, mosquitto, Python, avahi (Name.local)"
+apt-get install -y -q --no-install-recommends git ca-certificates curl python3 python3-venv python3-pip sudo \
+    avahi-daemon dfu-util >/dev/null
+ok "git, Python, avahi (Name.local), dfu-util (Firmware-Update über USB)"
 
 # ---------------------------------------------------------------------------
-step "2/7 Dienst-Benutzer ${SVC_USER}"
+step "2/6 Dienst-Benutzer ${SVC_USER}"
 if ! id "$SVC_USER" >/dev/null 2>&1; then
     useradd --system --create-home --home-dir "/var/lib/$SVC_USER" --shell /usr/sbin/nologin "$SVC_USER"
 fi
 for g in dialout systemd-journal adm gpio i2c spi; do
     getent group "$g" >/dev/null && usermod -aG "$g" "$SVC_USER"
 done
-ok "${SVC_USER} (dialout für das Modem, systemd-journal für die Logs)"
+ok "${SVC_USER} (dialout für Modem und GPS, gpio für das Firmware-Update, systemd-journal für die Logs)"
 
 # ---------------------------------------------------------------------------
-step "3/7 MMDVMHost, DMRGateway und MMDVMCal (G4KLX)"
-JOBS=$(nproc)
-MEM_MB=$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)
-[ "$MEM_MB" -lt 1500 ] && JOBS=2
-[ "$MEM_MB" -lt 600 ] && JOBS=1
-build() {   # name repo ref binary_in_repo target
-    local name=$1 repo=$2 ref=$3 bin=$4 target=$5
-    mkdir -p "$BUILD_DIR"
-    if [ -d "$BUILD_DIR/$name/.git" ]; then
-        git -C "$BUILD_DIR/$name" fetch -q --depth 50 origin "${ref:-HEAD}"
-        git -C "$BUILD_DIR/$name" checkout -q -f FETCH_HEAD
-    else
-        git clone -q --depth 50 "https://github.com/g4klx/$repo" "$BUILD_DIR/$name"
-        [ -n "$ref" ] && git -C "$BUILD_DIR/$name" checkout -q "$ref"
-    fi
-    echo "   … baue $name ($(git -C "$BUILD_DIR/$name" log -1 --format='%h %ad' --date=short)), dauert auf einem Pi Zero 2 W etwa 10–30 Minuten"
-    make -C "$BUILD_DIR/$name" clean >/dev/null 2>&1 || true
-    make -C "$BUILD_DIR/$name" -j"$JOBS" >/dev/null
-    install -m 755 "$BUILD_DIR/$name/$bin" "$target"
-    ok "$name → $target"
-}
-if [ "${N8_SKIP_BUILD:-0}" = "1" ] && [ -x /usr/local/bin/MMDVMHost ] && [ -x /usr/local/bin/DMRGateway ]; then
-    ok "übersprungen (N8_SKIP_BUILD=1)"
-else
-    systemctl stop mmdvmhost dmrgateway 2>/dev/null || true
-    build MMDVMHost MMDVMHost "${MMDVMHOST_REF:-}" MMDVM-Host /usr/local/bin/MMDVMHost
-    build DMRGateway DMRGateway "${DMRGATEWAY_REF:-}" DMRGateway /usr/local/bin/DMRGateway
-    build MMDVMCal MMDVMCal "${MMDVMCAL_REF:-}" MMDVMCal /usr/local/bin/MMDVMCal
-    mkdir -p /usr/local/share/DMRGateway
-    cp -r "$BUILD_DIR/DMRGateway/Audio" /usr/local/share/DMRGateway/ 2>/dev/null || true
-fi
-
-# ---------------------------------------------------------------------------
-step "4/7 MQTT (mosquitto) nur lokal"
-cat > /etc/mosquitto/conf.d/n8hotspot.conf <<'EOF'
-# N8-Hotspot: MMDVMHost and DMRGateway publish their live data here (localhost only)
-listener 1883 127.0.0.1
-allow_anonymous true
-EOF
-systemctl enable -q mosquitto
-systemctl restart mosquitto
-ok "mosquitto auf 127.0.0.1:1883"
-
-# ---------------------------------------------------------------------------
-step "5/7 Weboberfläche nach ${N8_DIR}"
+step "3/6 Programm nach ${N8_DIR}"
 if [ "$SRC_DIR" != "$N8_DIR" ]; then
     mkdir -p "$N8_DIR"
     tar -C "$SRC_DIR" --exclude=./data --exclude=./venv --exclude=./.git -cf - . | tar -C "$N8_DIR" -xf -
@@ -110,13 +66,20 @@ mkdir -p "$N8_DIR/data"
 python3 -m venv "$N8_DIR/venv"
 "$N8_DIR/venv/bin/pip" install -q --upgrade pip >/dev/null
 "$N8_DIR/venv/bin/pip" install -q -r "$N8_DIR/requirements.txt"
-chown -R "$SVC_USER:$SVC_USER" "$N8_DIR/data"      # Programm gehört root (n8-admin.sh fix-perms in Schritt 7)
+chown -R "$SVC_USER:$SVC_USER" "$N8_DIR/data"      # Programm gehört root (n8-admin.sh fix-perms in Schritt 5)
 sudo -u "$SVC_USER" env N8HS_DATA="$N8_DIR/data" "$N8_DIR/venv/bin/python" -c \
     "import sys; sys.path.insert(0, '$N8_DIR'); from n8hotspot.__main__ import main; main(['', 'write-config'])" >/dev/null
-ok "Python-Umgebung, Datenbank und Konfiguration in $N8_DIR/data"
+# Funkdienst n8radio statt MMDVMHost/DMRGateway (ein vorhandenes 1.x wird nur abgeschaltet – Rückfall möglich)
+if [ -f /etc/systemd/system/mmdvmhost.service ] || [ -f /etc/systemd/system/dmrgateway.service ]; then
+    systemctl disable --now -q mmdvmhost dmrgateway 2>/dev/null || true
+    [ -f /etc/mosquitto/conf.d/n8hotspot.conf ] && systemctl disable --now -q mosquitto 2>/dev/null || true
+    warn "1.x gefunden: MMDVMHost, DMRGateway und mosquitto abgeschaltet (entfernen: scripts/cleanup-legacy.sh --yes)"
+fi
+echo n8radio > "$N8_DIR/data/backend"; chown "$SVC_USER:$SVC_USER" "$N8_DIR/data/backend"
+ok "Python-Umgebung, Datenbank und Konfiguration (n8radio.json) in $N8_DIR/data"
 
 # ---------------------------------------------------------------------------
-step "6/7 Serielle Schnittstelle (Raspberry Pi)"
+step "4/6 Serielle Schnittstelle (Raspberry Pi)"
 MODEL="$( { tr -d '\0' < /proc/device-tree/model; } 2>/dev/null || true)"
 REBOOT=0
 if [ "${N8_SKIP_UART:-0}" != "1" ] && [[ "$MODEL" == *Raspberry* ]]; then
@@ -138,21 +101,27 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-step "7/7 Dienste"
+step "5/6 Dienste"
 # Dienste aus den Vorlagen (Pfad und Web-Port), dann Berechtigungen, sudo und „Update jetzt“ – das N8 Admin-Kit,
 # dasselbe wie bei jedem Update (scripts/n8-admin.sh, wie im adn-frn-server, HBlink4 und N8 Crosslink)
 PORT_OLD="$(sed -n 's/^Environment=N8HS_PORT=//p' /etc/systemd/system/n8hotspot.service 2>/dev/null | head -1)"
-for s in mmdvmhost dmrgateway n8hotspot; do
+for s in n8radio n8hotspot; do
     sed "s#/opt/n8hotspot#${N8_DIR}#g; s#N8HS_PORT=80#N8HS_PORT=${PORT_OLD:-$N8_PORT}#" "$N8_DIR/systemd/$s.service" > "/etc/systemd/system/$s.service"
     chmod 644 "/etc/systemd/system/$s.service"
 done
+install -m 644 "$N8_DIR/systemd/99-n8-modem.rules" /etc/udev/rules.d/99-n8-modem.rules
+udevadm control --reload-rules 2>/dev/null || true
 rm -f /etc/sudoers.d/n8hotspot         # bis 1.4: eigene Regel
-chmod 755 "$N8_DIR/scripts/n8-admin.sh"
+chmod 755 "$N8_DIR/scripts/n8-admin.sh" "$N8_DIR/scripts/cleanup-legacy.sh"
 "$N8_DIR/scripts/n8-admin.sh" fix-perms || warn "Nicht alles ließ sich einrichten – siehe oben (sudo $N8_DIR/scripts/n8-admin.sh check-perms)"
 systemctl daemon-reload
-systemctl enable -q dmrgateway mmdvmhost n8hotspot
-systemctl restart dmrgateway mmdvmhost n8hotspot
-ok "dmrgateway, mmdvmhost, n8hotspot gestartet und beim Booten aktiv"
+systemctl enable -q n8radio n8hotspot
+systemctl restart n8radio n8hotspot
+ok "n8radio und n8hotspot gestartet und beim Booten aktiv"
+
+# ---------------------------------------------------------------------------
+step "6/6 Modem-Firmware"
+ok "N8-DMR-Modem (Simplex und Duplex) liegt bei – schreiben im Browser: Admin → Betrieb → Modem-Firmware"
 
 [ "${N8_QUIET_END:-0}" = 1 ] && { [ "$REBOOT" = 1 ] && echo -e "   ${Y}Serielle Schnittstelle umgestellt: nach der Einrichtung einmal neu starten (sudo reboot).${N}"; exit 0; }
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
@@ -161,7 +130,8 @@ echo -e "
 ${G}━━ ✅ Fertig!${N}
    Weboberfläche:  ${B}http://$(hostname).local${PORTSFX}${N}  oder  ${B}http://${IP}${PORTSFX}${N}
    Login:          ${B}n8schicht${N} / ${B}n8schicht${N}  → bitte gleich ändern (Admin → My account)
-   Danach:         Admin → Settings: Rufzeichen, DMR-ID, Frequenz, Passwort → Save → Restart now
+   Danach:         Admin → Einstellungen: Rufzeichen, DMR-ID, Frequenz, Passwort → Speichern → Jetzt anwenden
+                   Admin → Modem-Firmware (N8-DMR-Modem) und Admin → Kalibrierung
 "
 [ "$REBOOT" = "1" ] && echo -e "   ${Y}Die serielle Schnittstelle wurde umgestellt: bitte einmal neu starten (sudo reboot).${N}\n"
 exit 0

@@ -4,6 +4,60 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.0.0] – 2026-11-29
+
+### 📡 Eigener Funkdienst n8radio · 📟 eigene Modem-Firmware N8-DMR-Modem · 🎛️ Kalibrierung live · 🛰️ GPS & D-APRS
+
+Version 2.0 baut den Hotspot von Grund auf neu. MMDVMHost, DMRGateway, MMDVMCal und mosquitto werden nicht mehr gebraucht.
+Ein Hotspot mit 1.x wird ganz normal aktualisiert und stellt sich selbst um: [Umstieg auf 2.0](docs/de/update-2.0.md).
+
+**📡 Funkdienst n8radio (`n8hotspot/radio/`)**
+- Eigener Dienst `n8radio.service` spricht direkt mit dem Modem (MMDVM-Protokoll) und mit dem DMR-Server (HomeBrew mit Options
+  und FreeRadioID-Login). Eine eigene Umsetzung nach ETSI TS 102 361, ohne Code aus MMDVMHost oder DMRGateway.
+- DMR-Client wie bisher: Simplex und Duplex, beide Zeitschlitze, alle Talkgroups und Einzelrufe, gesperrte IDs, CW-ID.
+- Neu: **Talker Alias** und **GPS-Position** der Funkgeräte in der Live-Ansicht (📍 mit Link auf OpenStreetMap).
+- Stabil: Zeitlimits für jeden Modem-Befehl, Wiederverbinden mit wachsender Pause, Flusskontrolle zum Modem-Puffer,
+  Jitter-Puffer und Ersatz verlorener Sprachrahmen aus dem Netz.
+- Sicher: läuft ohne Root und ohne Capabilities, darf nur in `data/` schreiben, nimmt Pakete nur vom eigenen Server an.
+  Die Weboberfläche spricht über den Unix-Socket `data/radio.sock` (660) mit ihm, kein Netzwerk-Port.
+
+**📟 N8-DMR-Modem 1.0.0 (`firmware/`)**
+- Eigene Firmware für STM32/ADF7021-Hotspots, Fork von MMDVM_HS (CA6JAU), nur DMR, Simplex und Duplex, 18 Varianten.
+- 40 % weniger Flash, 28 % weniger RAM; Race-Condition im Bit-Ringpuffer und Off-by-one im UART-FIFO behoben;
+  Frames nur ganz oder gar nicht; genauere PLL-Rechnung (70 cm: Fehler 42 → 28 Hz); Frequenzen außerhalb des PLL-Bereichs
+  werden abgelehnt; robuster Frame-Parser; Hardware-Watchdog; schnellere Sync-Suche; Diagnosebefehl `N8_INFO`;
+  reproduzierbare Builds. Alle Punkte in [firmware/README.md](firmware/README.md).
+- **Im Browser schreiben:** Admin → Betrieb → Modem-Firmware erkennt die passende Variante, prüft jede Datei vor dem Löschen
+  (Größe, Vektortabelle, Startadresse, SHA-256), schreibt über den STM32-ROM-Bootloader (GPIO) oder `dfu-util` (USB) und liest zurück.
+  Eigene `.bin` lässt sich hochladen und prüfen.
+
+**🎛️ Kalibrierung live**
+- Misst im laufenden Funkdienst: nichts wird gestoppt, nur Gespräche aus dem Netz pausieren.
+- BER aus der Fehlerkorrektur jedes Sprach-Bursts, 4 × pro Sekunde, mit Verlauf und RSSI.
+- Offset per Knopf (±5 … ±100 Hz) oder Regler, wirkt in Millisekunden ohne Neustart.
+- **🔎 Automatisch finden:** Grobsuche ±1000 Hz, Feinsuche in 25-Hz-Schritten, Ergebnis in der Mitte des besten Bereichs, mit Kurve.
+- TX-Testsignal 1031 Hz mit Zeitlimit von zwei Minuten.
+
+**🛰️ GPS & D-APRS**
+- Position fest, über gpsd oder einen NMEA-Empfänger (Prüfsummen, Fix, Alter geprüft), SmartBeaconing.
+- GPS-Positionen der Funkgeräte gehen mit dem Rufzeichen aus der ID-Liste ins APRS-IS (`qAR`), nie mit Text aus dem Funk.
+
+**⬆️ Update und Aufräumen**
+- Das Update von 1.x stellt selbst um (`data/backend`), schaltet MMDVMHost, DMRGateway und mosquitto nur ab und geht bei einem
+  Fehler automatisch zurück.
+- Neu: **🧹 Altteile von Version 1.x** unter Admin → System und `scripts/cleanup-legacy.sh --dry-run|--yes` entfernen Programme,
+  Quellen, Dienste, mosquitto (nur wenn ungenutzt), Build-Pakete, `paho-mqtt` und alte Protokolle; die ini-Dateien kommen in eine Sicherung.
+- Installation ohne Compiler: `install.sh` in sechs Schritten, das Image ist in 10–20 Minuten fertig. `--rebuild` gibt es nicht mehr.
+- Keep-Alive, Absturz-Wächter, sudo-Regeln und Dienste-Liste kennen n8radio.
+
+**Doku & Tests**
+- Neu: [Umstieg auf 2.0](docs/de/update-2.0.md), [Modem-Firmware](docs/de/firmware.md), [GPS & D-APRS](docs/de/gps-aprs.md),
+  [Bericht 2.0](docs/de/bericht-2.0.md); Kalibrierung, Technik, Installation, Adminbereich, Updates, Fehlersuche und Readme neu
+  geschrieben; neue Screenshots; Schritt-für-Schritt-Anleitung (Kalibrierung) in allen neun Sprachen.
+- Demo-Modus mit dem echten Funkdienst gegen ein simuliertes Modem und einen simulierten DMR-Server.
+- Neue Tests: DMR-Codes, Gespräche in beide Richtungen, HomeBrew, Kalibrierung über die Weboberfläche, Firmware-Schreiben gegen
+  einen nachgebauten STM32-Bootloader, Aufräumen; Firmware-Tests in `firmware/tests/`.
+
 ## [1.14.0] – 2026-11-29
 
 ### 🔗 Die N8-Systeme über Kreuz in der Link-Liste · ⚡ Updates starten nur geänderte Dienste neu · 🌙 N8schicht-Logo-Set

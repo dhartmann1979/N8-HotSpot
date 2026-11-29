@@ -1,0 +1,382 @@
+/*
+ *   Copyright (C) 2015,2016,2020 by Jonathan Naylor G4KLX
+ *   Copyright (C) 2016,2017,2018,2019,2020 by Andy Uribe CA6JAU
+ *   Copyright (C) 2017 by Danilo DB4PLE
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (DMR only, RX drain loop, diagnostics)
+ *
+ *   This program is free software; you can redistribute it and/or modify
+ *   it under the terms of the GNU General Public License as published by
+ *   the Free Software Foundation; either version 2 of the License, or
+ *   (at your option) any later version.
+ *
+ *   This program is distributed in the hope that it will be useful,
+ *   but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *   GNU General Public License for more details.
+ *
+ *   You should have received a copy of the GNU General Public License
+ *   along with this program; if not, write to the Free Software
+ *   Foundation, Inc., 675 Mass Ave, Cambridge, MA 02139, USA.
+ */
+
+#include "Config.h"
+#include "Globals.h"
+#include "IO.h"
+
+uint32_t    m_frequency_rx;
+uint32_t    m_frequency_tx;
+uint8_t     m_power;
+
+CIO::CIO():
+m_started(false),
+m_rxBuffer(2048U),
+m_txBuffer(1024U),
+m_ledCount(0U),
+m_ticks(0U),
+m_tickCount(0U),
+m_uptime(0U),
+m_ledValue(true),
+m_watchdog(0U),
+m_int1counter(0U),
+m_int2counter(0U)
+{
+  Init();
+
+  CE_pin(HIGH);
+  LED_pin(HIGH);
+  PTT_pin(LOW);
+  DSTAR_pin(LOW);
+  DMR_pin(LOW);
+  YSF_pin(LOW);
+  P25_pin(LOW);
+  NXDN_pin(LOW);
+  M17_pin(LOW);
+  POCSAG_pin(LOW);
+  COS_pin(LOW);
+  DEB_pin(LOW);
+
+#if !defined(BIDIR_DATA_PIN)
+  TXD_pin(LOW);
+#endif
+
+  SCLK_pin(LOW);
+  SDATA_pin(LOW);
+  SLE_pin(LOW);
+
+  selfTest();
+
+  m_modeTimerCnt = 0U;
+}
+
+void CIO::selfTest()
+{
+  bool ledValue = false;
+  uint32_t ledCount = 0U;
+  uint32_t blinks = 0U;
+
+  while(true) {
+    ledCount++;
+    delay_us(1000U);
+
+    if(ledCount >= 125U) {
+      ledCount = 0U;
+      ledValue = !ledValue;
+
+      LED_pin(!ledValue);
+      PTT_pin(ledValue);
+      DSTAR_pin(ledValue);
+      DMR_pin(ledValue);
+      YSF_pin(ledValue);
+      P25_pin(ledValue);
+      NXDN_pin(ledValue);
+      M17_pin(ledValue);
+      POCSAG_pin(ledValue);
+      COS_pin(ledValue);
+
+      blinks++;
+
+      if(blinks > 5U)
+        break;
+    }
+  }
+}
+
+void CIO::process()
+{
+  uint8_t bit;
+  uint8_t control;
+
+  m_ledCount++;
+
+  if (m_started) {
+    // Host watchdog: two seconds without a status poll -> idle (stops TX)
+    if (m_watchdog >= 19200U) {
+      if (m_modemState == STATE_DMR) {
+        m_modemState = STATE_IDLE;
+        setMode(m_modemState);
+      }
+
+      m_watchdog = 0U;
+    }
+
+#if defined(CONSTANT_SRV_LED)
+    LED_pin(HIGH);
+#elif defined(CONSTANT_SRV_LED_INVERTED)
+    LED_pin(LOW);
+#elif defined(DISCREET_SRV_LED)
+    if (m_ledCount == 10000U) LED_pin(LOW);
+    if (m_ledCount >= 480000U) {
+      m_ledCount = 0U;
+      LED_pin(HIGH);
+    };
+#elif defined(DISCREET_SRV_LED_INVERTED)
+    if (m_ledCount == 10000U) LED_pin(HIGH);
+    if (m_ledCount >= 480000U) {
+      m_ledCount = 0U;
+      LED_pin(LOW);
+    };
+#else
+    if (m_ledCount >= 24000U) {
+      m_ledCount = 0U;
+      m_ledValue = !m_ledValue;
+      LED_pin(m_ledValue);
+    }
+#endif
+  } else {
+    if (m_ledCount >= 240000U) {
+      m_ledCount = 0U;
+      m_ledValue = !m_ledValue;
+      LED_pin(m_ledValue);
+    }
+    return;
+  }
+
+  // Switch off the transmitter if needed
+  if (m_txBuffer.getData() == 0U && m_tx) {
+    if(m_cwid_state) { // check for CW ID end of transmission
+      m_cwid_state = false;
+      // Restoring previous mode
+      io.ifConf(m_modemState_prev, true);
+    }
+    setRX(false);
+  }
+
+  if (m_modemState_prev != STATE_DMR) {
+    // nothing listens: just drop what the interrupt collected
+    while (m_rxBuffer.get(bit, control))
+      ;
+    return;
+  }
+
+  // N8: drain up to RX_BITS_PER_LOOP bits per pass instead of a single bit
+  for (uint8_t n = 0U; n < RX_BITS_PER_LOOP; n++) {
+    if (!m_rxBuffer.get(bit, control))
+      break;
+
+#if defined(DUPLEX)
+    if (m_duplex) {
+      if (m_tx)
+        dmrRX.databit(bit, control);
+      else
+        dmrIdleRX.databit(bit);
+    } else
+      dmrDMORX.databit(bit);
+#else
+    dmrDMORX.databit(bit);
+#endif
+  }
+}
+
+void CIO::start()
+{
+  setMode(m_modemState);
+
+  if (m_started)
+    return;
+
+  startInt();
+
+  m_started = true;
+}
+
+void CIO::write(uint8_t* data, uint16_t length, const uint8_t* control)
+{
+  if (!m_started)
+    return;
+
+  for (uint16_t i = 0U; i < length; i++) {
+    if (control == NULL)
+      m_txBuffer.put(data[i], MARK_NONE);
+    else
+      m_txBuffer.put(data[i], control[i]);
+  }
+
+  // Switch the transmitter on if needed
+  if (!m_tx) {
+    setTX();
+    m_tx = true;
+  }
+}
+
+uint16_t CIO::getSpace() const
+{
+  return m_txBuffer.getSpace();
+}
+
+bool CIO::hasTXOverflow()
+{
+  return m_txBuffer.hasOverflowed();
+}
+
+bool CIO::hasRXOverflow()
+{
+  return m_rxBuffer.hasOverflowed();
+}
+
+uint16_t CIO::getRXOverflows() const
+{
+  return m_rxBuffer.getOverflows();
+}
+
+uint16_t CIO::getTXOverflows() const
+{
+  return m_txBuffer.getOverflows();
+}
+
+uint32_t CIO::getUptime() const
+{
+  return m_uptime;
+}
+
+uint32_t CIO::getTicks() const
+{
+  return m_tickCount;      // a single aligned 32 bit read is atomic on Cortex-M3
+}
+
+// called from the bit clock interrupt (9600 times per second)
+void CIO::tick()
+{
+  m_tickCount++;
+  if (++m_ticks >= 9600U) {
+    m_ticks = 0U;
+    m_uptime++;
+  }
+}
+
+#if defined(ZUMSPOT_ADF7021) || defined(LONESTAR_USB) || defined(SKYBRIDGE_HS)
+void CIO::checkBand(uint32_t frequency_rx, uint32_t frequency_tx) {
+  if (!(io.hasSingleADF7021())) {
+    // There are two ADF7021s on the board
+    if (io.isDualBand()) {
+      // Dual band
+      if ((frequency_tx <= VHF2_MAX) && (frequency_rx <= VHF2_MAX)) {
+        // Turn on VHF side
+        io.setBandVHF(true);
+      } else if ((frequency_tx >= UHF1_MIN) && (frequency_rx >= UHF1_MIN)) {
+        // Turn on UHF side
+        io.setBandVHF(false);
+      }
+    }
+  }
+}
+
+uint8_t CIO::checkZUMspot(uint32_t frequency_rx, uint32_t frequency_tx) {
+  if (!(io.hasSingleADF7021())) {
+    // There are two ADF7021s on the board
+    if (io.isDualBand()) {
+      // Dual band
+      if ((frequency_tx <= VHF2_MAX) && (frequency_rx <= VHF2_MAX)) {
+        // Turn on VHF side
+        io.setBandVHF(true);
+      } else if ((frequency_tx >= UHF1_MIN) && (frequency_rx >= UHF1_MIN)) {
+        // Turn on UHF side
+        io.setBandVHF(false);
+      }
+    } else if (!io.isDualBand()) {
+      // Duplex board
+      if ((frequency_tx < UHF1_MIN) || (frequency_rx < UHF1_MIN)) {
+        // Reject VHF frequencies
+        return 4U;
+      }
+    }
+  }
+  return 0U;
+}
+#endif
+
+static bool inBand(uint32_t f)
+{
+  return ((f >= VHF1_MIN) && (f < VHF1_MAX)) || ((f >= UHF1_MIN) && (f < UHF1_MAX)) ||
+         ((f >= VHF2_MIN) && (f < VHF2_MAX)) || ((f >= UHF2_MIN) && (f < UHF2_MAX));
+}
+
+static bool isBanned(uint32_t f)
+{
+  return ((f >= BAN1_MIN) && (f <= BAN1_MAX)) || ((f >= BAN2_MIN) && (f <= BAN2_MAX));
+}
+
+uint8_t CIO::setFreq(uint32_t frequency_rx, uint32_t frequency_tx, uint8_t rf_power)
+{
+#if !defined(DISABLE_FREQ_CHECK)
+  // N8: both frequencies must be inside a supported band (the original
+  // accepted the pair as soon as one of them was valid)
+  if (!inBand(frequency_rx) || !inBand(frequency_tx))
+    return 4U;
+#endif
+
+  if (!dividerOK(frequency_rx) || !dividerOK(frequency_tx))
+    return 4U;
+
+#if !defined(DISABLE_FREQ_BAN)
+  // Check banned frequency ranges (satellite sub-bands)
+  if (isBanned(frequency_rx) || isBanned(frequency_tx))
+    return 4U;
+#endif
+
+// Check if we have a single, dualband or duplex board
+#if defined(ZUMSPOT_ADF7021) || defined(LONESTAR_USB) || defined(SKYBRIDGE_HS)
+  if (checkZUMspot(frequency_rx, frequency_tx) > 0) {
+    return 4U;
+  }
+#endif
+
+  // N8: only change the power once the frequencies were accepted
+  setPower(rf_power);
+
+  // Configure frequency
+  m_frequency_rx = frequency_rx;
+  m_frequency_tx = frequency_tx;
+
+  return 0U;
+}
+
+void CIO::setMode(MMDVM_STATE modemState)
+{
+  DMR_pin(modemState == STATE_DMR);
+}
+
+void CIO::setDecode(bool dcd)
+{
+  if (dcd != m_dcd)
+    COS_pin(dcd ? true : false);
+
+  m_dcd = dcd;
+}
+
+void CIO::resetWatchdog()
+{
+  m_watchdog = 0U;
+}
+
+uint32_t CIO::getWatchdog()
+{
+  return m_watchdog;
+}
+
+void CIO::getIntCounter(uint16_t &int1, uint16_t &int2)
+{
+  int1 = m_int1counter;
+  int2 = m_int2counter;
+  m_int1counter = 0U;
+  m_int2counter = 0U;
+}

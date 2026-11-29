@@ -2,7 +2,7 @@
 
 <sub>Sprache: **🇩🇪 Deutsch** · [🇬🇧 English](../en/README.md) · [🇫🇷 Français](../fr/README.md) · [🇧🇪 Français (Belgique)](../fr-BE/README.md) · [🇭🇺 Magyar](../hu/README.md) · [🇸🇪 Svenska](../sv/README.md) · [🇳🇱 Nederlands](../nl/README.md) · [🇮🇹 Italiano](../it/README.md) · [🇪🇸 Español](../es/README.md)</sub>
 
-Der N8-Hotspot ist eine Weboberfläche für MMDVMHost und DMRGateway auf einem Raspberry Pi mit Modem-Hat. Diese Anleitung führt durch die ersten Schritte.
+Der N8-Hotspot macht aus einem Raspberry Pi mit Modem-Hat einen DMR-Hotspot: eigener Funkdienst, eigene Modem-Firmware und eine Weboberfläche. Diese Anleitung führt durch die ersten Schritte.
 
 > 💡 Die gelben Ziffern im Bild gehören zu den Ziffern im Text.
 
@@ -70,7 +70,7 @@ Unter **🛰️ DMR-Netz** ① wählst du den Server aus der Liste ② (füllt N
 
 <p align="center"><img src="../img/de/cal.webp" alt="Frequenz kalibrieren" width="100%"></p>
 
-Unter **🎛️ Kalibrierung** ① findest du den Frequenz-Offset deines Modems ②: Starten, mit dem Funkgerät auf der angezeigten Simplex-Frequenz senden und die Frequenz verschieben, bis die BER am niedrigsten ist (ideal unter 1 %). Dann den Offset speichern.
+Unter **🎛️ Kalibrierung** ① findest du den Frequenz-Offset deines Modems ②: **Start** drücken, mit dem Funkgerät auf der Hotspot-Frequenz senden und **🔎 Automatisch finden** drücken – oder den Offset mit den Knöpfen selbst verschieben, bis die BER am niedrigsten ist (ideal unter 1 %). Der Hotspot läuft dabei weiter. Dann **Speichern & beenden**.
 
 ## 9. Aktualisieren
 

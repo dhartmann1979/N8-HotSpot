@@ -1,6 +1,6 @@
 # 📦 Installation & Image
 
-[← Übersicht](../../readme.md) · **Installation** · [Live & Statistik](bedienung.md) · [Adminbereich](adminbereich.md) · [Updates](updates.md) · [Kalibrierung](kalibrierung.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
+[← Übersicht](../../readme.md) · **Installation** · [Live & Statistik](bedienung.md) · [Adminbereich](adminbereich.md) · [Updates](updates.md) · [Umstieg auf 2.0](update-2.0.md) · [Kalibrierung](kalibrierung.md) · [Modem-Firmware](firmware.md) · [GPS & D-APRS](gps-aprs.md) · [FreeRadioID](freeradioid.md) · [Technik](technik.md) · [Fehlersuche](fehlersuche.md)
 
 ---
 
@@ -59,7 +59,7 @@ Ergebnis: `build/N8-Hotspot-DietPi-<datum>.img.xz` mit Prüfsumme.
 
 1. Mit dem **Raspberry Pi Imager** („Eigenes Image verwenden“, *keine* OS-Anpassungen) oder **balenaEtcher** auf die microSD schreiben.
 2. Modem aufstecken, Karte in den Pi, Strom an.
-3. **20–40 Minuten warten.** DietPi richtet sich ein, dann baut der Pi MMDVMHost, DMRGateway und MMDVMCal und startet einmal neu. Den Fortschritt siehst du per SSH in `/var/log/n8hotspot-firstboot.log`.
+3. **10–20 Minuten warten.** DietPi richtet sich ein, dann installiert der Pi den Hotspot und startet einmal neu. Seit 2.0 wird nichts mehr kompiliert. Den Fortschritt siehst du per SSH in `/var/log/n8hotspot-firstboot.log`.
 4. Im Browser **http://n8-hotspot.local** öffnen. Klappt `.local` nicht, findest du die IP im Router.
 
 ## Variante B: geführte Einrichtung auf einem vorhandenen System
@@ -92,7 +92,7 @@ sudo ./scripts/setup.sh
 
 <p align="center"><img src="../images/setup-2.png" alt="setup.sh Schritte 6–8" width="80%"></p>
 
-Wer nur die Einstellungen ändern will, ohne neu zu installieren: `sudo N8_SETUP_ONLY=1 ./scripts/setup.sh`. Mit `N8_SKIP_BUILD=1` werden MMDVMHost & Co. nicht neu gebaut.
+Wer nur die Einstellungen ändern will, ohne neu zu installieren: `sudo N8_SETUP_ONLY=1 ./scripts/setup.sh`. 
 
 ## Variante C: ohne Fragen installieren (install.sh)
 
@@ -107,22 +107,19 @@ sudo /opt/n8hotspot/scripts/install.sh
 
 | Schritt | Was passiert |
 |---|---|
-| 1 Systempakete | git, Compiler, `libmosquitto-dev`, `nlohmann-json3-dev`, mosquitto, Python, avahi (für `name.local`) |
-| 2 Dienst-Benutzer | `n8hotspot` in den Gruppen `dialout` (Modem) und `systemd-journal` (Logs) |
-| 3 G4KLX-Programme | **MMDVMHost**, **DMRGateway** und **MMDVMCal** werden aus dem Quellcode gebaut und nach `/usr/local/bin` installiert; auf einem Pi Zero 2 W dauert das 10–30 Minuten |
-| 4 MQTT | mosquitto nur auf `127.0.0.1:1883`; darüber schicken MMDVMHost und DMRGateway ihre Live-Daten |
-| 5 Weboberfläche | Python-Umgebung in `/opt/n8hotspot/venv`, Datenbank und Konfiguration in `/opt/n8hotspot/data` |
-| 6 Serielle Schnittstelle | nur auf einem Raspberry Pi: UART an, Bluetooth und Konsole von `ttyAMA0` weg; danach einmal neu starten |
-| 7 Dienste | `dmrgateway`, `mmdvmhost`, `n8hotspot` als systemd-Dienste, Start beim Booten; eine sudo-Regel erlaubt der Weboberfläche nur Start/Stopp/Neustart dieser Dienste sowie Reboot und Shutdown |
+| 1 Systempakete | git, Python, avahi (für `name.local`), `dfu-util` (Firmware-Update für USB-Modems). Kein Compiler, kein MQTT-Broker. |
+| 2 Dienst-Benutzer | `n8hotspot` in den Gruppen `dialout` (Modem, GPS), `gpio` (Firmware-Update), `systemd-journal` (Logs) |
+| 3 Programm | Python-Umgebung in `/opt/n8hotspot/venv`, Datenbank und Konfiguration `n8radio.json` in `/opt/n8hotspot/data`. Ein vorhandenes 1.x wird nur abgeschaltet, nicht gelöscht. |
+| 4 Serielle Schnittstelle | nur auf einem Raspberry Pi: UART an, Bluetooth und Konsole von `ttyAMA0` weg; danach einmal neu starten |
+| 5 Dienste | Funkdienst `n8radio` und Weboberfläche `n8hotspot` als systemd-Dienste, Start beim Booten; udev-Regel für USB-Bootloader; Berechtigungen und sudo über das N8 Admin-Kit |
+| 6 Modem-Firmware | N8-DMR-Modem liegt bei, geschrieben wird im Browser: [Modem-Firmware](firmware.md) |
 
 Optionen per Umgebungsvariable:
 
 | Variable | Wirkung |
 |---|---|
 | `N8_PORT=8080` | anderer Web-Port (Vorgabe 80) |
-| `N8_SKIP_BUILD=1` | G4KLX-Programme nicht neu bauen, wenn sie schon da sind |
 | `N8_SKIP_UART=1` | serielle Schnittstelle nicht anfassen (z. B. Modem per USB) |
-| `MMDVMHOST_REF=<commit>` | bestimmten Stand von MMDVMHost bauen (ebenso `DMRGATEWAY_REF`, `MMDVMCAL_REF`) |
 
 ## Erster Start
 
@@ -147,10 +144,9 @@ Auf der Konsole:
 
 ```bash
 sudo /opt/n8hotspot/scripts/update.sh              # wie „Update jetzt“: vorspulen, Pakete, Dienste, Rechte, Neustart, Prüfung
-sudo /opt/n8hotspot/scripts/update.sh --rebuild    # dazu aktuelle MMDVMHost/DMRGateway/MMDVMCal bauen
 ```
 
-Einstellungen, Benutzer und Statistik bleiben erhalten, sie liegen in `/opt/n8hotspot/data/n8hotspot.db`.
+Einstellungen, Benutzer und Statistik bleiben erhalten, sie liegen in `/opt/n8hotspot/data/n8hotspot.db`. Von 1.x auf 2.0: [Umstieg auf 2.0](update-2.0.md).
 
 ---
 

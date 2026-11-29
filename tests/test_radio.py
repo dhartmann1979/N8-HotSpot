@@ -1,0 +1,340 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""End-to-end tests of the radio service against the modem and master simulators (no hardware)."""
+import asyncio
+import json
+import time
+
+import pytest
+
+from n8hotspot.radio import aprs, calibrate, dmr, gps
+from n8hotspot.radio import protocol as P
+from n8hotspot.radio.homebrew import DMRD, FT_DATA_SYNC, FT_VOICE, FT_VOICE_SYNC, build_config
+from n8hotspot.radio.ipc import IPCClient
+from n8hotspot.radio.service import RadioService
+from n8hotspot.radio.sim import MasterSim, ModemSim, voice_call
+
+
+def config(port: str, master_port: int, **over):
+    c = {
+        "station": {"callsign": "DL1ABC", "dmr_id": 2629999, "hotspot_id": 262999901, "latitude": 52.5,
+                    "longitude": 13.4, "height": 30, "location": "Berlin", "description": "Test", "url": "",
+                    "power": 1},
+        "modem": {"port": port, "speed": 115200, "duplex": False, "rx_freq": 438800000, "tx_freq": 438800000,
+                  "rx_offset": 0, "tx_offset": 0, "rx_level": 50, "tx_level": 50, "rf_level": 100,
+                  "tx_invert": True, "rx_invert": False, "ptt_invert": False, "tx_delay": 100, "dmr_delay": 0},
+        "network": {"enabled": True, "name": "Sim", "host": "127.0.0.1", "port": master_port,
+                    "password": "passw0rd", "options": "TS2=26500", "jitter": 120},
+        "dmr": {"color_code": 1, "slot1": False, "slot2": True, "self_only": False, "call_hang": 1,
+                "tx_hang": 1, "timeout": 180, "cw_id": False},
+        "gps": {"source": "off"},
+        "aprs": {"enabled": False},
+    }
+    for k, v in over.items():
+        c[k].update(v)
+    return c
+
+
+async def wait_for(cond, timeout=8.0, step=0.05):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if cond():
+            return True
+        await asyncio.sleep(step)
+    return False
+
+
+async def setup(tmp_path, **over):
+    loop = asyncio.get_running_loop()
+    master = MasterSim("passw0rd")
+    transport, _ = await loop.create_datagram_endpoint(lambda: master, local_addr=("127.0.0.1", 0))
+    mport = transport.get_extra_info("sockname")[1]
+    sim = ModemSim(duplex=bool(over.get("modem", {}).get("duplex")))
+    sim.start()
+    cfgp = tmp_path / "n8radio.json"
+    cfgp.write_text(json.dumps(config(sim.path, mport, **over)))
+    svc = RadioService(cfgp, tmp_path / "radio.sock")
+    events = []
+    task = asyncio.ensure_future(svc.run())
+    await wait_for(lambda: (tmp_path / "radio.sock").exists(), 3)
+    client = IPCClient(str(tmp_path / "radio.sock"))
+    ev_task = asyncio.ensure_future(client.events(lambda t, p: events.append((t, p)), lambda ok: None))
+    assert await wait_for(lambda: svc.modem and svc.modem.is_open), "modem did not open"
+    assert await wait_for(lambda: master.logged_in and svc.net.state == "connected"), "no login"
+    return master, sim, svc, task, ev_task, events, client, transport
+
+
+async def teardown(svc, task, ev_task, sim, transport):
+    svc._stop.set()
+    await asyncio.wait_for(task, 5)
+    ev_task.cancel()
+    sim.close()
+    transport.close()
+
+
+def dmr_events(events, action=None):
+    out = []
+    for t, p in events:
+        if t == "mmdvm/json" and isinstance(p, dict) and "DMR" in p:
+            if action is None or p["DMR"]["action"] == action:
+                out.append(p["DMR"])
+    return out
+
+
+def test_rf_call_reaches_the_network(tmp_path):
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            assert master.options == b"TS2=26500"
+            cfg = master.config
+            assert cfg[8:16].strip() == b"DL1ABC" and cfg[4:8] == (262999901).to_bytes(4, "big")
+            await sim.play(voice_call(2629999, 26500, 1, superframes=8, gps=(52.52, 13.405), alias="DL1ABC Tom"),
+                           errors=False)
+            assert await wait_for(lambda: dmr_events(events, "end"))
+            pk = master.dmrd
+            assert pk[0].frame_type == FT_DATA_SYNC and pk[0].dtype == dmr.DT_VOICE_LC_HEADER
+            assert all(p.src == 2629999 and p.dst == 26500 and p.slot == 2 and not p.private for p in pk)
+            assert pk[-1].dtype == dmr.DT_TERMINATOR_WITH_LC
+            voice = [p for p in pk if p.frame_type in (FT_VOICE, FT_VOICE_SYNC)]
+            assert len(voice) == 48
+            assert [p.dtype for p in voice[:6]] == [0, 1, 2, 3, 4, 5]
+            assert len({p.stream for p in pk}) == 1
+            assert [p.seq for p in pk] == list(range(len(pk)))
+            # the header on the network carries the right LC and a base station sync
+            assert dmr.decode_full_lc(pk[0].data, 1).src == 2629999
+            assert dmr.classify_sync(pk[0].data)[1] == "bs"
+            end = dmr_events(events, "end")[-1]
+            assert end["ber"] == 0.0 and end["rssi"]["ave"] == -72 and end["src_id"] == 2629999
+            assert any(t == "mmdvm/json" and "GPS" in p for t, p in events)
+            assert any(t == "mmdvm/json" and "TA" in p and p["TA"]["text"] == "DL1ABC Tom" for t, p in events)
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_network_call_is_transmitted(tmp_path):
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            await master.send_call(2621234, 91, superframes=3)
+            assert await wait_for(lambda: dmr_events(events, "end"), 6)
+            frames = sim.tx_frames[2]
+            assert len(frames) >= 20
+            assert dmr.decode_slot_type(frames[0])[1] == dmr.DT_VOICE_LC_HEADER
+            assert dmr.classify_sync(frames[0])[1] == "ms"            # simplex: MS sourced sync
+            assert dmr.decode_full_lc(frames[0], 1).dst == 91
+            assert dmr.decode_slot_type(frames[-1])[1] == dmr.DT_TERMINATOR_WITH_LC
+            start = dmr_events(events, "start")[-1]
+            assert start["source"] == "network" and start["dst_id"] == 91
+            assert dmr_events(events, "end")[-1]["loss"] == 0.0
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_network_late_entry_and_lost_frames(tmp_path):
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            await master.send_call(2621234, 91, superframes=3, header=False, drop=(7, 8))
+            assert await wait_for(lambda: dmr_events(events, "end"), 6)
+            frames = sim.tx_frames[2]
+            # a header was synthesised for the radios
+            assert dmr.decode_slot_type(frames[0])[1] == dmr.DT_VOICE_LC_HEADER
+            assert dmr.decode_full_lc(frames[0], 1).src == 2621234
+            assert dmr_events(events, "late_entry")
+            # the two missing bursts were filled with silence
+            assert svc.core.stats["silence"] >= 2
+            assert dmr_events(events, "end")[-1]["loss"] > 0
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_rf_blocks_network_and_self_only(tmp_path):
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path, dmr={"self_only": True})
+        try:
+            await sim.play(voice_call(2620001, 9, 1, superframes=1), errors=False)
+            assert await wait_for(lambda: dmr_events(events, "rejected"))
+            assert not master.dmrd
+            await sim.play(voice_call(2629999, 9, 1, superframes=1), errors=False)
+            assert await wait_for(lambda: dmr_events(events, "end"))
+            assert master.dmrd
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_wrong_password_reports_login_failure(tmp_path):
+    async def run():
+        loop = asyncio.get_running_loop()
+        master = MasterSim("other")
+        tr, _ = await loop.create_datagram_endpoint(lambda: master, local_addr=("127.0.0.1", 0))
+        sim = ModemSim()
+        sim.start()
+        cfgp = tmp_path / "n8radio.json"
+        cfgp.write_text(json.dumps(config(sim.path, tr.get_extra_info("sockname")[1])))
+        svc = RadioService(cfgp, tmp_path / "radio.sock")
+        task = asyncio.ensure_future(svc.run())
+        try:
+            assert await wait_for(lambda: svc.net and svc.net.state == "failed")
+            assert "password" in svc.net.reason
+        finally:
+            svc._stop.set()
+            await asyncio.wait_for(task, 5)
+            sim.close()
+            tr.close()
+    asyncio.run(run())
+
+
+def test_modem_reopens_after_it_stops_answering(tmp_path):
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            sim.mute = True
+            assert await wait_for(lambda: not svc.modem.is_open, 6)
+            sim.mute = False
+            assert await wait_for(lambda: svc.modem.is_open, 10)
+            assert svc.modem.reopen_count >= 1
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_calibration_sweep_finds_offset(tmp_path, monkeypatch):
+    monkeypatch.setattr(calibrate, "COARSE", [-600, -300, 0, 300, 600])
+    monkeypatch.setattr(calibrate, "FINE_STEP", 75)
+    monkeypatch.setattr(calibrate, "SWEEP_BURSTS", 6)
+
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        sim.true_offset = 150
+        radio = None
+        try:
+            async def keep_talking():
+                while True:
+                    await sim.play(voice_call(2629999, 9, 1, superframes=4)[2:-1])
+            radio = asyncio.ensure_future(keep_talking())
+            st = await client.request("cal.start", {"mode": "rx"})
+            assert st["active"] and st["mode"] == "rx"
+            await client.request("cal.sweep")
+            assert await wait_for(lambda: svc.cal.sweep.get("done"), 30), svc.cal.sweep
+            best = svc.cal.sweep["best"]
+            assert abs(best - 150) <= 150, svc.cal.sweep
+            assert not master.dmrd                           # nothing went to the network while calibrating
+            res = await client.request("cal.stop", {"save": True})
+            assert res["result"]["rx_offset"] == best and not svc.core.paused
+        finally:
+            if radio:
+                radio.cancel()
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_calibration_tx_mode_and_restore(tmp_path):
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            await client.request("cal.start", {"mode": "tx"})
+            assert sim.state == P.STATE_DMRDMO1K
+            await client.request("cal.set", {"tx_offset": 250})
+            assert sim.tx_freq == 438800250
+            await client.request("cal.stop", {"save": False})
+            assert sim.state == P.STATE_DMR and svc.modem.cfg.tx_offset == 0 and sim.tx_freq == 438800000
+            with pytest.raises(RuntimeError):
+                await client.request("cal.set", {"rx_offset": 99999})
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_release_and_resume_modem(tmp_path):
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            r = await client.request("modem.release")
+            assert r["released"] and not svc.modem.is_open
+            await client.request("modem.resume")
+            assert await wait_for(lambda: svc.modem.is_open)
+            st = await client.request("status")
+            assert st["modem"]["n8"]["watchdog"] and st["network"]["state"] == "connected"
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+# --------------------------------------------------------------------------- units without I/O
+def test_frame_parser_resyncs():
+    p = P.FrameParser()
+    good = P.frame(P.GET_STATUS, bytes(11))
+    out = p.feed(b"\x00\x13garbage\xe0\x01" + good[:5])
+    assert out == []
+    out = p.feed(good[5:] + good)
+    assert [c for c, _ in out] == [P.GET_STATUS, P.GET_STATUS]
+    assert p.garbage > 0
+
+
+def test_set_config_layout():
+    f = P.set_config(P.ModemConfig(duplex=False, color_code=7, tx_level=50, tx_delay_ms=2000), P.STATE_DMR)
+    assert f[0] == 0xE0 and f[1] == 26 and f[2] == P.SET_CONFIG
+    d = f[3:]
+    assert d[0] & P.FLAG_SIMPLEX and d[1] == P.MODE_DMR and d[2] == 50 and d[3] == P.STATE_DMR
+    assert d[6] == 7 and d[10] == 128
+
+
+def test_homebrew_config_length():
+    from n8hotspot.radio.homebrew import NetConfig
+    pkt = build_config(NetConfig(host="x", port=1, password="p", repeater_id=262999901, callsign="dl1abc",
+                                 rx_freq=438800000, tx_freq=438800000, latitude=-33.5, longitude=-151.25))
+    assert len(pkt) == 302 and pkt[8:14] == b"DL1ABC"
+    assert pkt[38:46] == b"-33.5000" and pkt[46:55] == b"-151.2500"
+    assert pkt[97:98] == b"4"                                  # simplex
+
+
+def test_dmrd_roundtrip():
+    p = DMRD(seq=5, src=1, dst=2, rptr=3, slot=2, private=True, frame_type=FT_VOICE, dtype=4, stream=99,
+             data=bytes(range(33)), ber=3, rssi=-80)
+    q = DMRD.parse(p.build())
+    assert (q.seq, q.src, q.dst, q.slot, q.private, q.frame_type, q.dtype, q.stream, q.data, q.rssi) == \
+        (5, 1, 2, 2, True, FT_VOICE, 4, 99, bytes(range(33)), 80)
+
+
+def test_nmea_parser():
+    rmc = "$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A"
+    fix = gps.parse_nmea(rmc)
+    assert abs(fix["lat"] - 48.1173) < 1e-4 and abs(fix["lon"] - 11.5166667) < 1e-4
+    assert abs(fix["speed_kmh"] - 41.48) < 0.01 and fix["course"] == 84.4
+    assert gps.parse_nmea(rmc.replace("*6A", "*00")) is None
+    gga = "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*47"
+    g = gps.parse_nmea(gga)
+    assert g["sats"] == 8 and g["alt"] == 545.4 and g["fix"] == 3
+
+
+def test_aprs_packets_and_passcode():
+    assert aprs.passcode("N0CALL") == 13023
+    assert aprs.passcode("dl1abc-7") == aprs.passcode("DL1ABC")
+    pkt = aprs.position_packet("DL1ABC-15", 52.52, 13.405, "/r", "N8|Hotspot~", course=90, speed_kmh=50, alt_m=30)
+    assert pkt.startswith("DL1ABC-15>APN8HS,TCPIP*:!5231.20N/01324.30Er090/027/A=000098")
+    assert "|" not in pkt and "~" not in pkt
+    assert aprs.position_packet("X1X", -0.5, -0.5).split(":")[1].startswith("!0030.00S/00030.00W")
+
+
+def test_smart_beacon():
+    sb = aprs.SmartBeacon()
+    t = 1000.0
+    p = {"lat": 52.0, "lon": 13.0, "speed_kmh": 0}
+    assert sb.due(p, t)
+    sb.sent(p, t)
+    assert not sb.due(p, t + 600)
+    assert sb.due(p, t + 1801)
+    fast = {"lat": 52.01, "lon": 13.0, "speed_kmh": 100, "course": 0}
+    sb.sent(fast, t)
+    assert not sb.due(fast, t + 40)
+    assert sb.due(fast, t + 61)
+    turned = dict(fast, course=90)
+    assert sb.due(turned, t + 31)
+
+
+def test_pick_best_prefers_centre_of_good_range():
+    pts = [(-300, 9.0), (-200, 3.0), (-100, 0.4), (0, 0.3), (100, 0.3), (200, 0.5), (300, 4.0)]
+    assert calibrate.pick_best(pts) == 50
