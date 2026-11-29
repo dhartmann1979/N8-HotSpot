@@ -225,8 +225,9 @@ function onEvent(ev) {
             if (!(S.tab === 'admin' && S.admin.tab === 'appearance')) applyUI(S.info); else { renderLinks(ev.links); renderFooter(ev.build); } break;
         case 'update': checkUpdateQuiet(); break;
         case 'log': S.admin.logs.push(ev.entry); if (S.admin.logs.length > 600) S.admin.logs.shift(); appendLog(ev.entry); break;
-        case 'cal': S.admin.cal = ev.cal; renderCalState(); break;
-        case 'cal_line': appendCalLine(ev.line); break;
+        case 'radiocal': S.admin.cal = ev.cal; renderCalState(); break;
+        case 'flash': renderFlashJob(ev.job); break;
+        case 'position': if (S.live) { S.live.positions = [ev.position, ...(S.live.positions || [])].slice(0, 50); } break;
     }
 }
 
@@ -237,14 +238,14 @@ function renderChips() {
     const set = (id, cls, text) => { const e = $(id); e.className = 'n8-ss ' + cls; e.textContent = text; e.title = text; };
     set('chipLive', S.wsOk ? 'ok' : 'bad', S.wsOk ? 'Live data' : 'Live data offline');
     const svc = L.services || {};
-    if (svc.mmdvmhost && svc.mmdvmhost !== 'active') set('chipModem', 'bad', 'MMDVMHost stopped');
+    if (svc.n8radio && svc.n8radio !== 'active' && !(svc.mmdvmhost === 'active')) set('chipModem', 'bad', 'Radio service stopped');
     else if (L.modem && L.modem.open === true) set('chipModem', 'ok', 'Modem');
     else if (L.modem && L.modem.open === false) set('chipModem', 'bad', 'Modem not found');
     else set('chipModem', 'warn', 'Modem');
     const ln = L.link || {};
     const net = S.info && S.info.network;
     if (!net) set('chipNet', 'idle', 'No network');
-    else if (svc.dmrgateway && svc.dmrgateway !== 'active') set('chipNet', 'bad', `${net} (gateway stopped)`);
+    else if (svc.n8radio && svc.n8radio !== 'active' && !(svc.dmrgateway === 'active')) set('chipNet', 'bad', `${net} (radio service stopped)`);
     else if (ln.state === 'connected') set('chipNet', 'ok', net);
     else if (ln.state === 'failed') set('chipNet', 'bad', `${net}${ln.reason === 'auth' ? ': password wrong' : ln.reason ? ': ' + ln.reason : ''}`);
     else set('chipNet', 'warn', `${net} connecting`);
@@ -304,7 +305,8 @@ function renderSlots() {
             <div class="ts">TS${n}<span class="dir">${rf ? '▼ RX' : '▲ TX'}</span></div>
             <div class="lcd-who station-link" onclick="openStation(${c.src_id})">${avatar(c.src_id, c.callsign, c.frid)}
                 <div class="lcd-id"><div class="lcd-callsign">${esc(c.callsign || c.src_id)} ${fridBadge(c.frid)}</div>
-                <div class="lcd-name">${esc([c.name, c.city].filter(Boolean).join(' · ') || ('ID ' + c.src_id))}</div></div></div>
+                <div class="lcd-name">${esc([c.name, c.city].filter(Boolean).join(' · ') || ('ID ' + c.src_id))}</div>
+                ${c.talker_alias || c.gps ? `<div class="lcd-extra">${c.talker_alias ? `<span title="Talker alias">💬 ${esc(c.talker_alias)}</span>` : ''}${c.gps ? `<a href="https://www.openstreetmap.org/?mlat=${c.gps.lat}&mlon=${c.gps.lon}#map=13/${c.gps.lat}/${c.gps.lon}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="GPS position">📍 ${c.gps.lat.toFixed(4)}, ${c.gps.lon.toFixed(4)}</a>` : ''}</div>` : ''}</div></div>
             <div class="lcd-tg"><b>${c.group ? 'TG ' : '→ '}${esc(c.dst_id)}</b>${tn ? `<span>${esc(tn)}</span>` : ''}${c.is_data ? '<span>📟 Data</span>' : ''}</div>
             <div class="lcd-sig">${rf ? `${smeter(c.rssi_live)}${berMeter(c.ber_live)}` : `<span class="lcd-src">${rf ? '📻 RF' : '🌐 Network'}</span>`}</div>
             <div class="timer" data-start="${c.start}">${fmtClock(Date.now() / 1000 - c.start)}</div>
@@ -607,13 +609,13 @@ bindSeg('tgFilter', v => { TGV.filter = v; TGV.limit = 150; renderTalkgroups(); 
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'cal', 'users', 'appearance', 'links', 'system', 'logs', 'files', 'audit', 'sys'];
+const ADMIN_PANES = ['settings', 'cal', 'firmware', 'users', 'appearance', 'links', 'system', 'logs', 'files', 'audit', 'sys'];
 const ADMIN_OLD = { updates: 'sys-update' };
 function adminGroups() {
     const G = N8Kit.nav.GROUPS;
     return [
         { id: 'betrieb', label: G.betrieb, items: [{ id: 'settings', label: '⚙️ Settings',
-            children: ((S.admin.settings || {}).sections || []).map(sec => ({ id: 'settings:' + sec.id, label: sec.title })) }, { id: 'cal', label: '🎛️ Calibration' },
+            children: ((S.admin.settings || {}).sections || []).map(sec => ({ id: 'settings:' + sec.id, label: sec.title })) }, { id: 'cal', label: '🎛️ Calibration' }, { id: 'firmware', label: '📟 Modem firmware' },
             { id: 'logs', label: '📜 Logs' }, { id: 'files', label: '🧾 Config files' }] },
         { id: 'zugang', label: G.zugang, items: [{ id: 'users', label: '👥 Benutzer' }, { id: 'sessions', label: '🔑 Sitzungen' }, { id: 'audit', label: '📜 Protokoll' }] },
         { id: 'darstellung', label: G.darstellung, items: [{ id: 'appearance', label: '🎨 Appearance' }, { id: 'links', label: '🔗 Links' }] },
@@ -641,7 +643,7 @@ function showAdmin(a) {
         const el = $('admin-sys'); el.className = '';
         N8Kit.net.view(el, base, { req: api, toast: (m, bad) => toast(m, bad) });
     } else if (pane === 'sys') loadSysView(base.slice(4));
-    else Promise.resolve(({ settings: loadSettings, cal: loadCal, users: loadUsers, appearance: loadAppearance, links: loadLinksAdmin,
+    else Promise.resolve(({ settings: loadSettings, cal: loadCal, firmware: loadFirmware, users: loadUsers, appearance: loadAppearance, links: loadLinksAdmin,
        system: loadSystem, logs: loadLogs, files: loadFiles, audit: loadAudit })[base]()).then(() => {
         if (base !== 'settings') return;
         nav();                                   // the sections of the settings are the children in the menu
@@ -653,10 +655,10 @@ function showAdmin(a) {
 }
 function setRestart(on) { $('restartBanner').classList.toggle('hidden', !on); }
 async function applyRestart(btn) {
-    btn.disabled = true; btn.textContent = 'Restarting …';
-    try { await api('POST', '/api/admin/apply', {}); setRestart(false); toast('MMDVMHost and DMRGateway restarted'); }
+    btn.disabled = true; btn.textContent = T('Applying …');
+    try { await api('POST', '/api/admin/apply', {}); setRestart(false); toast('Radio service applied the settings'); }
     catch (e) { toast(e.message, true); }
-    btn.disabled = false; btn.textContent = 'Restart now';
+    btn.disabled = false; btn.textContent = T('Apply now');
 }
 
 // settings
@@ -726,9 +728,9 @@ const PORT_INFO = [
 ];
 async function openSerialScan(stopMmdvm) {
     modal(`<h2>🔍 Where is the modem?</h2>
-        <p class="dim" style="margin:4px 0 10px">The scan lists all serial ports and asks each free one for its MMDVM firmware. The port MMDVMHost already uses is not touched; its modem info comes from MMDVMHost.</p>
+        <p class="dim" style="margin:4px 0 10px">The scan lists all serial ports and asks each free one for its MMDVM firmware. The port the radio service already uses is not touched; its modem info comes from the radio service.</p>
         <div class="tbl-wrap"><table class="tbl" style="font-size:12.5px"><tbody>${PORT_INFO.map(([p, t]) => `<tr><td class="mono" style="vertical-align:top"><b>${p}</b></td><td style="white-space:normal">${t}</td></tr>`).join('')}</tbody></table></div>
-        <div id="scanOut" style="margin-top:14px"><div class="empty">⏳ ${stopMmdvm ? 'Stopping MMDVMHost, scanning, starting it again …' : 'Scanning …'} (up to 15 seconds)</div></div>
+        <div id="scanOut" style="margin-top:14px"><div class="empty">⏳ ${stopMmdvm ? 'Releasing the modem, scanning, taking it back …' : 'Scanning …'} (up to 15 seconds)</div></div>
         <div class="actions"><button class="btn" onclick="openSerialScan()">↻ Scan again</button><button class="btn primary" onclick="closeModal()">Close</button></div>`);
     $('ov').querySelector('.modal').classList.add('wide');
     let d;
@@ -745,10 +747,10 @@ async function openSerialScan(stopMmdvm) {
             <span>🔐 <b>Permissions are not complete</b> – the scan may not be able to open every port:</span>
             <ul style="margin:0 0 0 18px;padding:0;font-size:13px">${perm.problems.map(i => `<li><b>${esc(i.label)}</b>${i.detail ? ' – ' + esc(i.detail) : ''}</li>`).join('')}</ul>
             <span style="font-size:13px">Repair once on the console: <code class="mono">${esc(perm.fix)}</code></span></div>`;
-    const busyHtml = busy ? `<div class="banner info" style="margin:0 0 10px"><span>⏸ MMDVMHost has a port open, so it is not asked directly.${found.some(p => p.modem && p.modem.via) ? '' : ' MMDVMHost itself has no modem connection.'}
-            For a full scan MMDVMHost can be stopped for a few seconds and started again afterwards.</span>
-            <button class="btn primary" onclick="openSerialScan(true)">Stop MMDVMHost &amp; scan</button></div>` : '';
-    $('scanOut').innerHTML = permHtml + busyHtml + (d.stopped ? '<div class="dim" style="margin:0 0 8px;font-size:12.5px">MMDVMHost was stopped for the scan and is running again.</div>' : '') + (found.length ? `<div class="banner" style="margin:0 0 10px;background:linear-gradient(135deg,rgba(48,209,88,.2),rgba(48,209,88,.05));border:1px solid rgba(48,209,88,.4)">
+    const busyHtml = busy ? `<div class="banner info" style="margin:0 0 10px"><span>⏸ The radio service has a port open, so it is not asked directly.${found.some(p => p.modem && p.modem.via) ? '' : ' The radio service itself has no modem connection.'}
+            For a full scan the radio service can release the modem for a few seconds.</span>
+            <button class="btn primary" onclick="openSerialScan(true)">Release the modem &amp; scan</button></div>` : '';
+    $('scanOut').innerHTML = permHtml + busyHtml + (d.stopped ? '<div class="dim" style="margin:0 0 8px;font-size:12.5px">The radio service released the modem for the scan and has it again.</div>' : '') + (found.length ? `<div class="banner" style="margin:0 0 10px;background:linear-gradient(135deg,rgba(48,209,88,.2),rgba(48,209,88,.05));border:1px solid rgba(48,209,88,.4)">
             <span>✓ Modem found on <b class="mono">${esc(found[0].port)}</b>: ${esc(found[0].modem.description)}</span></div>` :
             `<div class="banner warn" style="margin:0 0 10px"><span>No modem answered. Is the board plugged in? On a GPIO hat: reboot once after the installation.</span></div>`) +
         `<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Port</th><th>Type</th><th>Status</th><th class="hide-sm">Firmware</th><th></th></tr></thead><tbody>${d.ports.map(p => `
@@ -768,95 +770,277 @@ function usePort(p) {
     closeModal(); toast(`${p.port} set – press Save in “Modem”`);
 }
 
-// calibration
+// calibration – inside the radio service n8radio: live BER, offsets while measuring, automatic search
+const T = s => (window.N8Kit && N8Kit.i18n ? N8Kit.i18n.t(s) : s);
+const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v) + ' Hz';
+const CAL = { hist: [], drag: false, mode: 'rx', timer: 0, lastSeen: 0 };
 async function loadCal() {
     const d = await api('GET', '/api/admin/cal');
     S.admin.cal = d.cal; S.admin.calCfg = d;
-    $('admin-cal').innerHTML = `
-    <div class="grid g2">
+    if (d.cal && d.cal.active) CAL.mode = d.cal.mode;
+    const legacy = d.legacy ? `<div class="note warn" style="margin-bottom:14px">⚠️ <span>The calibration needs the radio service of N8-Hotspot 2.0. Finish the update first (Admin → System → Update).</span></div>` : '';
+    $('admin-cal').innerHTML = `${legacy}
+    <div class="grid g2 cal-grid">
         <div class="tile">
-            <h3>🎛️ Frequency calibration</h3><div class="subt">Finds the offset of your modem with the BER test of MMDVMCal.</div>
-            <ol class="cal-steps">
-                <li><span>Program a <b>simplex channel</b> in your radio on <b>${fmtFreq(d.rx_freq)}</b>, color code 1, any talkgroup.</span></li>
-                <li><span>Press <b>Start</b>. MMDVMHost and DMRGateway stop while the calibration runs.</span></li>
-                <li><span>Transmit with your radio for a few seconds (no need to talk). The BER on the right appears.</span></li>
-                <li><span>Move the frequency with <b>◀ / ▶</b> until the BER is lowest (ideally below 1 %). Transmit again after each step.</span></li>
-                <li><span>Press <b>Save offset</b>, then <b>Stop</b>. The hotspot starts again with the new offset.</span></li>
+            <h3>🎛️ Frequency calibration</h3><div class="subt">Measures live while the hotspot keeps running – nothing has to be stopped.</div>
+            <span class="seg" id="calMode"><button data-v="rx">📥 Receive (RX offset)</button><button data-v="tx">📤 Transmit (TX offset)</button></span>
+            <ol class="cal-steps" id="calStepsRx" style="margin-top:14px">
+                <li><span>Program a simplex channel on the hotspot frequency in your radio (frequency and color code below), any talkgroup.</span></li>
+                <li><span>Press Start. Calls from the network pause during the measurement.</span></li>
+                <li><span>Keep the radio keyed (no need to talk) and press “Find automatically” – or move the offset yourself until the BER is lowest.</span></li>
+                <li><span>Press “Save & finish”. The new offset is active at once.</span></li>
             </ol>
-            <div class="kv" style="margin-top:14px"><div class="k">Port</div><div class="v mono">${esc(d.port)} @ ${esc(d.speed)}</div>
-                <div class="k">Saved offsets</div><div class="v">RX ${d.rx_offset} Hz · TX ${d.tx_offset} Hz</div></div>
+            <ol class="cal-steps hidden" id="calStepsTx" style="margin-top:14px">
+                <li><span>Have a receiver or a second radio ready on the TX frequency, ideally with a frequency or BER display.</span></li>
+                <li><span>Press Start: the modem transmits the DMR 1031 Hz test signal for at most two minutes.</span></li>
+                <li><span>Move the TX offset until the receiver shows no frequency error (or the clearest tone).</span></li>
+                <li><span>Press “Save & finish”.</span></li>
+            </ol>
+            <div class="kv" style="margin-top:14px">
+                <div class="k">RX frequency</div><div class="v mono">${esc(fmtFreq(d.rx_freq))}</div>
+                <div class="k">TX frequency</div><div class="v mono">${esc(fmtFreq(d.tx_freq))}</div>
+                <div class="k">Color code</div><div class="v">${esc(d.color_code)}</div>
+                <div class="k">Modem</div><div class="v mono" id="calModem">${esc((d.modem || {}).description || d.port)}</div>
+                <div class="k">Saved offsets</div><div class="v">RX <b id="calSavedRx">${sgn(d.rx_offset)}</b> · TX <b id="calSavedTx">${sgn(d.tx_offset)}</b></div>
+            </div>
             <div class="actions" style="justify-content:flex-start">
-                <input type="text" id="calStartFreq" value="${(d.rx_freq / 1e6).toFixed(4)}" style="max-width:150px" title="Start frequency (MHz)">
                 <button class="btn good" id="calStart" onclick="calStart()">▶ Start</button>
-                <button class="btn danger" id="calStop" onclick="calStop()">■ Stop</button>
+                <button class="btn primary" id="calSave" onclick="calStop(true)" disabled>💾 Save &amp; finish</button>
+                <button class="btn" id="calDiscard" onclick="calStop(false)" disabled>✕ Discard</button>
+            </div>
+            <label class="check" id="calBothWrap" style="margin-top:10px"><input type="checkbox" id="calBoth" ${d.duplex ? '' : 'checked'}> <span>Use the RX offset for TX as well (simplex hotspots: the same crystal)</span></label>
+        </div>
+        <div class="tile cal-live" id="calLive">
+            <h3 style="display:flex;justify-content:space-between;align-items:center"><span>Live</span> <span class="pill" id="calPill">stopped</span></h3>
+            <div class="subt" id="calSub">Press Start</div>
+            <div class="cal-ber none" id="calBer">–</div>
+            <div class="cal-off"><span id="calBerLabel">BER now</span> · <span class="cal-sig" id="calSig"></span> <span id="calRssi">–</span></div>
+            <svg class="cal-hist" id="calHist" viewBox="0 0 360 64" preserveAspectRatio="none"></svg>
+            <div class="cal-offbox">
+                <div class="cal-off"><span id="calOffName">RX offset</span></div>
+                <div class="cal-freq" id="calOff">±0 Hz</div>
+                <div class="btnrow cal-btns">
+                    <button class="btn small" data-d="-100">−100</button><button class="btn small" data-d="-25">−25</button><button class="btn small" data-d="-5">−5</button>
+                    <button class="btn small" data-d="5">+5</button><button class="btn small" data-d="25">+25</button><button class="btn small" data-d="100">+100</button>
+                </div>
+                <input type="range" id="calSlider" min="-2000" max="2000" step="5" value="0" aria-label="Offset">
+            </div>
+            <div class="actions" style="justify-content:center">
+                <button class="btn" id="calSweep" onclick="calSweep()">🔎 Find automatically</button>
+            </div>
+            <div id="calSweepBox" class="hidden">
+                <div class="cal-off" id="calSweepText"></div>
+                <svg class="cal-sweep" id="calSweepSvg" viewBox="0 0 360 120"></svg>
             </div>
         </div>
-        <div class="tile" id="calLive"></div>
-    </div>
-    <div class="tile" style="margin-top:14px">
-        <h3>More tests</h3><div class="subt">For experienced users: deviation, RSSI and test patterns (the modem transmits!).</div>
-        <div class="btnrow" style="justify-content:flex-start">
-            <button class="btn small" onclick="calKey('b')">BER DMR simplex (b)</button><button class="btn small" onclick="calKey('B')">BER 1031 Hz (B)</button>
-            <button class="btn small" onclick="calKey('D')">DMR deviation (D)</button><button class="btn small" onclick="calKey('M')">1031 Hz pattern (M)</button>
-            <button class="btn small" onclick="calKey('S')">RSSI (S)</button><button class="btn small" onclick="calKey(' ')">TX on/off (space)</button>
-            <button class="btn small" onclick="calKey('t')">Deviation −</button><button class="btn small" onclick="calKey('T')">Deviation +</button>
-            <button class="btn small" onclick="calKey('p')">Power −</button><button class="btn small" onclick="calKey('P')">Power +</button>
-        </div>
-        <div class="term" id="calTerm"></div>
     </div>`;
-    (S.admin.cal.lines || []).forEach(appendCalLine);
+    bindSeg('calMode', v => { CAL.mode = v; renderCalState(); });
+    document.querySelectorAll('#calLive .cal-btns button').forEach(b => b.addEventListener('click', () => calNudge(Number(b.dataset.d))));
+    const sl = $('calSlider');
+    sl.addEventListener('input', () => { CAL.drag = true; $('calOff').textContent = sgn(Number(sl.value)); calSendSoon(Number(sl.value)); });
+    sl.addEventListener('change', () => { CAL.drag = false; calSendSoon(Number(sl.value), true); });
+    CAL.hist = [];
     renderCalState();
 }
 function berClass(b) { return b == null ? 'none' : b < 1 ? 'good' : b < 3 ? 'mid' : 'bad'; }
+function calCur(c) { return CAL.mode === 'tx' ? c.tx_offset : c.rx_offset; }
 function renderCalState() {
-    const c = S.admin.cal, el = $('calLive'); if (!c || !el) return;
-    $('calStart').disabled = c.running; $('calStop').disabled = !c.running;
-    const hist = c.ber_hist || [];
-    const W = 360, H = 70, bw = W / 40;
-    const top = Math.max(2, ...hist);
-    const bars = hist.map((b, i) => { const h = Math.max(3, Math.min(1, b / top) * (H - 4)); return `<rect x="${i * bw + 1}" y="${H - h}" width="${bw - 2}" height="${h}" rx="2" fill="${b < 1 ? '#30d158' : b < 3 ? '#ffd60a' : '#ff453a'}"/>`; }).join('');
-    const off = c.offset;
-    el.innerHTML = `<h3 style="display:flex;justify-content:space-between">Live <span class="pill ${c.running ? 'ok' : ''}">${c.running ? '● running' : 'stopped'}</span></h3>
-        <div class="subt">${esc(c.mode || (c.running ? 'Choose a test mode' : 'Press Start'))}${c.tx ? ' · <b style="color:#ff8a80">TX ON</b>' : ''}</div>
-        <div class="cal-freq">${c.freq ? fmtFreqLong(c.freq) : '–'}</div>
-        <div class="cal-off">Offset <b>${off != null ? (off > 0 ? '+' : '') + off + ' Hz' : '–'}</b> · Step ${c.step} Hz</div>
-        <div class="btnrow">
-            <button class="btn" onclick="calKey('f')" ${c.running ? '' : 'disabled'}>◀ −${c.step}</button>
-            <select id="calStep" style="width:auto" onchange="calStep(this.value)" ${c.running ? '' : 'disabled'}>${[10, 25, 50, 100, 250, 500].map(s => `<option ${s === c.step ? 'selected' : ''}>${s}</option>`).join('')}</select>
-            <button class="btn" onclick="calKey('F')" ${c.running ? '' : 'disabled'}>+${c.step} ▶</button>
-        </div>
-        <div class="cal-ber ${berClass(c.ber)}">${c.ber != null ? c.ber.toFixed(2) + ' %' : '–'}</div>
-        <div class="cal-off">BER now${c.ber_end != null ? ` · last transmission <b>${c.ber_end.toFixed(2)} %</b>` : ''}</div>
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%;height:70px;margin-top:10px;display:block">${bars || `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="rgba(235,240,250,.4)" font-size="12">Transmit with your radio – the BER appears here</text>`}</svg>
-        ${c.best ? `<div class="cal-off" style="margin-top:6px">Best so far: <b>${c.best.ber.toFixed(2)} %</b> at offset <b>${c.best.offset > 0 ? '+' : ''}${c.best.offset} Hz</b></div>` : ''}
-        <div class="actions" style="justify-content:center">
-            <button class="btn primary" onclick="calSave(${off ?? 'null'})" ${off == null ? 'disabled' : ''}>💾 Save offset ${off != null ? (off > 0 ? '+' : '') + off + ' Hz' : ''} (RX &amp; TX)</button>
-            ${c.best && c.best.offset !== off ? `<button class="btn" onclick="calSave(${c.best.offset})">Save best (${c.best.offset > 0 ? '+' : ''}${c.best.offset} Hz)</button>` : ''}
-        </div>`;
+    const c = S.admin.cal || {}, el = $('calLive'); if (!el) return;
+    const active = !!c.active, mode = active ? c.mode : CAL.mode;
+    CAL.mode = mode;
+    document.querySelectorAll('#calMode button').forEach(b => b.classList.toggle('active', b.dataset.v === mode));
+    $('calStepsRx').classList.toggle('hidden', mode !== 'rx'); $('calStepsTx').classList.toggle('hidden', mode !== 'tx');
+    $('calBothWrap').classList.toggle('hidden', mode !== 'rx');
+    $('calStart').disabled = active && c.mode === mode; $('calSave').disabled = !active; $('calDiscard').disabled = !active;
+    $('calStart').textContent = active && c.mode !== mode ? T('▶ Switch') : T('▶ Start');
+    const sweeping = c.sweep && !c.sweep.done;
+    const pill = $('calPill');
+    pill.className = 'pill ' + (active ? (mode === 'tx' ? 'rf' : 'ok') : '');
+    pill.textContent = T(!active ? 'stopped' : mode === 'tx' ? '● transmitting' : sweeping ? '● searching' : '● measuring');
+    let sub = !active ? 'Press Start' : mode === 'tx' ? 'The modem transmits the 1031 Hz test signal' : c.signal ? 'Signal received' : 'Waiting for a signal: key the radio (DMR, hotspot frequency)';
+    if (c.sweep && c.sweep.hint && sweeping) sub = c.sweep.hint;
+    $('calSub').textContent = T(sub) + (active && mode === 'tx' && c.tx_left != null ? ` · ${c.tx_left} s` : '');
+    // BER and signal (RX only)
+    const rx = mode === 'rx';
+    ['calBer', 'calHist'].forEach(i => $(i).classList.toggle('hidden', !rx));
+    const ber = active && rx ? c.ber : null;
+    const b = $('calBer'); b.className = 'cal-ber ' + berClass(ber); b.textContent = ber != null ? ber.toFixed(2) + ' %' : '–';
+    $('calBerLabel').textContent = T(rx ? 'BER now' : 'TX test signal');
+    $('calSig').className = 'cal-sig' + (active && c.signal ? ' on' : '');
+    $('calRssi').textContent = rx && c.rssi != null && c.signal ? c.rssi + ' dBm' : '';
+    if (active && rx && c.signal && ber != null) { CAL.hist.push(ber); if (CAL.hist.length > 60) CAL.hist.shift(); }
+    calDrawHist();
+    // offset
+    const cur = calCur(c) ?? (mode === 'tx' ? (S.admin.calCfg || {}).tx_offset : (S.admin.calCfg || {}).rx_offset) ?? 0;
+    $('calOffName').textContent = T(mode === 'tx' ? 'TX offset' : 'RX offset');
+    if (!CAL.drag && !CAL.timer) { $('calOff').textContent = sgn(cur); $('calSlider').value = cur; }
+    document.querySelectorAll('#calLive .cal-btns button, #calSlider').forEach(x => { x.disabled = !active || (sweeping && rx); });
+    $('calSweep').classList.toggle('hidden', !rx);
+    $('calSweep').disabled = !!sweeping || (active && !rx);
+    $('calSweep').textContent = T(sweeping ? '🔎 Searching …' : '🔎 Find automatically');
+    calDrawSweep(c.sweep);
 }
-function appendCalLine(line) {
-    const t = $('calTerm'); if (!t) return;
-    t.textContent += line + '\n';
-    if (t.textContent.length > 20000) t.textContent = t.textContent.slice(-15000);
-    t.scrollTop = t.scrollHeight;
+function calDrawHist() {
+    const svg = $('calHist'); if (!svg) return;
+    const W = 360, H = 64, n = 60, bw = W / n, top = Math.max(2, ...CAL.hist);
+    svg.innerHTML = CAL.hist.length ? CAL.hist.map((b, i) => {
+        const h = Math.max(2, Math.min(1, b / top) * (H - 2));
+        return `<rect x="${(i + n - CAL.hist.length) * bw + 0.5}" y="${H - h}" width="${bw - 1}" height="${h}" rx="1.5" class="${berClass(b)}"/>`;
+    }).join('') : `<text x="${W / 2}" y="${H / 2 + 4}" text-anchor="middle" class="cal-empty">${esc(T('Key your radio – the BER appears here'))}</text>`;
+}
+function calDrawSweep(sw) {
+    const box = $('calSweepBox'); if (!box) return;
+    box.classList.toggle('hidden', !sw);
+    if (!sw) return;
+    const pts = sw.points || [];
+    let text = sw.error ? '⚠️ ' + T(sw.error) : sw.done ? `${T('Best RX offset')}: ${sgn(sw.best)}${sw.best_ber != null ? ' · BER ' + sw.best_ber.toFixed(2) + ' %' : ''}`
+        : `${T(sw.phase === 'fine' ? 'Fine search' : 'Coarse search')} · ${pts.length} ${T('points')}`;
+    $('calSweepText').textContent = text;
+    const W = 360, H = 120, P = 22;
+    if (!pts.length) { $('calSweepSvg').innerHTML = ''; return; }
+    const xs = pts.map(p => p.offset), lo = Math.min(-1000, ...xs), hi = Math.max(1000, ...xs);
+    const top = Math.max(1, ...pts.map(p => p.ber));
+    const X = o => P + (o - lo) / (hi - lo) * (W - 2 * P), Y = b => 6 + (1 - Math.min(1, b / top)) * (H - P - 10);
+    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.offset).toFixed(1)},${Y(p.ber).toFixed(1)}`).join(' ');
+    const ticks = [-1000, -500, 0, 500, 1000].map(o => `<line x1="${X(o)}" x2="${X(o)}" y1="6" y2="${H - P + 4}" class="grid"/><text x="${X(o)}" y="${H - 6}" text-anchor="middle">${o > 0 ? '+' : ''}${o}</text>`).join('');
+    const best = sw.best != null ? `<line x1="${X(sw.best)}" x2="${X(sw.best)}" y1="6" y2="${H - P + 4}" class="best"/>` : '';
+    $('calSweepSvg').innerHTML = `${ticks}<path d="${line}" class="curve"/>${pts.map(p => `<circle cx="${X(p.offset)}" cy="${Y(p.ber)}" r="3" class="${berClass(p.ber)}"><title>${p.offset} Hz: ${p.ber} %</title></circle>`).join('')}${best}`;
 }
 async function calStart() {
-    const ok = await confirmBox({ title: 'Start calibration?', body: 'MMDVMHost and DMRGateway are stopped until you press Stop. The hotspot is off the air meanwhile.' }, 'Start');
-    if (!ok) return;
-    $('calStart').disabled = true; $('calTerm').textContent = '';
-    try {
-        const v = $('calStartFreq').value.replace(',', '.'); const hz = Math.round(parseFloat(v) * 1e6);
-        const r = await api('POST', '/api/admin/cal/start', { freq: hz }); S.admin.cal = r.cal; renderCalState();
-        await api('POST', '/api/admin/cal/key', { key: 'b' });
-    } catch (e) { toast(e.message, true); $('calStart').disabled = false; }
+    const mode = CAL.mode;
+    if (mode === 'tx') {
+        const ok = await confirmBox({ title: 'Transmit the test signal?', body: 'The modem transmits on the hotspot frequency for at most two minutes. Only start it with an antenna or a dummy load connected.' }, 'Transmit');
+        if (!ok) return;
+    }
+    $('calStart').disabled = true; CAL.hist = [];
+    try { const r = await api('POST', '/api/admin/cal/start', { mode }); S.admin.cal = r.cal; renderCalState(); }
+    catch (e) { toast(e.message, true); $('calStart').disabled = false; }
 }
-async function calStop() { try { const r = await api('POST', '/api/admin/cal/stop', {}); S.admin.cal = r.cal; renderCalState(); toast('Calibration stopped, hotspot started'); } catch (e) { toast(e.message, true); } }
-async function calKey(k) { try { await api('POST', '/api/admin/cal/key', { key: k }); } catch (e) { toast(e.message, true); } }
-async function calStep(v) { try { await api('POST', '/api/admin/cal/freq', { step: Number(v) }); } catch (e) { toast(e.message, true); } }
-async function calSave(off) {
-    if (off == null) return;
-    try { await api('POST', '/api/admin/cal/save', { offset: off }); toast(`Offset ${off} Hz saved`); const d = await api('GET', '/api/admin/cal'); S.admin.calCfg = d; }
+function calSendSoon(v, now) {
+    clearTimeout(CAL.timer);
+    CAL.timer = setTimeout(async () => {
+        const key = CAL.mode === 'tx' ? 'tx_offset' : 'rx_offset';
+        try { const r = await api('POST', '/api/admin/cal/offset', { [key]: v }); S.admin.cal = r.cal; CAL.hist = []; }
+        catch (e) { toast(e.message, true); }
+        CAL.timer = 0; renderCalState();
+    }, now ? 0 : 160);
+}
+function calNudge(d) {
+    const c = S.admin.cal || {};
+    const v = Math.max(-10000, Math.min(10000, Number($('calSlider').value || calCur(c) || 0) + d));
+    $('calSlider').value = v; $('calOff').textContent = sgn(v);
+    calSendSoon(v);
+}
+async function calSweep() {
+    CAL.mode = 'rx'; CAL.hist = [];
+    try { const r = await api('POST', '/api/admin/cal/sweep', {}); S.admin.cal = r.cal; renderCalState(); toast('Keep the radio keyed – the search takes about a minute'); }
     catch (e) { toast(e.message, true); }
+}
+async function calStop(save) {
+    const c = S.admin.cal || {};
+    try {
+        if (save && c.mode === 'rx' && $('calBoth').checked && c.tx_offset !== c.rx_offset)
+            await api('POST', '/api/admin/cal/offset', { tx_offset: c.rx_offset });
+        const both = c.mode === 'tx' || $('calBoth').checked;
+        const r = await api('POST', '/api/admin/cal/stop', { save, tx: both });
+        S.admin.cal = r.cal; S.admin.calCfg = r;
+        $('calSavedRx').textContent = sgn(r.rx_offset); $('calSavedTx').textContent = sgn(r.tx_offset);
+        renderCalState();
+        toast(save ? `Saved: RX ${sgn(r.rx_offset)} · TX ${sgn(r.tx_offset)}` : T('Calibration ended, offsets unchanged'));
+    } catch (e) { toast(e.message, true); }
+}
+
+// firmware – N8-DMR-Modem through the web interface
+const FW = { sel: null, data: null, state: '' };
+async function loadFirmware() {
+    const d = await api('GET', '/api/admin/firmware');
+    FW.data = d; if (!FW.sel) FW.sel = d.recommended;
+    const m = d.modem || {}, n8 = m.n8 || null, B = d.bundle || {};
+    const job = d.job || {};
+    $('admin-firmware').innerHTML = `
+    <div class="grid g2">
+        <div class="tile">
+            <h3>📟 Modem</h3><div class="subt">What answers on the modem port right now.</div>
+            <div class="kv">
+                <div class="k">Firmware</div><div class="v mono">${esc(m.description || '–')}</div>
+                <div class="k">N8-DMR-Modem</div><div class="v">${d.is_n8 ? `<span class="pill ok">${esc(d.installed || '?')}</span>` : `<span class="pill">not installed</span>`}</div>
+                <div class="k">Port</div><div class="v mono">${esc(d.port)} · ${d.usb ? 'USB' : 'GPIO'}</div>
+                <div class="k">Operation</div><div class="v">${d.duplex ? 'Duplex' : 'Simplex'}</div>
+                ${n8 ? `<div class="k">Running for</div><div class="v">${fmtDur(n8.uptime)}</div>
+                <div class="k">Last reset</div><div class="v">${esc(n8.reset_cause)}${n8.watchdog ? ' · watchdog on' : ''}</div>
+                <div class="k">Buffer overflows</div><div class="v">RX ${n8.rx_overflows} · TX ${n8.tx_overflows} · frame errors ${n8.frame_errors}</div>` : ''}
+            </div>
+            ${!d.suitable && m.description ? `<div class="note warn" style="margin-top:12px">⚠️ <span>This modem does not report an ADF7021 – N8-DMR-Modem is only for MMDVM_HS boards (hotspot boards with ADF7021).</span></div>` : ''}
+            ${d.legacy ? `<div class="note" style="margin-top:12px">ℹ️ <span>MMDVMHost is still in use: it is stopped while the firmware is written and started again afterwards.</span></div>` : ''}
+        </div>
+        <div class="tile" id="fwJob"></div>
+    </div>
+    <div class="tile" style="margin-top:14px">
+        <h3>⬇️ ${esc(B.name || 'N8-DMR-Modem')} <span class="pill tg">${esc(B.version || '')}</span></h3>
+        <div class="subt">Own firmware for MMDVM_HS boards, simplex and duplex. Free software (${esc(B.license || 'GPL')}); the source code is in <span class="mono">${esc(B.source || '')}</span>.</div>
+        <div class="fw-list">${[...(B.variants || [])].sort((a, b) => (b.id === d.recommended) - (a.id === d.recommended)).map(v => `
+            <label class="fw-item ${v.ok ? '' : 'bad'}">
+                <input type="radio" name="fwv" value="${esc(v.id)}" ${v.id === FW.sel ? 'checked' : ''} ${v.ok ? '' : 'disabled'}>
+                <span class="fw-main"><b>${esc(v.board)}</b> ${v.id === d.recommended ? '<span class="pill ok">fits your modem</span>' : ''}
+                    <span class="dim">${esc(v.mode === 'duplex' ? 'Duplex' : 'Simplex')} · TCXO ${esc(v.tcxo)} MHz · ${esc(v.host === 'usb' ? 'USB' : 'GPIO')}</span>
+                    ${v.ok ? '' : `<span class="pill bad">${esc(v.error || 'checksum wrong')}</span>`}</span>
+            </label>`).join('') || '<div class="dim">No firmware bundled.</div>'}</div>
+        ${d.recommended ? '' : `<div class="note warn">⚠️ <span>The board could not be recognised – choose the variant printed on your board. A wrong TCXO value only gives a wrong frequency and can be fixed by writing again.</span></div>`}
+        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="fwGo" onclick="fwFlash()">⚡ Write firmware</button></div>
+    </div>
+    <div class="tile" style="margin-top:14px">
+        <h3>📁 Own file</h3><div class="subt">A .bin you built yourself (e.g. from the source code). It is checked before anything is written.</div>
+        <div class="actions" style="justify-content:flex-start">
+            <input type="file" id="fwFile" accept=".bin,application/octet-stream">
+            <label class="check"><input type="checkbox" id="fwUsb" ${d.usb ? 'checked' : ''}> <span>USB board with bootloader (image from 0x08002000)</span></label>
+            <button class="btn" onclick="fwUpload()">⬆️ Check file</button>
+        </div>
+        <div id="fwUp">${fwUpInfo(d.upload)}</div>
+    </div>`;
+    document.querySelectorAll('input[name="fwv"]').forEach(r => r.addEventListener('change', () => { FW.sel = r.value; }));
+    renderFlashJob(job);
+}
+function fwUpInfo(u) {
+    if (!u) return '';
+    if (u.error) return `<div class="note warn">⚠️ <span>${esc(u.error)}</span></div>`;
+    return `<div class="kv" style="margin-top:10px"><div class="k">File</div><div class="v mono">${esc(u.description || '(no description)')}</div>
+        <div class="k">Size</div><div class="v">${Math.round(u.size / 1024)} KB · ${esc(u.format || '')}</div><div class="k">SHA-256</div><div class="v mono">${esc((u.sha256 || '').slice(0, 16))}…</div></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn primary" onclick="fwFlash('upload')">⚡ Write this file</button></div>`;
+}
+async function fwUpload() {
+    const f = $('fwFile').files[0]; if (!f) { toast('Choose a file first', true); return; }
+    try {
+        const r = await fetch('/api/admin/firmware/upload' + ($('fwUsb').checked ? '?usb=1' : ''), { method: 'POST', credentials: 'same-origin', headers: { 'X-N8': '1', 'Content-Type': 'application/octet-stream' }, body: f });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || r.statusText);
+        $('fwUp').innerHTML = fwUpInfo(j.upload); toast('File checked');
+    } catch (e) { $('fwUp').innerHTML = fwUpInfo({ error: e.message }); }
+}
+async function fwFlash(src) {
+    const d = FW.data || {}, variant = src || FW.sel;
+    if (!variant) { toast('Choose a variant', true); return; }
+    const v = ((d.bundle || {}).variants || []).find(x => x.id === variant);
+    const what = v ? `${v.board} (${v.mode}, TCXO ${v.tcxo} MHz)` : T('your own file');
+    const ok = await confirmBox({ title: 'Write the modem firmware?', body: `${what}. ${T('The hotspot is off the air for about a minute. Do not switch it off while the firmware is written.')}` }, 'Write');
+    if (!ok) return;
+    try { const r = await api('POST', '/api/admin/firmware/flash', { variant, method: $('fwUsb') && $('fwUsb').checked ? 'usb' : 'gpio', confirm: true }); renderFlashJob(r.job); }
+    catch (e) { toast(e.message, true); }
+}
+function renderFlashJob(j) {
+    const el = $('fwJob'); if (!el) return;
+    j = j || {};
+    const st = j.state || 'idle', pct = Math.round((j.progress || 0) * 100);
+    const cls = { running: 'ok', checking: 'ok', done: 'ok', warning: 'warn', failed: 'bad' }[st] || '';
+    const label = { idle: 'ready', running: '● writing', checking: '● checking', done: '✓ done', warning: '⚠️ check', failed: '✕ failed' }[st] || st;
+    el.innerHTML = `<h3 style="display:flex;justify-content:space-between;align-items:center"><span>⚡ Update</span><span class="pill ${cls}">${esc(T(label))}</span></h3>
+        <div class="subt">${esc(j.label || T('Choose a firmware below and press Write.'))}</div>
+        ${st !== 'idle' ? `<div class="fw-bar"><div style="width:${pct}%" class="${st === 'failed' ? 'bad' : ''}"></div></div>
+        <div class="cal-off" style="margin-top:6px">${esc(j.step || '')} · <b>${pct} %</b></div>
+        ${(j.log || []).length ? `<div class="term" style="max-height:140px;margin-top:10px">${esc((j.log || []).join('\n'))}</div>` : ''}` : ''}`;
+    const busy = st === 'running' || st === 'checking';
+    document.querySelectorAll('#admin-firmware button').forEach(b => { b.disabled = busy; });
+    const was = FW.state; FW.state = st;
+    if (was && was !== st && (st === 'done' || st === 'warning')) setTimeout(() => { if (S.admin.tab === 'firmware') loadFirmware().catch(() => {}); }, 1500);
 }
 
 // users
@@ -916,12 +1100,16 @@ async function loadSystem() {
             <div class="k">SD card</div><div class="v">${fmtBytes(i.disk_total - i.disk_free)} of ${fmtBytes(i.disk_total)}</div>
             <div class="k">Uptime</div><div class="v">${fmtDur(i.uptime, true)}</div></div>
             <div class="actions"><button class="btn" onclick="power('reboot')">🔄 Reboot</button><button class="btn danger" onclick="power('poweroff')">⏻ Shut down</button></div></div>
-        <div class="tile"><h3>📦 Versions</h3><div class="kv" style="margin-top:10px"><div class="k">MQTT live data</div><div class="v">${d.mqtt ? '<span class="pill ok">connected</span>' : '<span class="pill bad">not connected</span>'}</div>
-                <div class="k">MMDVMHost</div><div class="v mono" style="font-size:12px">${esc(d.versions.mmdvmhost)}</div>
-                <div class="k">DMRGateway</div><div class="v mono" style="font-size:12px">${esc(d.versions.dmrgateway)}</div>
-                <div class="k">MMDVMCal</div><div class="v">${esc(d.versions.mmdvmcal)}</div>
+        <div class="tile"><h3>📦 Versions</h3><div class="kv" style="margin-top:10px"><div class="k">Live data</div><div class="v">${d.mqtt ? '<span class="pill ok">connected</span>' : '<span class="pill bad">not connected</span>'}</div>
+                <div class="k">Radio service</div><div class="v mono" style="font-size:12px">${esc(d.legacy ? 'MMDVMHost + DMRGateway (1.x)' : (d.radio && d.radio.version ? 'n8radio ' + d.radio.version : d.versions.n8radio || '–'))}</div>
+                <div class="k">Modem firmware</div><div class="v mono" style="font-size:12px">${esc(((d.radio || {}).modem || {}).description || '–')}</div>
+                <div class="k">GPS</div><div class="v">${(() => { const g = (d.radio || {}).gps; if (!g || g.source === 'off') return T('off');
+                    const p = g.position; return p ? `<span class="pill ok">${esc(g.source)}</span> ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)}${g.sats ? ' · ' + g.sats + ' sat' : ''}` : `<span class="pill warn">${esc(g.error || T('no fix'))}</span>`; })()}</div>
+                <div class="k">D-APRS</div><div class="v">${(() => { const a = (d.radio || {}).aprs; if (!a || a.state === 'off') return T('off');
+                    return `<span class="pill ${a.state === 'connected' ? 'ok' : a.state === 'failed' ? 'bad' : 'warn'}">${esc(T(a.state))}</span> ${esc(a.call || '')} · ${a.sent || 0} ${T('sent')}`; })()}</div>
+                ${d.versions.mmdvmhost && d.versions.mmdvmhost !== 'not installed' ? `<div class="k">MMDVMHost (1.x, rollback)</div><div class="v mono" style="font-size:12px">${esc(d.versions.mmdvmhost)}</div>` : ''}
                 <div class="k">N8-Hotspot</div><div class="v">${esc(d.app_version)}${d.demo ? ' (demo)' : ''}</div></div></div>
-        <div class="tile"><h3>📘 DMR ID list</h3><div class="subt">Callsigns and names for the dashboard and MMDVMHost (DMRIds.dat).</div>
+        <div class="tile"><h3>📘 DMR ID list</h3><div class="subt">Callsigns and names for the dashboard and the radio service (DMRIds.dat).</div>
             <div class="kv"><div class="k">IDs</div><div class="v">${d.idlist.count.toLocaleString(N8Kit.locale())}</div><div class="k">Updated</div><div class="v">${d.idlist.updated ? fmtDate(d.idlist.updated) : 'never'}</div>
             ${d.idlist.error ? `<div class="k">Error</div><div class="v" style="color:#ff8a80;white-space:normal">${esc(d.idlist.error)}</div>` : ''}</div>
             <div class="actions"><button class="btn" onclick="refreshIds(this)">⟳ Update now</button></div></div>
@@ -951,9 +1139,9 @@ async function refreshIds(btn) {
 async function loadLogs() {
     const d = await api('GET', '/api/admin/logs'); S.admin.logs = d.entries;
     $('admin-logs').innerHTML = `<div class="tile"><h3 style="display:flex;justify-content:space-between;align-items:center">📜 Live log
-        <span class="seg" id="logF"><button data-v="all" class="active">All</button><button data-v="mmdvm">MMDVMHost</button><button data-v="gateway">DMRGateway</button></span></h3>
+        <span class="seg" id="logF"><button data-v="all" class="active">All</button><button data-v="mmdvm">Modem &amp; RF</button><button data-v="gateway">DMR server</button></span></h3>
         <div class="term logview" id="logView"></div>
-        <div class="actions" style="justify-content:flex-start"><select id="jSvc" style="width:auto"><option>mmdvmhost</option><option>dmrgateway</option><option>mosquitto</option><option>n8hotspot</option></select>
+        <div class="actions" style="justify-content:flex-start"><select id="jSvc" style="width:auto"><option>n8radio</option><option>n8hotspot</option><option>mmdvmhost</option><option>dmrgateway</option></select>
         <button class="btn" onclick="loadJournal()">Show system journal</button></div>
         <pre class="term hidden" id="jView" style="height:320px"></pre></div>`;
     bindSeg('logF', v => { S.admin.logFilter = v; renderLogs(); });
@@ -961,7 +1149,7 @@ async function loadLogs() {
 }
 function logLine(e) {
     const cls = { warning: 'w', error: 'e', fatal: 'e', debug: 't' }[e.level] || '';
-    return `<div class="${cls}"><span class="t">${fmtTime(e.ts)}</span> <span class="g">${e.app === 'gateway' ? 'GW ' : 'MMDVM'}</span> ${esc(e.text)}</div>`;
+    return `<div class="${cls}"><span class="t">${fmtTime(e.ts)}</span> <span class="g">${e.app === 'gateway' ? 'NET' : 'RF '}</span> ${esc(e.text)}</div>`;
 }
 function renderLogs() {
     const v = $('logView'); if (!v) return;

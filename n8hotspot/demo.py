@@ -135,6 +135,13 @@ async def run(live: Live) -> None:
         pub("mmdvm/log", f"M: {ts()} DMR Slot 2, received {'RF' if rf else 'network'} voice header from {st[1]} to TG {tg}")
         dur = random.uniform(8, 18) if rf else random.uniform(3, 16)
         t0 = time.time()
+        if rf or random.random() < 0.5:                 # radios that send a talker alias and their GPS position
+            await asyncio.sleep(1.2)
+            name = next((x[2] for x in STATIONS if x[0] == st[0]), "")
+            pub("mmdvm/json", {"TA": {"slot": 2, "src_id": st[0], "text": f"{st[1]} {name}".strip(), "source": src}})
+            if rf or random.random() < 0.6:
+                pub("mmdvm/json", {"GPS": {"slot": 2, "src_id": st[0], "lat": round(52.52 + random.uniform(-0.6, 0.6), 5),
+                                           "lon": round(13.40 + random.uniform(-0.9, 0.9), 5), "source": src}})
         weak = n == 1 or random.random() < 0.3                 # now and then a weak signal: higher BER, lower RSSI
         bers = []
         while time.time() - t0 < dur:

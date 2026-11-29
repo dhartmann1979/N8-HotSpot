@@ -57,8 +57,8 @@
     <!-- update notice (N8 Kit): admins only, when GitHub has a newer version -->
     <div class="n8-upd" id="updateBanner" hidden></div>
     <div class="banner info hidden" id="restartBanner">
-        <span>⚙️ <b>Settings saved.</b> MMDVMHost and DMRGateway use them after a restart.</span>
-        <button class="btn primary" onclick="applyRestart(this)">Restart now</button>
+        <span>⚙️ <b>Settings saved.</b> The radio service takes them over when you apply them.</span>
+        <button class="btn primary" onclick="applyRestart(this)">Apply now</button>
     </div>
 
 
@@ -72,7 +72,7 @@
                     <div class="leds" role="status">
                         <span class="led" id="ledRx" title="Receiving from a radio (RF)"><i></i>RX</span>
                         <span class="led" id="ledTx" title="Transmitting to the radios (from the network)"><i></i>TX</span>
-                        <span class="led" id="ledMode" title="Mode of MMDVMHost"><i></i><b>DMR</b></span>
+                        <span class="led" id="ledMode" title="Mode of the modem"><i></i><b>DMR</b></span>
                         <span class="led" id="ledNet" title="Connection to the DMR server"><i></i>NET</span>
                         <span class="led" id="ledModem" title="Modem"><i></i>MODEM</span>
                     </div>
@@ -177,6 +177,7 @@
         <div class="n8-admin-main">
         <div id="admin-settings"></div>
         <div id="admin-cal" class="hidden"></div>
+        <div id="admin-firmware" class="hidden"></div>
         <div id="admin-users" class="hidden"></div>
         <div id="admin-appearance" class="hidden"></div>
         <div id="admin-links" class="hidden"></div>
@@ -194,7 +195,7 @@
         <span>© <span id="footerYear"></span> Die N8schicht</span>
         <span class="ft-sep">·</span><span id="ver" title="Installed version">N8-Hotspot</span>
         <span class="ft-sep">·</span><span id="footerDate" title="Date of the installed version"></span>
-        <span class="ft-sep">·</span><span>MMDVMHost &amp; DMRGateway by G4KLX</span>
+        <span class="ft-sep">·</span><span>n8radio &amp; N8-DMR-Modem · MMDVM by G4KLX &amp; MMDVM_HS by CA6JAU, thanks</span>
     </footer>
 </div>
 <div class="tip" id="tip"></div>
