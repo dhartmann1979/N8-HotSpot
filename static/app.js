@@ -1124,7 +1124,28 @@ async function loadSystem() {
             ${d.frid.error ? `<div class="k">Error</div><div class="v" style="color:#ff8a80;white-space:normal">${esc(d.frid.error)}</div>` : ''}</div></div>
         <div class="tile"><h3>🗄️ Data</h3><div class="kv"><div class="k">Calls stored</div><div class="v">${d.calls.toLocaleString(N8Kit.locale())}</div>
             <div class="k">Since</div><div class="v">${d.calls_since ? fmtDate(d.calls_since) : '–'}</div><div class="k">Folder</div><div class="v mono" style="font-size:12px">${esc(d.data_dir)}</div></div></div>
-    </div>`;
+    </div>
+    <div class="tile" id="legacyTile" style="margin-top:14px"></div>`;
+    loadLegacy().catch(() => {});
+}
+// remove what 1.x needed (MMDVMHost, DMRGateway, MMDVMCal, mosquitto) – scripts/cleanup-legacy.sh
+async function loadLegacy(r) {
+    const d = r || await api('GET', '/api/admin/legacy'), el = $('legacyTile'); if (!el) return;
+    const job = d.job || {};
+    el.innerHTML = `<h3>🧹 Leftovers of version 1.x</h3>
+        <div class="subt">MMDVMHost, DMRGateway, MMDVMCal and the MQTT broker are not needed any more since the radio service n8radio took over. They stay until you remove them, so the update could go back to 1.x.</div>
+        ${d.present.length ? `<div class="term" style="max-height:120px">${esc(d.present.join('\n'))}</div>` : `<div class="note" style="margin-top:6px">✅ <span>Nothing left – the hotspot runs with the radio service only.</span></div>`}
+        ${d.legacy ? `<div class="note warn" style="margin-top:10px">⚠️ <span>The update has not switched over to the radio service yet.</span></div>` : !d.radio_ok && d.present.length ? `<div class="note warn" style="margin-top:10px">⚠️ <span>The radio service delivers no live data right now – removing is only possible while it runs.</span></div>` : ''}
+        ${d.present.length ? `<div class="actions" style="justify-content:flex-start">
+            <button class="btn" onclick="legacyRun(true, this)">🔍 Show what would be removed</button>
+            <button class="btn danger" onclick="legacyRun(false, this)" ${d.possible ? '' : 'disabled'}>🧹 Remove leftovers</button></div>` : ''}
+        ${job.out ? `<div class="term" style="margin-top:10px;max-height:260px">${esc(job.out)}</div>` : ''}`;
+}
+async function legacyRun(dry, btn) {
+    if (!dry && !await confirmBox({ title: 'Remove the leftovers of 1.x?', body: 'MMDVMHost, DMRGateway, MMDVMCal, their services and the MQTT broker are removed, the ini files are kept as a backup. Going back to 1.x is not possible afterwards.' }, 'Remove', 'danger')) return;
+    btn.disabled = true; const t = btn.textContent; btn.textContent = T('Working …');
+    try { const r = await api('POST', '/api/admin/legacy/cleanup', { dry_run: dry, confirm: !dry }); loadLegacy(r); if (!dry) toast(r.job.state === 'done' ? 'Leftovers removed' : 'Removing failed – see the output', r.job.state !== 'done'); }
+    catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = t; }
 }
 async function power(a) {
     if (!await confirmBox({ title: a === 'reboot' ? 'Reboot the hotspot?' : 'Shut down the hotspot?', body: a === 'reboot' ? 'It is back after about a minute.' : 'Unplug and replug the power to start it again.' }, a === 'reboot' ? 'Reboot' : 'Shut down', 'danger')) return;

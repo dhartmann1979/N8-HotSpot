@@ -1,13 +1,13 @@
 [Unit]
 Description=N8-Hotspot web interface (DMR Die N8schicht)
-After=network-online.target mosquitto.service
+After=network-online.target n8radio.service
 Wants=network-online.target
 
 [Service]
 Type=simple
 User=n8hotspot
 Group=n8hotspot
-# dialout: the modem scan opens the serial ports (MMDVMHost has the same)
+# dialout: modem scan and firmware update open the serial ports (gpio comes with the user's groups)
 SupplementaryGroups=dialout
 WorkingDirectory=/opt/n8hotspot
 Environment=N8HS_DATA=/opt/n8hotspot/data

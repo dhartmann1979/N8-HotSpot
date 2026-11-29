@@ -7,7 +7,7 @@
 #
 #  Ergebnis: N8-Hotspot-DietPi-<datum>.img.xz zum Flashen (Raspberry Pi Imager,
 #  balenaEtcher). Beim ersten Start richtet sich der Pi selbst ein: WLAN,
-#  Passwort, Zeitzone, dann MMDVMHost, DMRGateway, MMDVMCal und N8-Hotspot.
+#  Passwort, Zeitzone, dann N8-Hotspot 2.0 (Funkdienst n8radio, Weboberfläche, Modem-Firmware).
 #
 #  Optionen (sonst wird gefragt):
 #    --image DATEI       vorhandenes DietPi-Image (.img oder .img.xz) statt Download
@@ -54,7 +54,7 @@ for t in losetup mount xz curl sha256sum tar; do command -v $t >/dev/null || fai
 
 echo -e "
    ${B}🌙 N8-Hotspot – Image-Bau${N}
-   DietPi + MMDVMHost + DMRGateway + MMDVMCal + Weboberfläche
+   DietPi + Funkdienst n8radio + Weboberfläche + N8-DMR-Modem
 "
 step "1/5 Einstellungen für den ersten Start"
 ask HOST "Rechnername" "$HOST"
@@ -191,6 +191,6 @@ ${G}━━ ✅ Image fertig:${N} ${B}$OUT_IMG.xz${N}
 
    1. Mit dem Raspberry Pi Imager (\"Eigenes Image\", ohne OS-Anpassung) oder balenaEtcher auf eine microSD flashen.
    2. Hotspot-Board aufstecken, microSD in den Pi, Strom an.
-   3. Etwa 20–40 Minuten warten (DietPi-Einrichtung, Bau von MMDVMHost, ein Neustart).
+   3. Etwa 10–20 Minuten warten (DietPi-Einrichtung, ein Neustart).
    4. Im Browser ${B}http://$HOST.local${N} öffnen, Login ${B}n8schicht${N} / ${B}n8schicht${N}.
 "

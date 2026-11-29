@@ -1,0 +1,138 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""2.0 web endpoints: calibration and firmware through n8radio, cleanup of the 1.x leftovers.
+
+Demo mode runs the real radio service against the modem and master simulators, so these tests go through the
+whole chain: web → Unix socket → n8radio → simulated modem."""
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+H = {"X-N8": "1"}
+
+
+def _app(tmp_path, monkeypatch, demo: bool):
+    monkeypatch.setenv("N8HS_DATA", str(tmp_path))
+    if demo:
+        monkeypatch.setenv("N8HS_DEMO", "1")
+    else:
+        monkeypatch.delenv("N8HS_DEMO", raising=False)
+    import importlib
+    import n8hotspot.app as appmod
+    return importlib.reload(appmod)
+
+
+def _admin(c):
+    c.post("/api/auth/login", json={"username": "n8schicht", "password": "n8schicht"}, headers=H)
+    c.post("/api/auth/password", json={"old": "n8schicht", "new": "ein-eigenes-pw-1"}, headers=H)
+    assert c.post("/api/auth/login", json={"username": "n8schicht", "password": "ein-eigenes-pw-1"}, headers=H).status_code == 200
+
+
+def _until(fn, timeout=15.0):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        v = fn()
+        if v:
+            return v
+        time.sleep(0.2)
+    return None
+
+
+@pytest.fixture
+def demo(tmp_path, monkeypatch):
+    appmod = _app(tmp_path, monkeypatch, True)
+    from fastapi.testclient import TestClient
+    with TestClient(appmod.app) as c:
+        _admin(c)
+        assert _until(lambda: c.get("/api/admin/firmware").json()["modem"].get("n8"), 15), "demo radio did not start"
+        yield c
+
+
+def test_calibration_live(demo):
+    c = demo
+    assert c.post("/api/admin/cal/start", json={"mode": "xx"}, headers=H).status_code == 400
+    r = c.post("/api/admin/cal/start", json={"mode": "rx"}, headers=H)
+    assert r.status_code == 200 and r.json()["cal"]["active"] and r.json()["cal"]["mode"] == "rx"
+    # the demo keys a radio while the RX calibration runs: the BER appears within seconds
+    st = _until(lambda: (lambda d: d if d["cal"].get("ber") is not None else None)(c.get("/api/admin/cal").json()))
+    assert st and st["cal"]["signal"] and st["cal"]["bursts"] > 0
+    assert c.post("/api/admin/cal/offset", json={"rx_offset": 20000}, headers=H).status_code == 400
+    r = c.post("/api/admin/cal/offset", json={"rx_offset": 175, "tx_offset": 175}, headers=H)
+    assert r.status_code == 200 and r.json()["cal"]["rx_offset"] == 175
+    # a firmware update must wait for the calibration
+    r = c.post("/api/admin/firmware/flash", json={"variant": "hs_hat", "confirm": True}, headers=H)
+    assert r.status_code == 409 and "calibration" in r.json()["error"]
+    r = c.post("/api/admin/cal/stop", json={"save": True, "tx": True}, headers=H)
+    assert r.status_code == 200 and r.json()["saved"] == {"rx_offset": 175, "tx_offset": 175}
+    assert not r.json()["cal"]["active"]
+    s = c.get("/api/admin/settings").json()
+    vals = {f["key"]: f["value"] for sec in s["sections"] for f in sec["fields"]}
+    assert vals["modem.rx_offset"] == 175 and vals["modem.tx_offset"] == 175
+    # discard keeps the saved values
+    c.post("/api/admin/cal/start", json={"mode": "rx"}, headers=H)
+    c.post("/api/admin/cal/offset", json={"rx_offset": -300}, headers=H)
+    r = c.post("/api/admin/cal/stop", json={"save": False}, headers=H)
+    assert r.json()["saved"] == {} and r.json()["rx_offset"] == 175
+
+
+def test_firmware_demo(demo):
+    c = demo
+    d = c.get("/api/admin/firmware").json()
+    assert d["is_n8"] and d["suitable"] and d["recommended"] == "hs_hat"
+    assert all(v["ok"] for v in d["bundle"]["variants"]), [v for v in d["bundle"]["variants"] if not v["ok"]]
+    # own file: garbage is refused before anything is written
+    r = c.post("/api/admin/firmware/upload", content=b"\x00" * 4096, headers={**H, "Content-Type": "application/octet-stream"})
+    assert r.status_code == 400
+    img = (ROOT / "firmware" / "bin" / next(v["file"] for v in d["bundle"]["variants"] if v["id"] == "hs_hat")).read_bytes()
+    r = c.post("/api/admin/firmware/upload", content=img, headers={**H, "Content-Type": "application/octet-stream"})
+    assert r.status_code == 200 and "N8-DMR-Modem" in r.json()["upload"]["description"]
+    assert c.post("/api/admin/firmware/flash", json={"variant": "nope", "confirm": True}, headers=H).status_code == 400
+    assert c.post("/api/admin/firmware/flash", json={"variant": "upload"}, headers=H).status_code == 400   # not confirmed
+    job = None
+    for _ in range(40):      # the demo traffic may be on the air: wait for a pause
+        r = c.post("/api/admin/firmware/flash", json={"variant": "hs_hat", "confirm": True}, headers=H)
+        if r.status_code == 200:
+            job = r.json()["job"]
+            break
+        assert r.status_code == 409
+        time.sleep(0.5)
+    assert job and job["state"] == "running"
+    done = _until(lambda: (lambda j: j if j["state"] in ("done", "warning", "failed") else None)(
+        c.get("/api/admin/firmware").json()["job"]), 20)
+    assert done and done["state"] == "done" and "N8-DMR-Modem" in done["result"]["modem"]
+
+
+def test_legacy_cleanup_demo(demo):
+    c = demo
+    d = c.get("/api/admin/legacy").json()
+    assert d["present"] and d["possible"] and not d["legacy"]
+    r = c.post("/api/admin/legacy/cleanup", json={"dry_run": True}, headers=H).json()
+    assert r["job"]["state"] == "done" and r["present"]                      # dry run changes nothing
+    assert c.post("/api/admin/legacy/cleanup", json={"dry_run": False}, headers=H).status_code == 400   # confirm
+    r = c.post("/api/admin/legacy/cleanup", json={"dry_run": False, "confirm": True}, headers=H).json()
+    assert r["job"]["state"] == "done" and r["present"] == [] and not r["possible"]
+
+
+def test_radio_missing_and_legacy(tmp_path, monkeypatch):
+    """Without the radio service the calibration says so clearly; on 1.x (backend=legacy) it asks for the update."""
+    appmod = _app(tmp_path, monkeypatch, False)
+    monkeypatch.setattr(appmod.Live, "start_radio", lambda self, *a, **k: None)
+    from fastapi.testclient import TestClient
+    with TestClient(appmod.app) as c:
+        _admin(c)
+        r = c.post("/api/admin/cal/start", json={"mode": "rx"}, headers=H)
+        assert r.status_code == 503 and "n8radio" in r.json()["error"]
+        d = c.get("/api/admin/legacy").json()
+        assert not d["possible"]
+        assert c.post("/api/admin/legacy/cleanup", json={"dry_run": False, "confirm": True}, headers=H).status_code == 409
+    (tmp_path / "backend").write_text("legacy\n")
+    appmod = _app(tmp_path, monkeypatch, False)
+    monkeypatch.setattr(appmod.Live, "start_mqtt", lambda self, *a, **k: None)
+    with TestClient(appmod.app) as c:
+        _admin(c)
+        r = c.post("/api/admin/cal/start", json={"mode": "rx"}, headers=H)
+        assert r.status_code == 409 and "2.0" in r.json()["error"]
+        assert c.get("/api/admin/cal").json()["legacy"] is True

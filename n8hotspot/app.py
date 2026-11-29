@@ -65,6 +65,7 @@ class Ctx:
         self.radio = IPCClient(str(DATA / "radio.sock"))
         self.legacy = configgen.legacy_active(DATA) and not DEMO
         self.flash: Dict[str, Any] = {"state": "idle"}
+        self.cleanup: Dict[str, Any] = {"state": "idle"}
         self.demo_radio: Any = None
         self.sockets: Dict[WebSocket, Dict[str, Any]] = {}
         self.services: Dict[str, str] = {}
@@ -835,6 +836,60 @@ async def svc_ctl(svc: str, action: str) -> Dict[str, Any]:
     return await ctx.system.control(svc, action)
 
 
+# ---------------------------------------------------------------- admin: remove what 1.x needed (scripts/cleanup-legacy.sh)
+LEGACY_PATHS = ("/usr/local/bin/MMDVMHost", "/usr/local/bin/DMRGateway", "/usr/local/bin/MMDVMCal", "/usr/local/src/g4klx",
+                "/usr/local/share/DMRGateway", "/etc/systemd/system/mmdvmhost.service", "/etc/systemd/system/dmrgateway.service",
+                "/etc/mosquitto/conf.d/n8hotspot.conf")
+
+
+def _legacy_state() -> Dict[str, Any]:
+    if DEMO:
+        present = list(LEGACY_PATHS) if not (DATA / "backend.cleaned").exists() else []
+    else:
+        present = [p for p in LEGACY_PATHS if os.path.exists(p)]
+        present += [str(DATA / n) for n in ("MMDVM-Host.ini", "DMRGateway.ini") if (DATA / n).exists()]
+    radio_ok = bool(ctx.live.mqtt_connected) and ctx.live.feed == "n8radio"
+    return {"present": present, "legacy": ctx.legacy, "radio_ok": radio_ok, "job": ctx.cleanup,
+            "possible": bool(present) and not ctx.legacy and radio_ok}
+
+
+@app.get("/api/admin/legacy")
+async def legacy_get(request: Request):
+    need_admin(request)
+    return _legacy_state()
+
+
+@app.post("/api/admin/legacy/cleanup")
+async def legacy_cleanup(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    dry = bool(b.get("dry_run", True))
+    st = _legacy_state()
+    if ctx.cleanup.get("state") == "running":
+        raise HTTPError(409, "The cleanup is already running.")
+    if not dry and not st["possible"]:
+        raise HTTPError(409, "Only possible when the radio service n8radio runs and delivers live data.")
+    if not dry and not b.get("confirm"):
+        raise HTTPError(400, "Please confirm.")
+    ctx.cleanup = {"state": "running", "dry_run": dry, "started": time.time(), "out": ""}
+    if DEMO:
+        await asyncio.sleep(1)
+        out = "  ✔ Funkdienst n8radio läuft und antwortet\n" + "".join(f"     {p}\n" for p in st["present"])
+        if not dry:
+            (DATA / "backend.cleaned").write_text("cleaned\n")
+            out += "  ✔ Fertig – N8-Hotspot läuft nur noch mit dem Funkdienst n8radio.\n"
+        r = {"rc": 0, "out": out}
+    else:
+        from .system import run
+        script = str(ROOT / "scripts" / "cleanup-legacy.sh")
+        r = await run([*(["sudo", "-n"] if os.geteuid() else []), script, "--dry-run" if dry else "--yes"], 900)
+    ctx.cleanup = {"state": "done" if r["rc"] == 0 else "failed", "dry_run": dry, "rc": r["rc"],
+                   "out": re.sub(r"\x1b\[[0-9;]*m", "", r["out"])[-20000:], "finished": time.time()}
+    if not dry:
+        ctx.auth.audit("legacy_cleanup", u["username"], "ok" if r["rc"] == 0 else f"failed rc {r['rc']}", ip_of(request))
+    return {**_legacy_state(), "job": ctx.cleanup}
+
+
 @app.get("/api/n8/health")
 async def n8_health(request: Request):
     """Für den Keep-Alive (scripts/n8-admin.sh): Zustand der Teile – nur direkt von diesem Rechner, nie über einen Proxy."""
@@ -1392,12 +1447,6 @@ async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str) -
 async def firmware_flash(request: Request):
     u = need_admin(request)
     b = await body(request)
-    if ctx.flash.get("state") in ("running", "checking"):
-        raise HTTPError(409, "A firmware update is already running.")
-    if any(ctx.live.slots.values()):
-        raise HTTPError(409, "Somebody is transmitting right now – please try again when the call has ended.")
-    if ctx.cal_running():
-        raise HTTPError(409, "The calibration is running – stop it first.")
     src = str(b.get("variant", ""))
     if src == "upload":
         up = _flash_upload_path()
@@ -1421,6 +1470,12 @@ async def firmware_flash(request: Request):
         raise HTTPError(400, str(e))
     if not b.get("confirm"):
         raise HTTPError(400, "Please confirm.")
+    if ctx.flash.get("state") in ("running", "checking"):
+        raise HTTPError(409, "A firmware update is already running.")
+    if ctx.cal_running():
+        raise HTTPError(409, "The calibration is running – stop it first.")
+    if any(ctx.live.slots.values()):
+        raise HTTPError(409, "Somebody is transmitting right now – please try again when the call has ended.")
     ctx.flash = {"state": "running", "step": "Starting", "progress": 0.0, "variant": src, "method": method,
                  "label": label, "started": time.time(), "by": u["username"], "log": []}
     ctx.auth.audit("firmware_started", u["username"], f"{label} via {method}", ip_of(request))

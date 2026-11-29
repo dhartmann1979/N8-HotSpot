@@ -60,18 +60,24 @@ class SerialPort:
             iflag = 0
             oflag = 0
             lflag = 0
-            cflag = termios.CS8 | termios.CREAD | termios.CLOCAL
+            # keep only the speed bits of the old state (some drivers refuse a parity change with speed bits B0)
+            clear = termios.CSIZE | termios.PARENB | termios.PARODD | termios.CSTOPB | getattr(termios, "CRTSCTS", 0)
+            cflag = (cflag & ~clear) | termios.CS8 | termios.CREAD | termios.CLOCAL
             if self.parity == "E":
                 cflag |= termios.PARENB
-            if hasattr(termios, "CRTSCTS"):
-                cflag &= ~termios.CRTSCTS
             speed = BAUD.get(int(self.speed))
             if speed is None:
                 raise OSError(f"unsupported speed {self.speed}")
             cc = list(cc)
             cc[termios.VMIN] = 0
             cc[termios.VTIME] = 0
-            termios.tcsetattr(fd, termios.TCSANOW, [iflag, oflag, cflag, lflag, speed, speed, cc])
+            try:
+                termios.tcsetattr(fd, termios.TCSANOW, [iflag, oflag, cflag, lflag, speed, speed, cc])
+            except termios.error:
+                if not os.ttyname(fd).startswith("/dev/pts/"):
+                    raise
+                # pseudo terminals (simulators, tests) know no parity: Linux drops it once and refuses it then
+                termios.tcsetattr(fd, termios.TCSANOW, [iflag, oflag, cflag & ~termios.PARENB, lflag, speed, speed, cc])
             termios.tcflush(fd, termios.TCIOFLUSH)
         except Exception:
             os.close(fd)
