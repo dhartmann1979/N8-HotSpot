@@ -319,4 +319,6 @@ N8IB_SHOTS=/tmp/shots ./build/linux/x64/release/bundle/n8_imagebuilder   # Scree
 Ändert sich `image/Automation_Custom_Script.sh`, die Kopie in `imagebuilder/assets/` mitziehen
 (`cp image/Automation_Custom_Script.sh imagebuilder/assets/`) – ein Test passt darauf auf.
 Die Release-Dateien baut [`.github/workflows/imagebuilder.yml`](../../.github/workflows/imagebuilder.yml) auf Linux-, Windows- und
-macOS-Rechnern von GitHub und hängt sie an das Release der Version aus `VERSION`.
+macOS-Rechnern von GitHub und hängt sie an das Release der Version aus `VERSION` – **bei jedem Release automatisch**, auch wenn
+sich am Image-Builder nichts geändert hat. Ein älteres Release nachrüsten: Actions → **Image-Builder** → *Run workflow*, Tag
+eintragen (z. B. `v2.7.0`).
