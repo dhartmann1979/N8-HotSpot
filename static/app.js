@@ -1002,6 +1002,8 @@ async function loadFirmware() {
     document.querySelectorAll('input[name="fwv"]').forEach(r => r.addEventListener('change', () => { FW.sel = r.value; }));
     bindSeg('fwMethod', v => { FW.how.method = v; fwHowShow(); });
     fwHowShow();
+    ['fwBoot0', 'fwNrst'].forEach(i => $(i) && $(i).addEventListener('change', fwGpioPoll));
+    fwGpioPoll();
     renderFlashJob(job);
 }
 // how the STM32 gets into its bootloader (serial boards): GPIO of the Pi, DTR/RTS of a USB-serial adapter, or by hand
@@ -1019,10 +1021,50 @@ function fwHowTile(d) {
             <label class="fw-serial"><span>Wiring</span><select id="fwLines"><option value="rts" ${c.lines !== 'dtr' ? 'selected' : ''}>RTS → BOOT0, DTR → Reset</option><option value="dtr" ${c.lines === 'dtr' ? 'selected' : ''}>DTR → BOOT0, RTS → Reset</option></select></label>
             <label class="check fw-serial"><input type="checkbox" id="fwInvert" ${c.invert ? 'checked' : ''}> <span>Lines inverted (transistor stage)</span></label>
         </div>
+        <div class="fw-gpio" id="fwGpio" style="margin-top:12px"><div class="dim">⏳ Reading the GPIO pins …</div></div>
         <div class="note fw-gpio" style="margin-top:10px">ℹ️ <span>Standard for MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, SkyBridge and the MMDVM repeater hats: UART /dev/ttyAMA0, BOOT0 on GPIO 20, reset on GPIO 21.</span></div>
         <div class="note fw-serial" style="margin-top:10px">ℹ️ <span>For a board on a USB-serial adapter (FTDI, CP210x, CH340) with RTS and DTR wired to BOOT0 and reset, as with stm32flash -i.</span></div>
         <div class="note fw-manual" style="margin-top:10px">ℹ️ <span>After pressing Write: set BOOT0 to 1 and press the reset button of the board, the hotspot waits up to 90 seconds. Afterwards set BOOT0 back to 0 and press reset again.</span></div>
     </div>`;
+}
+// live state of TX, RX, BOOT0 and RESET on the GPIO header, plus the GPIO permissions (polled while the page is open)
+function fwGpioPoll() {
+    clearTimeout(FW.gpioTimer);
+    const el = $('fwGpio');
+    if (!el || S.admin.tab !== 'firmware' || ((FW.how || {}).method || 'gpio') !== 'gpio' || document.hidden) {
+        if (el) FW.gpioTimer = setTimeout(fwGpioPoll, 2000);
+        return;
+    }
+    const b0 = Number(($('fwBoot0') || {}).value) || 20, rst = Number(($('fwNrst') || {}).value) || 21;
+    api('GET', `/api/admin/firmware/gpio?boot0=${b0}&nrst=${rst}`).then(d => { if ($('fwGpio')) fwGpioRender(d); })
+        .catch(e => { if ($('fwGpio')) $('fwGpio').innerHTML = `<div class="note warn">⚠️ <span>${esc(e.message)}</span></div>`; })
+        .finally(() => { if ($('fwGpio')) FW.gpioTimer = setTimeout(fwGpioPoll, 1000); });
+}
+function fwGpioRender(d) {
+    const a = d.access || {};
+    const role = { TX: 'Pi → modem (UART)', RX: 'modem → Pi (UART)', BOOT0: 'low = firmware, high = bootloader', RST: 'low = reset, high = running' };
+    const mode = p => p.mode === 'alt' ? `UART ${esc(p.func || '')}` : p.mode === 'output' ? 'Output' : p.mode === 'input' ? 'Input' : p.mode === 'off' ? 'Off' : '–';
+    const warnPin = p => (p.name === 'TX' || p.name === 'RX') && p.mode && p.mode !== 'alt' ? 'The UART is not on this pin – enable_uart=1 missing?'
+        : p.name === 'BOOT0' && p.level === true && FW.state !== 'running' ? 'BOOT0 is high: the modem starts its bootloader instead of the firmware.' : '';
+    const cards = (d.pins || []).map(p => {
+        const lvl = p.level === true ? 'hi' : p.level === false ? 'lo' : 'na';
+        const w = warnPin(p);
+        return `<div class="gpio-pin ${w ? 'warn' : ''}">
+            <div class="gpio-head"><b>${esc(p.name)}</b><span class="gpio-led ${lvl}" title="${lvl}"></span><span class="gpio-lvl ${lvl}">${lvl === 'hi' ? 'high' : lvl === 'lo' ? 'low' : '?'}</span></div>
+            <div class="gpio-sub mono">GPIO ${p.bcm}${p.header ? ` · Pin ${p.header}` : ''}</div>
+            <div class="gpio-sub">${mode(p)}${p.pull ? ` · <span class="mono">${esc(p.pull)}</span>` : ''}</div>
+            <div class="gpio-sub dim">${esc(role[p.name] || '')}</div>
+            ${p.error ? `<div class="gpio-sub bad">${esc(p.error)}</div>` : ''}${w ? `<div class="gpio-sub warn">${esc(w)}</div>` : ''}
+        </div>`;
+    }).join('');
+    const devs = (a.devices || []).map(x => `<span class="pill ${x.ok ? 'ok' : 'bad'}">${esc(x.path)} · ${esc(x.group)} ${esc(x.mode)}</span>`).join(' ');
+    const perm = a.ok
+        ? `<div class="gpio-perm ok">✓ <span>GPIO access ok</span> <span class="dim">(${esc(a.tool || '')}${a.group ? ', group gpio' : ''})</span> ${devs}</div>`
+        : `<div class="note warn" style="margin-top:8px;flex-direction:column;align-items:flex-start;gap:6px">⚠️ <span><b>No access to the GPIO pins</b> – writing over GPIO would fail:</span>
+            <ul style="margin:0 0 0 18px;padding:0;font-size:13px">${(a.problems || []).map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+            <span style="font-size:13px">${devs}</span>
+            <span style="font-size:13px">Repair: Admin → System → Permissions &amp; sudo → Fix, or on the console <code class="mono">${esc(d.fix || '')}</code></span></div>`;
+    $('fwGpio').innerHTML = `<div class="gpio-title"><b>📍 GPIO pins live</b> <span class="dim">updated every second</span></div><div class="gpio-grid">${cards}</div>${perm}`;
 }
 function fwHowShow() {
     const m = (FW.how || {}).method || 'gpio';

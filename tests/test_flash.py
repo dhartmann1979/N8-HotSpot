@@ -204,3 +204,47 @@ def test_flash_options_checked():
     with pytest.raises(fw.FlashError, match="too big"):
         fw.image_info(_image(size=300 * 1024))
     assert fw.image_info(_image(size=300 * 1024), max_size=fw.MAX_IMAGE_BIG)["size"] == 300 * 1024
+
+
+def test_gpio_read_pinctrl_and_raspi_gpio(monkeypatch):
+    out = {"pinctrl": {"14": "14: a0    pn | hi // GPIO14 = TXD0", "20": "20: op    pd | lo // GPIO20 = output",
+                       "21": "21: ip    pu | hi // GPIO21 = input"},
+           "raspi-gpio": {"15": "GPIO 15: level=1 fsel=4 alt=0 func=RXD0 pull=UP", "20": "GPIO 20: level=0 fsel=1 func=OUTPUT pull=DOWN"}}
+
+    class R:
+        def __init__(self, s): self.stdout, self.stderr = s, ""
+    monkeypatch.setattr(fw.subprocess, "run", lambda cmd, **k: R(out[cmd[0]].get(cmd[2], "")))
+    tx = fw.gpio_read(14, "pinctrl")
+    assert tx["level"] is True and tx["mode"] == "alt" and tx["func"] == "TXD0" and tx["header"] == 8
+    b0 = fw.gpio_read(20, "pinctrl")
+    assert b0["level"] is False and b0["mode"] == "output" and b0["header"] == 38
+    assert fw.gpio_read(21, "pinctrl")["mode"] == "input"
+    rx = fw.gpio_read(15, "raspi-gpio")
+    assert rx["level"] is True and rx["mode"] == "alt" and rx["func"] == "RXD0"
+    assert fw.gpio_read(20, "raspi-gpio")["mode"] == "output"
+    assert fw.gpio_read(22, "pinctrl").get("error")            # no answer: shown as an error, not as low
+
+
+def test_gpio_access_reports_unreadable_devices(tmp_path, monkeypatch):
+    (tmp_path / "gpiomem0").write_text("")
+    os.chmod(tmp_path / "gpiomem0", 0)
+    monkeypatch.setattr(fw.shutil, "which", lambda n: "/usr/bin/pinctrl" if n == "pinctrl" else None)
+    monkeypatch.setattr(fw.os, "access", lambda p, m: False)
+    a = fw.gpio_access(str(tmp_path))
+    assert a["tool"] == "pinctrl" and not a["ok"] and any("gpiomem0" in p for p in a["problems"])
+    monkeypatch.setattr(fw.os, "access", lambda p, m: True)
+    monkeypatch.setattr(fw, "_in_group", lambda g: True)
+    assert fw.gpio_access(str(tmp_path))["ok"]
+
+
+def test_gpio_reset_stops_when_boot0_stays_low(monkeypatch):
+    class G:
+        backend = "pinctrl"
+        def __init__(self, p): pass
+        def set(self, pin, v): pass
+        def release(self): pass
+    monkeypatch.setattr(fw, "GPIO", G)
+    monkeypatch.setattr(fw, "gpio_read", lambda pin, tool: {"level": False})
+    r = fw.GpioReset(20, 21)
+    with pytest.raises(fw.FlashError, match="BOOT0"):
+        r.bootloader(None, lambda s, f: None)

@@ -95,7 +95,12 @@ if [ "${N8_SKIP_UART:-0}" != "1" ] && [[ "$MODEL" == *Raspberry* ]]; then
     fi
     systemctl disable --now -q hciuart.service 2>/dev/null || true
     systemctl disable --now -q serial-getty@ttyAMA0.service serial-getty@serial0.service 2>/dev/null || true
+    command -v pinctrl >/dev/null 2>&1 || command -v raspi-gpio >/dev/null 2>&1 \
+        || apt-get install -y -q --no-install-recommends raspi-utils >/dev/null 2>&1 \
+        || apt-get install -y -q --no-install-recommends raspi-gpio >/dev/null 2>&1 || true
+    getent group gpio >/dev/null || groupadd -r gpio
     ok "$MODEL: /dev/ttyAMA0 frei für das Modem"
+    ok "GPIO für das Firmware-Update: $(command -v pinctrl || command -v raspi-gpio || echo '/sys/class/gpio')"
 else
     ok "übersprungen (${MODEL:-kein Raspberry Pi})"
 fi

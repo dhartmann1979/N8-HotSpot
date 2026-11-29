@@ -409,3 +409,31 @@ N8Kit.i18n.add({
         [/^in use by (.+)$/, 'belegt von $1'], [/^(.+) · CC(\d+)( · .+)?$/, (m, a, b, c) => a + ' · FC' + b + (c || '')], [/^(\S+) set – press Save in “Modem”$/, '$1 eingestellt – unter „Modem“ auf Speichern drücken'],
     ],
 });
+
+/* 2.2.0: firmware update over GPIO – live pins and permissions */
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'Reading the GPIO pins': 'GPIO-Pins werden gelesen', 'GPIO pins live': 'GPIO-Pins live', 'updated every second': 'jede Sekunde aktualisiert',
+        'Pi → modem (UART)': 'Pi → Modem (UART)', 'modem → Pi (UART)': 'Modem → Pi (UART)',
+        'low = firmware, high = bootloader': 'low = Firmware, high = Bootloader', 'low = reset, high = running': 'low = Reset, high = läuft',
+        'Output': 'Ausgang', 'Input': 'Eingang', 'Off': 'Aus',
+        'The UART is not on this pin – enable_uart=1 missing': 'Der UART liegt nicht auf diesem Pin – fehlt enable_uart=1',
+        'BOOT0 is high: the modem starts its bootloader instead of the firmware': 'BOOT0 ist high: das Modem startet seinen Bootloader statt der Firmware',
+        'GPIO access ok': 'GPIO-Zugriff in Ordnung', 'No access to the GPIO pins': 'Kein Zugriff auf die GPIO-Pins',
+        '– writing over GPIO would fail:': '– Schreiben über GPIO würde scheitern:',
+        'Repair: Admin → System → Permissions & sudo → Fix, or on the console': 'Reparieren: Admin → System → Berechtigungen & sudo → Korrigieren, oder auf der Konsole',
+        'no GPIO device': 'kein GPIO-Gerät', 'no GPIO access': 'kein GPIO-Zugriff', 'no answer': 'keine Antwort',
+        'not exported (readable while the firmware is written)': 'nicht freigegeben (lesbar, während die Firmware geschrieben wird)',
+        'no GPIO tool (pinctrl or raspi-gpio) and no /sys/class/gpio': 'kein GPIO-Werkzeug (pinctrl oder raspi-gpio) und kein /sys/class/gpio',
+        'the web interface is not in the group gpio (restart it after fix-perms)': 'die Weboberfläche ist nicht in der Gruppe gpio (nach fix-perms neu starten)',
+        'no GPIO device (/dev/gpiomem, /dev/gpiochip*) – not a Raspberry Pi': 'kein GPIO-Gerät (/dev/gpiomem, /dev/gpiochip*) – kein Raspberry Pi',
+        'Web interface can switch the GPIO pins (BOOT0/RESET for the firmware update)': 'Weboberfläche darf die GPIO-Pins schalten (BOOT0/RESET für das Firmware-Update)',
+    },
+    rules: [
+        [/^\((\S+), group gpio\)$/, '($1, Gruppe gpio)'],
+        [/^no GPIO device can be opened: (.+)$/, 'kein GPIO-Gerät lässt sich öffnen: $1'],
+        [/^No access to the GPIO pins: (.+)\. Repair: (.+)$/, 'Kein Zugriff auf die GPIO-Pins: $1. Reparieren: $2'],
+        [/^GPIO (\d+) \(BOOT0\) stays low – wrong pin, or something else drives it$/, 'GPIO $1 (BOOT0) bleibt low – falscher Pin, oder etwas anderes treibt ihn'],
+    ],
+});

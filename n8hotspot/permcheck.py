@@ -67,6 +67,12 @@ def check(configured_port: str = "") -> Dict[str, Any]:
     if os.path.exists("/dev/serial0") and os.path.realpath("/dev/serial0") == "/dev/ttyS0" and os.path.exists("/dev/ttyAMA0"):
         items.append(_item("bt", "GPIO UART is the full PL011 (Bluetooth off)", False,
                            "/dev/serial0 points to the mini UART. Add dtoverlay=disable-bt to config.txt (install.sh does it) and reboot.", "warn"))
+    # 4) GPIO for BOOT0/RESET (firmware update of a hat on the header) – only where GPIO devices exist
+    from .radio import flash as fw
+    acc = fw.gpio_access()
+    if acc["devices"]:
+        items.append(_item("gpio", "Web interface can switch the GPIO pins (BOOT0/RESET for the firmware update)", bool(acc["ok"]),
+                           "; ".join(acc["problems"]) if not acc["ok"] else f"{acc['tool'] or 'sysfs'}, group gpio", "warn"))
     bad = [i for i in items if not i["ok"]]
     return {"ok": not bad, "items": items, "problems": len(bad), "fix": fix_command(),
             "critical": any(i["level"] == "bad" for i in bad)}

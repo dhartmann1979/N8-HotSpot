@@ -141,6 +141,115 @@ class GPIO:
                 pass
 
 
+# ---------------------------------------------------------------- GPIO access and live pin state
+# BCM number → pin on the 40-pin header (for the wiring hints in the web interface)
+HEADER_PIN = {2: 3, 3: 5, 4: 7, 5: 29, 6: 31, 7: 26, 8: 24, 9: 21, 10: 19, 11: 23, 12: 32, 13: 33, 14: 8, 15: 10,
+              16: 36, 17: 11, 18: 12, 19: 35, 20: 38, 21: 40, 22: 15, 23: 16, 24: 18, 25: 22, 26: 37, 27: 13}
+UART_TX, UART_RX = 14, 15
+GPIO_DEV_GLOBS = ("gpiomem*", "gpiochip*")
+
+
+def _in_group(name: str) -> Optional[bool]:
+    """Is the running process in this group? None if the group does not exist."""
+    import grp
+    try:
+        gid = grp.getgrnam(name).gr_gid
+    except KeyError:
+        return None
+    return os.geteuid() == 0 or gid in os.getgroups() or os.getegid() == gid
+
+
+def gpio_access(dev: str = "/dev") -> Dict[str, object]:
+    """Can this process drive BOOT0/RESET? Checks the tool, the group gpio and the GPIO devices.
+    Only reads; the repair is scripts/n8-admin.sh fix-perms."""
+    import grp
+    tool = "pinctrl" if shutil.which("pinctrl") else "raspi-gpio" if shutil.which("raspi-gpio") else \
+        "sysfs" if Path("/sys/class/gpio/export").exists() else ""
+    devices = []
+    for pat in GPIO_DEV_GLOBS:
+        for d in sorted(Path(dev).glob(pat)):
+            try:
+                st = d.stat()
+                group = grp.getgrgid(st.st_gid).gr_name
+            except (OSError, KeyError):
+                group, st = "?", None
+            devices.append({"path": str(d), "group": group, "mode": oct(st.st_mode & 0o777)[2:] if st else "",
+                            "ok": os.access(d, os.R_OK | os.W_OK)})
+    member = _in_group("gpio")
+    problems: List[str] = []
+    if not tool:
+        problems.append("no GPIO tool (pinctrl or raspi-gpio) and no /sys/class/gpio")
+    if member is False:
+        problems.append("the web interface is not in the group gpio (restart it after fix-perms)")
+    if not devices and tool in ("pinctrl", "raspi-gpio"):
+        problems.append("no GPIO device (/dev/gpiomem, /dev/gpiochip*) – not a Raspberry Pi?")
+    elif devices and not any(d["ok"] for d in devices):
+        problems.append("no GPIO device can be opened: " + ", ".join(f"{d['path']} ({d['group']} {d['mode']})" for d in devices))
+    return {"tool": tool, "group": member, "devices": devices, "ok": not problems, "problems": problems}
+
+
+_PINCTRL = re.compile(r"^\s*(\d+):\s*(\S+)\s+(?:(\S+)\s+)?\|\s*(hi|lo)\s*(?://\s*(?:\S+)\s*=\s*(\S+))?")
+_RASPI = re.compile(r"GPIO\s+(\d+):\s*level=(\d).*?(?:fsel=(\d+))?.*?func=(\S+)(?:.*?pull=(\S+))?")
+
+
+def _mode_of(code: str, func: str) -> str:
+    """pinctrl function code (ip, op, a0 … a8, no) or raspi-gpio func → input / output / alt / off"""
+    c = (code or "").lower()
+    if c == "op" or func.upper() == "OUTPUT":
+        return "output"
+    if c == "ip" or func.upper() == "INPUT":
+        return "input"
+    if c == "no":
+        return "off"
+    return "alt"
+
+
+def gpio_read(pin: int, tool: str) -> Dict[str, object]:
+    """Level and function of one BCM pin, without changing it."""
+    out: Dict[str, object] = {"bcm": pin, "header": HEADER_PIN.get(pin), "level": None, "mode": "", "func": "", "pull": ""}
+    try:
+        if tool in ("pinctrl", "raspi-gpio"):
+            r = subprocess.run([tool, "get", str(pin)], capture_output=True, timeout=3, text=True)
+            line = (r.stdout or "").strip().splitlines()[-1:] or [""]
+            if tool == "pinctrl":
+                m = _PINCTRL.match(line[0])
+                if m:
+                    out.update(level=m.group(4) == "hi", func=m.group(5) or m.group(2), pull=m.group(3) or "",
+                               mode=_mode_of(m.group(2), m.group(5) or ""))
+            else:
+                m = _RASPI.search(line[0])
+                if m:
+                    out.update(level=m.group(2) == "1", func=m.group(4), pull=(m.group(5) or "").lower(),
+                               mode=_mode_of("", m.group(4)) if m.group(4).upper() in ("INPUT", "OUTPUT") else "alt")
+            if out["level"] is None:
+                out["error"] = (r.stderr or r.stdout or "no answer").strip()[:160] or "no answer"
+        elif tool == "sysfs":
+            g = Path(f"/sys/class/gpio/gpio{GPIO._sysfs_base() + pin}")
+            if g.exists():
+                d = (g / "direction").read_text().strip()
+                out.update(level=(g / "value").read_text().strip() == "1", mode="output" if d == "out" else "input", func=d)
+            else:
+                out["error"] = "not exported (readable while the firmware is written)"
+        else:
+            out["error"] = "no GPIO access"
+    except (OSError, subprocess.SubprocessError) as e:
+        out["error"] = str(e)[:160]
+    return out
+
+
+def gpio_state(boot0: int, nrst: int) -> Dict[str, object]:
+    """Live state of the four pins that matter for a hat on the GPIO header: TX, RX, BOOT0, RESET."""
+    acc = gpio_access()
+    tool = str(acc["tool"])
+    pins = []
+    for name, pin in (("TX", UART_TX), ("RX", UART_RX), ("BOOT0", boot0), ("RST", nrst)):
+        p = gpio_read(pin, tool) if acc["devices"] or tool == "sysfs" else {"bcm": pin, "header": HEADER_PIN.get(pin), "level": None,
+                                                                             "mode": "", "func": "", "pull": "", "error": "no GPIO device"}
+        p["name"] = name
+        pins.append(p)
+    return {"access": acc, "pins": pins, "time": time.time()}
+
+
 # ---------------------------------------------------------------- AN3155 UART bootloader
 class STM32Bootloader:
     def __init__(self, port: str, baud: int = 57600):
@@ -265,6 +374,10 @@ class GpioReset:
     def bootloader(self, bl: "STM32Bootloader", progress: Progress) -> None:
         progress(f"Bootloader: BOOT0 (GPIO {self.boot0}) high, reset (GPIO {self.nrst})", 0.02)
         self.gpio.set(self.boot0, True)
+        if getattr(self.gpio, "backend", "") in ("pinctrl", "raspi-gpio"):
+            st = gpio_read(self.boot0, self.gpio.backend)
+            if st.get("level") is False:
+                raise FlashError(f"GPIO {self.boot0} (BOOT0) stays low – wrong pin, or something else drives it")
         self.gpio.set(self.nrst, False)
         time.sleep(0.1)
         self.gpio.set(self.nrst, True)

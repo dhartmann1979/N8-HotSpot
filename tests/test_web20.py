@@ -152,3 +152,32 @@ def test_radio_missing_and_legacy(tmp_path, monkeypatch):
         r = c.post("/api/admin/cal/start", json={"mode": "rx"}, headers=H)
         assert r.status_code == 409 and "2.0" in r.json()["error"]
         assert c.get("/api/admin/cal").json()["legacy"] is True
+
+
+def test_gpio_live_state_demo(demo):
+    c = demo
+    d = c.get("/api/admin/firmware/gpio").json()
+    names = [p["name"] for p in d["pins"]]
+    assert names == ["TX", "RX", "BOOT0", "RST"] and d["access"]["ok"] and d["fix"].endswith("fix-perms")
+    pins = {p["name"]: p for p in d["pins"]}
+    assert pins["TX"]["bcm"] == 14 and pins["TX"]["header"] == 8 and pins["BOOT0"]["bcm"] == 20 and pins["RST"]["header"] == 40
+    assert pins["BOOT0"]["level"] is False                     # firmware runs: BOOT0 low
+    d = c.get("/api/admin/firmware/gpio?boot0=5&nrst=6").json()
+    assert [p["bcm"] for p in d["pins"]][2:] == [5, 6]
+    assert c.get("/api/admin/firmware/gpio?boot0=40").status_code == 400
+    assert c.get("/api/admin/firmware/gpio?boot0=x").status_code == 400
+
+
+def test_flash_checks_gpio_permissions_first(tmp_path, monkeypatch):
+    """Without access to the GPIO pins the update stops before the modem is released or anything is erased."""
+    appmod = _app(tmp_path, monkeypatch, False)
+    monkeypatch.setattr(appmod.Live, "start_radio", lambda self, *a, **k: None)
+    monkeypatch.setattr(appmod.fw, "gpio_access", lambda *a: {"ok": False, "problems": ["the web interface is not in the group gpio"],
+                                                               "tool": "pinctrl", "group": False, "devices": []})
+    from fastapi.testclient import TestClient
+    with TestClient(appmod.app) as c:
+        _admin(c)
+        r = c.post("/api/admin/firmware/flash", json={"variant": "hs_hat", "confirm": True,
+                   "how": {"method": "gpio", "port": "/dev/ttyAMA0"}}, headers=H)
+        assert r.status_code == 400 and "gpio" in r.json()["error"] and "fix-perms" in r.json()["error"]
+        assert c.get("/api/admin/firmware").json()["job"].get("state") in (None, "", "idle")

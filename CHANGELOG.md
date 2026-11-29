@@ -4,6 +4,26 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.2.0] – 2026-11-29
+
+### 📍 Firmware-Update über GPIO: Pins live, Rechte geprüft, GPIO-Unterstützung nachinstalliert
+
+- **GPIO-Pins live** (Admin → Betrieb → Modem-Firmware → 🔌 Weg in den Bootloader → GPIO des Pi): **TX**, **RX**, **BOOT0**
+  und **RST** mit BCM-Nummer, Pin auf der Stiftleiste, Funktion (UART, Ausgang, Eingang), Pull und Pegel (high/low), jede
+  Sekunde aufgefrischt – auch während die Firmware geschrieben wird. Warnt, wenn der UART nicht auf GPIO 14/15 liegt oder
+  BOOT0 im Betrieb high ist. Nur lesend, an den Pins ändert die Anzeige nichts.
+- **GPIO-Rechte geprüft:** Werkzeug (`pinctrl`/`raspi-gpio`), Gruppe `gpio` und die Geräte `/dev/gpiomem*`, `/dev/gpiochip*`
+  werden angezeigt und **vor** dem Schreiben geprüft. Fehlt etwas, bricht das Update ab, bevor das Modem freigegeben oder
+  etwas gelöscht wird – mit Grund und Reparatur-Befehl. Neu auch in Admin → System → 🔐 Berechtigungen & sudo.
+- **GPIO-Unterstützung repariert und nachinstalliert** (Installation, jedes Update, **Korrigieren**/`fix-perms`):
+  `pinctrl` (Paket `raspi-utils`, sonst `raspi-gpio`) wird bei Bedarf installiert, die Gruppe `gpio` angelegt, der
+  Dienstbenutzer aufgenommen, `/dev/gpiomem*` und `/dev/gpiochip*` per udev-Regel (`99-n8-gpio.rules`) für die Gruppe
+  freigegeben und `enable_uart=1` + `dtoverlay=disable-bt` gesetzt, wenn es fehlt (danach einmal neu starten).
+  `check-perms` meldet jeden dieser Punkte.
+- Beim Schreiben prüft der Hotspot, ob BOOT0 wirklich high geht, und meldet sonst „GPIO 20 (BOOT0) bleibt low“ statt eines
+  späteren „no answer from the bootloader“.
+- Tests: Auslesen von `pinctrl` und `raspi-gpio`, Rechteprüfung, Abbruch ohne GPIO-Rechte, Live-Endpunkt.
+
 ## [2.1.3] – 2026-11-29
 
 ### 🌐 Modem-Suche auf Deutsch · 📖 Handbuch und Screenshots für 2.1

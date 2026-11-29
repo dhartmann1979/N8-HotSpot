@@ -1409,6 +1409,39 @@ async def firmware_get(request: Request):
             "ports": _serial_ports(), "bauds": list(fw.BAUDS)}
 
 
+def _demo_gpio(boot0: int, nrst: int) -> Dict[str, Any]:
+    """Demo: the pins of a hat as a real Pi shows them; BOOT0 high and a reset pulse while the firmware is written."""
+    busy = ctx.flash.get("state") == "running" and (ctx.flash.get("how") or {}).get("method") == "gpio"
+    t = time.time()
+    pin = lambda name, bcm, mode, func, level, pull="": {"name": name, "bcm": bcm, "header": fw.HEADER_PIN.get(bcm),
+                                                         "mode": mode, "func": func, "level": level, "pull": pull}
+    return {"access": {"tool": "pinctrl", "group": True, "ok": True, "problems": [],
+                       "devices": [{"path": "/dev/gpiomem0", "group": "gpio", "mode": "660", "ok": True},
+                                   {"path": "/dev/gpiochip0", "group": "gpio", "mode": "660", "ok": True}]},
+            "pins": [pin("TX", fw.UART_TX, "alt", "TXD0", int(t * 7) % 5 != 0, "pn"),
+                     pin("RX", fw.UART_RX, "alt", "RXD0", int(t * 5) % 4 != 0, "pu"),
+                     pin("BOOT0", boot0, "output", "output", busy, "pd"),
+                     pin("RST", nrst, "output", "output", not (busy and (ctx.flash.get("progress") or 0) < 0.03), "pu")],
+            "time": t}
+
+
+@app.get("/api/admin/firmware/gpio")
+async def firmware_gpio(request: Request):
+    """Live state of TX, RX, BOOT0 and RESET plus the GPIO permissions (polled by the firmware page)."""
+    need_admin(request)
+    cfg = _flash_cfg_load()
+    try:
+        b0 = int(request.query_params.get("boot0", cfg["boot0"]))
+        rst = int(request.query_params.get("nrst", cfg["nrst"]))
+    except ValueError:
+        raise HTTPError(400, "GPIO pins must be numbers.")
+    if not (2 <= b0 <= 27 and 2 <= rst <= 27):
+        raise HTTPError(400, "GPIO pins: BCM numbers from 2 to 27.")
+    d = _demo_gpio(b0, rst) if DEMO else await asyncio.to_thread(fw.gpio_state, b0, rst)
+    d["fix"] = permcheck.fix_command()
+    return d
+
+
 @app.post("/api/admin/firmware/upload")
 async def firmware_upload(request: Request):
     """Own firmware file (raw .bin, sent as the request body)."""
@@ -1585,6 +1618,11 @@ async def firmware_flash(request: Request):
         raise HTTPError(409, "The calibration is running – stop it first.")
     if any(ctx.live.slots.values()):
         raise HTTPError(409, "Somebody is transmitting right now – please try again when the call has ended.")
+    if method != "usb" and how["method"] == "gpio" and not DEMO:
+        acc = await asyncio.to_thread(fw.gpio_access)
+        if not acc["ok"]:
+            raise HTTPError(400, "No access to the GPIO pins: " + "; ".join(acc["problems"]) + ". Repair: "
+                            + permcheck.fix_command())
     if method != "usb":
         _flash_cfg_save(how)
     via = "usb" if method == "usb" else f"{how['method']} {how['port']}"
