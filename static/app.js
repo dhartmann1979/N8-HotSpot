@@ -951,7 +951,7 @@ async function calStop(save) {
 }
 
 // firmware – N8-DMR-Modem through the web interface
-const FW = { sel: null, data: null, state: '' };
+const FW = { sel: null, data: null, state: '', how: {} };
 async function loadFirmware() {
     const d = await api('GET', '/api/admin/firmware');
     FW.data = d; if (!FW.sel) FW.sel = d.recommended;
@@ -988,17 +988,52 @@ async function loadFirmware() {
         ${d.recommended ? '' : `<div class="note warn">⚠️ <span>The board could not be recognised – choose the variant printed on your board. A wrong TCXO value only gives a wrong frequency and can be fixed by writing again.</span></div>`}
         <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="fwGo" onclick="fwFlash()">⚡ Write firmware</button></div>
     </div>
+    ${fwHowTile(d)}
     <div class="tile" style="margin-top:14px">
         <h3>📁 Own file</h3><div class="subt">A .bin you built yourself (e.g. from the source code). It is checked before anything is written.</div>
         <div class="actions" style="justify-content:flex-start">
             <input type="file" id="fwFile" accept=".bin,application/octet-stream">
-            <label class="check"><input type="checkbox" id="fwUsb" ${d.usb ? 'checked' : ''}> <span>USB board with bootloader (image from 0x08002000)</span></label>
+            <label class="check"><input type="checkbox" id="fwUsb" ${d.usb ? 'checked' : ''} onchange="if (this.checked) $('fwBig').checked = false"> <span>USB board with bootloader (image from 0x08002000)</span></label>
+            <label class="check"><input type="checkbox" id="fwBig" onchange="if (this.checked) $('fwUsb').checked = false"> <span>MMDVM repeater board (STM32F4/F7, up to 2 MB)</span></label>
             <button class="btn" onclick="fwUpload()">⬆️ Check file</button>
         </div>
         <div id="fwUp">${fwUpInfo(d.upload)}</div>
     </div>`;
     document.querySelectorAll('input[name="fwv"]').forEach(r => r.addEventListener('change', () => { FW.sel = r.value; }));
+    bindSeg('fwMethod', v => { FW.how.method = v; fwHowShow(); });
+    fwHowShow();
     renderFlashJob(job);
+}
+// how the STM32 gets into its bootloader (serial boards): GPIO of the Pi, DTR/RTS of a USB-serial adapter, or by hand
+function fwHowTile(d) {
+    const c = FW.how = { ...(d.flash_cfg || {}) };
+    const ports = [...new Set([...(d.ports || []), c.port].filter(Boolean))];
+    return `<div class="tile" style="margin-top:14px">
+        <h3>🔌 Way to the bootloader</h3><div class="subt">For serial boards (hats on the Pi and boards on a serial adapter) – like WPSD and Pi-Star with stm32flash. USB boards with bootloader use dfu-util instead.</div>
+        <span class="seg" id="fwMethod"><button data-v="gpio" class="${c.method === 'gpio' ? 'active' : ''}">📍 GPIO of the Pi</button><button data-v="serial" class="${c.method === 'serial' ? 'active' : ''}">🔁 Serial adapter (DTR/RTS)</button><button data-v="manual" class="${c.method === 'manual' ? 'active' : ''}">✋ By hand (BOOT0 jumper)</button></span>
+        <div class="fw-how">
+            <label><span>Serial port</span><select id="fwPort">${ports.map(p => `<option ${p === c.port ? 'selected' : ''}>${esc(p)}</option>`).join('')}</select></label>
+            <label><span>Speed</span><select id="fwBaud">${(d.bauds || [57600]).map(b => `<option value="${b}" ${b === c.baud ? 'selected' : ''}>${b} Bd</option>`).join('')}</select></label>
+            <label class="fw-gpio"><span>BOOT0 (GPIO, BCM)</span><input type="number" id="fwBoot0" min="2" max="27" value="${esc(c.boot0)}"></label>
+            <label class="fw-gpio"><span>Reset (GPIO, BCM)</span><input type="number" id="fwNrst" min="2" max="27" value="${esc(c.nrst)}"></label>
+            <label class="fw-serial"><span>Wiring</span><select id="fwLines"><option value="rts" ${c.lines !== 'dtr' ? 'selected' : ''}>RTS → BOOT0, DTR → Reset</option><option value="dtr" ${c.lines === 'dtr' ? 'selected' : ''}>DTR → BOOT0, RTS → Reset</option></select></label>
+            <label class="check fw-serial"><input type="checkbox" id="fwInvert" ${c.invert ? 'checked' : ''}> <span>Lines inverted (transistor stage)</span></label>
+        </div>
+        <div class="note fw-gpio" style="margin-top:10px">ℹ️ <span>Standard for MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, SkyBridge and the MMDVM repeater hats: UART /dev/ttyAMA0, BOOT0 on GPIO 20, reset on GPIO 21.</span></div>
+        <div class="note fw-serial" style="margin-top:10px">ℹ️ <span>For a board on a USB-serial adapter (FTDI, CP210x, CH340) with RTS and DTR wired to BOOT0 and reset, as with stm32flash -i.</span></div>
+        <div class="note fw-manual" style="margin-top:10px">ℹ️ <span>After pressing Write: set BOOT0 to 1 and press the reset button of the board, the hotspot waits up to 90 seconds. Afterwards set BOOT0 back to 0 and press reset again.</span></div>
+    </div>`;
+}
+function fwHowShow() {
+    const m = (FW.how || {}).method || 'gpio';
+    document.querySelectorAll('.fw-gpio').forEach(e => e.classList.toggle('hidden', m !== 'gpio'));
+    document.querySelectorAll('.fw-serial').forEach(e => e.classList.toggle('hidden', m !== 'serial'));
+    document.querySelectorAll('.fw-manual').forEach(e => e.classList.toggle('hidden', m !== 'manual'));
+}
+function fwHowValue() {
+    if (!$('fwPort')) return undefined;
+    return { method: (FW.how || {}).method || 'gpio', port: $('fwPort').value, baud: Number($('fwBaud').value), boot0: Number($('fwBoot0').value),
+        nrst: Number($('fwNrst').value), lines: $('fwLines').value, invert: $('fwInvert').checked };
 }
 function fwUpInfo(u) {
     if (!u) return '';
@@ -1010,10 +1045,10 @@ function fwUpInfo(u) {
 async function fwUpload() {
     const f = $('fwFile').files[0]; if (!f) { toast('Choose a file first', true); return; }
     try {
-        const r = await fetch('/api/admin/firmware/upload' + ($('fwUsb').checked ? '?usb=1' : ''), { method: 'POST', credentials: 'same-origin', headers: { 'X-N8': '1', 'Content-Type': 'application/octet-stream' }, body: f });
+        const r = await fetch('/api/admin/firmware/upload' + ($('fwUsb').checked ? '?usb=1' : $('fwBig').checked ? '?big=1' : ''), { method: 'POST', credentials: 'same-origin', headers: { 'X-N8': '1', 'Content-Type': 'application/octet-stream' }, body: f });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || r.statusText);
-        $('fwUp').innerHTML = fwUpInfo(j.upload); toast('File checked');
+        if (FW.data) FW.data.upload = j.upload; $('fwUp').innerHTML = fwUpInfo(j.upload); toast('File checked');
     } catch (e) { $('fwUp').innerHTML = fwUpInfo({ error: e.message }); }
 }
 async function fwFlash(src) {
@@ -1021,9 +1056,11 @@ async function fwFlash(src) {
     if (!variant) { toast('Choose a variant', true); return; }
     const v = ((d.bundle || {}).variants || []).find(x => x.id === variant);
     const what = v ? `${v.board} (${v.mode}, TCXO ${v.tcxo} MHz)` : T('your own file');
-    const ok = await confirmBox({ title: 'Write the modem firmware?', body: `${what}. ${T('The hotspot is off the air for about a minute. Do not switch it off while the firmware is written.')}` }, 'Write');
+    const usb = v ? v.host === 'usb' : !!(d.upload && d.upload.usb) || ($('fwUsb') && $('fwUsb').checked);
+    const how = fwHowValue(), manual = !usb && how && how.method === 'manual';
+    const ok = await confirmBox({ title: 'Write the modem firmware?', body: `${what}. ${T('The hotspot is off the air for about a minute. Do not switch it off while the firmware is written.')}${manual ? ' ' + T('Then set BOOT0 to 1 and press the reset button of the board.') : ''}` }, 'Write');
     if (!ok) return;
-    try { const r = await api('POST', '/api/admin/firmware/flash', { variant, method: $('fwUsb') && $('fwUsb').checked ? 'usb' : 'gpio', confirm: true }); renderFlashJob(r.job); }
+    try { const r = await api('POST', '/api/admin/firmware/flash', { variant, how: usb ? undefined : how, confirm: true }); renderFlashJob(r.job); }
     catch (e) { toast(e.message, true); }
 }
 function renderFlashJob(j) {

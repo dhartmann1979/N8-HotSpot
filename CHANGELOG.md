@@ -28,8 +28,13 @@ Ein Hotspot mit 1.x wird ganz normal aktualisiert und stellt sich selbst um: [Um
   werden abgelehnt; robuster Frame-Parser; Hardware-Watchdog; schnellere Sync-Suche; Diagnosebefehl `N8_INFO`;
   reproduzierbare Builds. Alle Punkte in [firmware/README.md](firmware/README.md).
 - **Im Browser schreiben:** Admin → Betrieb → Modem-Firmware erkennt die passende Variante, prüft jede Datei vor dem Löschen
-  (Größe, Vektortabelle, Startadresse, SHA-256), schreibt über den STM32-ROM-Bootloader (GPIO) oder `dfu-util` (USB) und liest zurück.
+  (Größe, Vektortabelle, Startadresse, SHA-256), schreibt über den STM32-ROM-Bootloader oder `dfu-util` (USB) und liest zurück.
   Eigene `.bin` lässt sich hochladen und prüfen.
+- **🔌 Weg in den Bootloader wie bei WPSD:** über die GPIO-UART des Pi (BOOT0/Reset-Pins wählbar, Vorgabe 20/21), über einen
+  USB-Seriell-Adapter (RS232/TTL) mit DTR/RTS an BOOT0 und Reset, oder von Hand mit BOOT0-Jumper – auch für ein Board, dessen
+  Firmware nicht mehr startet. Schnittstelle und Geschwindigkeit wählbar, die Wahl wird gemerkt.
+- **MMDVM-Repeaterboards** (STM32F4/F7: MMDVM_HAT, ZUM Board, Repeater Builder) lassen sich mit einer eigenen Datei bis 2 MB auf
+  demselben Weg beschreiben; N8-DMR-Modem selbst wird auf ihnen abgelehnt.
 
 **🎛️ Kalibrierung live**
 - Misst im laufenden Funkdienst: nichts wird gestoppt, nur Gespräche aus dem Netz pausieren.

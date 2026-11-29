@@ -2,9 +2,15 @@
 """
 Firmware update of the modem from the web interface.
 
-GPIO boards (MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, ...): the STM32 ROM bootloader
-(ST application note AN3155) on the Pi UART, 57600 baud 8E1. BOOT0 and NRST of the STM32 are wired
-to GPIO 20 and 21 of the Pi: BOOT0 high + reset pulse = bootloader, BOOT0 low + reset = firmware.
+Serial boards: the STM32 ROM bootloader (ST application note AN3155) on a UART, 8E1, the same way
+WPSD and Pi-Star do it with stm32flash. How the STM32 gets into its bootloader (BOOT0 high + reset):
+
+* ``gpio``    hats on the Pi (MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, MMDVM repeater hats):
+              BOOT0 and NRST on GPIO 20 and 21 of the Pi (other pins configurable), UART /dev/ttyAMA0
+* ``serial``  a board behind a USB-serial adapter: RTS and DTR of the adapter drive BOOT0 and NRST
+* ``manual``  any board: set the BOOT0 jumper and press reset, the hotspot waits for the bootloader
+
+STM32F1 (MMDVM_HS, up to 128 KB) and STM32F4/F7 (MMDVM repeater boards, own file up to 2 MB) are accepted.
 
 USB boards with the Maple DFU bootloader (ZUMspot USB, NanoDV USB, ...): reset into the bootloader
 through the USB serial port, then ``dfu-util`` (device 1eaf:0003, alt setting 2).
@@ -28,12 +34,20 @@ from .modem import SerialPort
 
 FLASH_BASE = 0x08000000
 APP_BASE_USB = 0x08002000            # images for the Maple bootloader start behind it
-MAX_IMAGE = 128 * 1024
+MAX_IMAGE = 128 * 1024              # MMDVM_HS boards (STM32F103)
+MAX_IMAGE_BIG = 2048 * 1024         # MMDVM repeater boards (STM32F4/F7), own files only
 MIN_IMAGE = 4 * 1024
-RAM_LO, RAM_HI = 0x20000000, 0x20010000
+RAM_LO, RAM_HI = 0x20000000, 0x20080000
 ACK, NACK = 0x79, 0x1F
-KNOWN_PIDS = {0x410: "STM32F10x medium density", 0x412: "STM32F10x low density", 0x414: "STM32F10x high density",
-              0x420: "STM32F10x value line", 0x430: "STM32F10x XL density"}
+# product id -> (name, flash size in KB)
+CHIPS = {0x410: ("STM32F10x medium density", 128), 0x412: ("STM32F10x low density", 32),
+         0x414: ("STM32F10x high density", 512), 0x420: ("STM32F10x value line", 128), 0x430: ("STM32F10x XL density", 1024),
+         0x413: ("STM32F405/407/415/417", 1024), 0x419: ("STM32F42x/43x", 2048), 0x421: ("STM32F446", 512),
+         0x423: ("STM32F401xB/C", 256), 0x433: ("STM32F401xD/E", 512), 0x431: ("STM32F411", 512), 0x441: ("STM32F412", 1024),
+         0x458: ("STM32F410", 128), 0x463: ("STM32F413/423", 1536),
+         0x449: ("STM32F74x/75x", 1024), 0x451: ("STM32F76x/77x", 2048), 0x452: ("STM32F72x/73x", 512)}
+KNOWN_PIDS = {k: v[0] for k, v in CHIPS.items()}
+BAUDS = (19200, 38400, 57600, 115200)
 
 Progress = Callable[[str, float], None]
 
@@ -43,19 +57,19 @@ class FlashError(Exception):
 
 
 # ---------------------------------------------------------------- image checks
-def image_info(data: bytes, base: int = FLASH_BASE) -> Dict[str, object]:
+def image_info(data: bytes, base: int = FLASH_BASE, max_size: int = MAX_IMAGE) -> Dict[str, object]:
     """Sanity checks of a raw STM32 image; raises FlashError with a readable reason."""
     if len(data) < MIN_IMAGE:
         raise FlashError(f"the file is too small for a modem firmware ({len(data)} bytes)")
-    if len(data) > MAX_IMAGE:
-        raise FlashError(f"the file is too big ({len(data) // 1024} KB, at most {MAX_IMAGE // 1024} KB)")
+    if len(data) > max_size:
+        raise FlashError(f"the file is too big ({len(data) // 1024} KB, at most {max_size // 1024} KB)")
     if data[:4] in (b"\x7fELF", b"PK\x03\x04") or data[:1] == b":":
         raise FlashError("this is not a raw .bin image (ELF, ZIP or Intel HEX?)")
     sp, reset = struct.unpack_from("<II", data, 0)
     if not RAM_LO <= sp <= RAM_HI or sp & 3:
         raise FlashError(f"no STM32 vector table (stack pointer {sp:#010x})")
-    if not (reset & 1) or not base <= (reset & ~1) < base + MAX_IMAGE:
-        if base == FLASH_BASE and APP_BASE_USB <= (reset & ~1) < APP_BASE_USB + MAX_IMAGE:
+    if not (reset & 1) or not base <= (reset & ~1) < base + max_size:
+        if base == FLASH_BASE and APP_BASE_USB <= (reset & ~1) < APP_BASE_USB + max_size:
             raise FlashError("this image is built for the USB bootloader (starts at 0x08002000)")
         if base == APP_BASE_USB and FLASH_BASE <= (reset & ~1) < APP_BASE_USB:
             raise FlashError("this image is built for GPIO boards (starts at 0x08000000)")
@@ -207,11 +221,11 @@ class STM32Bootloader:
         if 0x44 in self.cmds:                    # extended erase: mass erase
             self._cmd(0x44, "erase")
             self._write(b"\xff\xff\x00")
-            self._ack("erase", 30)
+            self._ack("erase", 90)            # STM32F7 with 2 MB: up to 32 s
         else:
             self._cmd(0x43, "erase")
             self._write(b"\xff\x00")
-            self._ack("erase", 30)
+            self._ack("erase", 90)
 
     def write(self, addr: int, data: bytes) -> None:
         if len(data) % 4:
@@ -237,24 +251,130 @@ class STM32Bootloader:
         self._ack("readout unprotect", 30)
 
 
-def flash_gpio(port: str, image: bytes, progress: Progress, boot0: int = 20, nrst: int = 21) -> Dict[str, object]:
-    info = image_info(image, FLASH_BASE)
-    gpio = GPIO([boot0, nrst])
-    bl = STM32Bootloader(port)
-    try:
-        progress("Bootloader: BOOT0 high, reset", 0.02)
-        gpio.set(boot0, True)
-        gpio.set(nrst, False)
+TIOCMBIS, TIOCMBIC = 0x5416, 0x5417
+TIOCM_DTR, TIOCM_RTS = 0x002, 0x004
+
+
+class GpioReset:
+    """BOOT0 and NRST on two GPIO pins of the Pi (like stm32flash -i 20,-21,21:-20,21)."""
+
+    def __init__(self, boot0: int = 20, nrst: int = 21):
+        self.boot0, self.nrst = boot0, nrst
+        self.gpio = GPIO([boot0, nrst])
+
+    def bootloader(self, bl: "STM32Bootloader", progress: Progress) -> None:
+        progress(f"Bootloader: BOOT0 (GPIO {self.boot0}) high, reset (GPIO {self.nrst})", 0.02)
+        self.gpio.set(self.boot0, True)
+        self.gpio.set(self.nrst, False)
         time.sleep(0.1)
-        gpio.set(nrst, True)
+        self.gpio.set(self.nrst, True)
         time.sleep(0.3)
         bl.open()
         bl.sync()
+
+    def firmware(self, progress: Progress) -> None:
+        try:
+            self.gpio.set(self.boot0, False)
+            self.gpio.set(self.nrst, False)
+            time.sleep(0.1)
+            self.gpio.set(self.nrst, True)
+        finally:
+            self.gpio.release()
+
+
+class SerialLineReset:
+    """A board behind a USB-serial adapter: one control line drives BOOT0, the other NRST.
+    An asserted line is a low level at a TTL adapter, so by default BOOT0 is high while its line
+    is released and the reset is active while its line is asserted. ``invert`` swaps that for
+    adapters with an inverting transistor stage."""
+
+    def __init__(self, boot0_line: str = "rts", invert: bool = False):
+        self.b0 = TIOCM_RTS if boot0_line == "rts" else TIOCM_DTR
+        self.rst = TIOCM_DTR if boot0_line == "rts" else TIOCM_RTS
+        self.invert = invert
+        self.fd: Optional[int] = None
+        self.names = ("RTS", "DTR") if boot0_line == "rts" else ("DTR", "RTS")
+
+    def _line(self, bit: int, level_high: bool) -> None:
+        assert self.fd is not None
+        assert_it = level_high if self.invert else not level_high       # asserted = low level at TTL
+        fcntl.ioctl(self.fd, TIOCMBIS if assert_it else TIOCMBIC, struct.pack("I", bit))
+
+    def bootloader(self, bl: "STM32Bootloader", progress: Progress) -> None:
+        progress(f"Bootloader: BOOT0 ({self.names[0]}) high, reset ({self.names[1]})", 0.02)
+        bl.open()
+        self.fd = bl.sp.fd
+        self._line(self.b0, True)
+        self._line(self.rst, False)
+        time.sleep(0.1)
+        self._line(self.rst, True)
+        time.sleep(0.3)
+        bl.sync()
+
+    def firmware(self, progress: Progress) -> None:
+        if self.fd is None:
+            return
+        try:
+            self._line(self.b0, False)
+            self._line(self.rst, False)
+            time.sleep(0.1)
+            self._line(self.rst, True)
+        except OSError:
+            pass
+
+
+class ManualReset:
+    """No wiring: the user sets the BOOT0 jumper and presses reset; we keep knocking for a while."""
+
+    def __init__(self, wait: float = 90.0):
+        self.wait = wait
+
+    def bootloader(self, bl: "STM32Bootloader", progress: Progress) -> None:
+        progress("Set BOOT0 to 1 (jumper) and press the reset button of the board – waiting for the bootloader", 0.02)
+        bl.open()
+        t0 = time.time()
+        while True:
+            try:
+                bl.sync()
+                return
+            except FlashError:
+                if time.time() - t0 > self.wait:
+                    raise FlashError(f"no bootloader within {int(self.wait)} s – BOOT0 set and reset pressed?")
+
+    def firmware(self, progress: Progress) -> None:
+        progress("Set BOOT0 back to 0 and press the reset button of the board", 0.98)
+
+
+def make_reset(method: str, boot0: int = 20, nrst: int = 21, lines: str = "rts", invert: bool = False):
+    if method == "gpio":
+        return GpioReset(boot0, nrst)
+    if method == "serial":
+        return SerialLineReset(lines, invert)
+    if method == "manual":
+        return ManualReset()
+    raise FlashError(f"unknown way to the bootloader: {method}")
+
+
+def flash_uart(port: str, image: bytes, progress: Progress, reset=None, baud: int = 57600,
+               max_size: int = MAX_IMAGE) -> Dict[str, object]:
+    """Write ``image`` from 0x08000000 through the AN3155 bootloader on ``port``."""
+    info = image_info(image, FLASH_BASE, max_size)
+    if baud not in BAUDS:
+        raise FlashError(f"speed {baud} not supported")
+    reset = reset or GpioReset()
+    bl = STM32Bootloader(port, baud)
+    try:
+        reset.bootloader(bl, progress)
         bl.get()
         pid = bl.get_id()
-        progress(f"Bootloader found: {KNOWN_PIDS.get(pid, hex(pid))}", 0.06)
-        if pid not in KNOWN_PIDS:
-            raise FlashError(f"unknown chip {pid:#x} – no STM32F1 modem")
+        chip = CHIPS.get(pid)
+        if not chip:
+            raise FlashError(f"unknown chip {pid:#x} – no STM32F1/F4/F7 modem")
+        progress(f"Bootloader found: {chip[0]}, {chip[1]} KB flash", 0.06)
+        if len(image) > chip[1] * 1024:
+            raise FlashError(f"the file ({len(image) // 1024} KB) is bigger than the flash of the {chip[0]} ({chip[1]} KB)")
+        if max_size == MAX_IMAGE and pid not in (0x410, 0x412, 0x414, 0x420, 0x430):
+            raise FlashError(f"{chip[0]}: this is a repeater board, N8-DMR-Modem is only for STM32F1 hotspot boards")
         progress("Erasing the flash", 0.08)
         try:
             bl.erase_all()
@@ -270,33 +390,33 @@ def flash_gpio(port: str, image: bytes, progress: Progress, boot0: int = 20, nrs
         total = len(image)
         for off in range(0, total, 256):
             bl.write(FLASH_BASE + off, image[off:off + 256])
-            progress("Writing", 0.1 + 0.6 * (off + 256) / total)
+            progress("Writing", 0.1 + 0.6 * min(off + 256, total) / total)
         for off in range(0, total, 256):
             chunk = image[off:off + 256]
             got = bl.read(FLASH_BASE + off, len(chunk))
             if got != chunk:
                 raise FlashError(f"verify failed at {FLASH_BASE + off:#010x}")
-            progress("Verifying", 0.7 + 0.25 * (off + 256) / total)
+            progress("Verifying", 0.7 + 0.25 * min(off + 256, total) / total)
         progress("Starting the new firmware", 0.97)
     finally:
-        bl.close()
         try:
-            gpio.set(boot0, False)
-            gpio.set(nrst, False)
-            time.sleep(0.1)
-            gpio.set(nrst, True)
+            reset.firmware(progress)
         finally:
-            gpio.release()
+            bl.close()
     time.sleep(0.5)
     progress("Done", 1.0)
     return info
 
 
+def flash_gpio(port: str, image: bytes, progress: Progress, boot0: int = 20, nrst: int = 21) -> Dict[str, object]:
+    """Hats on the Pi: BOOT0/NRST on GPIO pins, UART of the Pi (what 2.0.0 shipped first)."""
+    image_info(image, FLASH_BASE)
+    return flash_uart(port, image, progress, GpioReset(boot0, nrst))
+
+
 def _maple_reset(port: str) -> None:
     """Ask a Maple based board to jump into its DFU bootloader: DTR pulse, then the magic '1EAF'."""
     import termios
-    TIOCMBIS, TIOCMBIC = 0x5416, 0x5417
-    TIOCM_DTR, TIOCM_RTS = 0x002, 0x004
     fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
     try:
         fcntl.ioctl(fd, TIOCMBIS, struct.pack("I", TIOCM_RTS))

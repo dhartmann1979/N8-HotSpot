@@ -277,6 +277,25 @@ N8Kit.i18n.add({
         'Positions that radios send over DMR, with the callsign from the ID list': 'Positionen, die Funkgeräte über DMR senden, mit dem Rufzeichen aus der ID-Liste', 'SSID for radios': 'SSID für Funkgeräte',
         'Talker alias': 'Talker Alias', 'GPS position': 'GPS-Position',
         'Releasing the modem port': 'Modem-Port wird freigegeben', 'Writing': 'Schreiben', 'Verifying': 'Prüfen', 'Done': 'Fertig', 'Waiting for the modem with the new firmware': 'Warte auf das Modem mit der neuen Firmware',
+        'Way to the bootloader': 'Weg in den Bootloader',
+        'For serial boards (hats on the Pi and boards on a serial adapter) – like WPSD and Pi-Star with stm32flash. USB boards with bootloader use dfu-util instead.':
+            'Für serielle Boards (Hats auf dem Pi und Boards an einem Seriell-Adapter) – wie bei WPSD und Pi-Star mit stm32flash. USB-Boards mit Bootloader nutzen stattdessen dfu-util.',
+        'GPIO of the Pi': 'GPIO des Pi', 'Serial adapter (DTR/RTS)': 'Seriell-Adapter (DTR/RTS)', 'By hand (BOOT0 jumper)': 'Von Hand (BOOT0-Jumper)',
+        'Serial port': 'Serielle Schnittstelle', 'Speed': 'Geschwindigkeit', 'BOOT0 (GPIO, BCM)': 'BOOT0 (GPIO, BCM)', 'Reset (GPIO, BCM)': 'Reset (GPIO, BCM)',
+        'Wiring': 'Verdrahtung', 'Lines inverted (transistor stage)': 'Leitungen invertiert (Transistorstufe)',
+        'Standard for MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, SkyBridge and the MMDVM repeater hats: UART /dev/ttyAMA0, BOOT0 on GPIO 20, reset on GPIO 21.':
+            'Standard bei MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, SkyBridge und den MMDVM-Repeater-Hats: UART /dev/ttyAMA0, BOOT0 an GPIO 20, Reset an GPIO 21.',
+        'For a board on a USB-serial adapter (FTDI, CP210x, CH340) with RTS and DTR wired to BOOT0 and reset, as with stm32flash -i.':
+            'Für ein Board an einem USB-Seriell-Adapter (FTDI, CP210x, CH340), dessen RTS und DTR an BOOT0 und Reset gehen, wie bei stm32flash -i.',
+        'After pressing Write: set BOOT0 to 1 and press the reset button of the board, the hotspot waits up to 90 seconds. Afterwards set BOOT0 back to 0 and press reset again.':
+            'Nach „Schreiben“: BOOT0 auf 1 stellen und den Reset-Knopf des Boards drücken, der Hotspot wartet bis zu 90 Sekunden. Danach BOOT0 wieder auf 0 und noch einmal Reset drücken.',
+        'Then set BOOT0 to 1 and press the reset button of the board.': 'Dann BOOT0 auf 1 stellen und den Reset-Knopf des Boards drücken.',
+        'MMDVM repeater board (STM32F4/F7, up to 2 MB)': 'MMDVM-Repeaterboard (STM32F4/F7, bis 2 MB)',
+        'Set BOOT0 to 1 (jumper) and press the reset button of the board – waiting for the bootloader': 'BOOT0 auf 1 (Jumper) und den Reset-Knopf des Boards drücken – warte auf den Bootloader',
+        'Set BOOT0 back to 0 and press the reset button of the board': 'BOOT0 wieder auf 0 und den Reset-Knopf des Boards drücken',
+        'Erasing the flash': 'Flash wird gelöscht', 'Starting the new firmware': 'Neue Firmware startet',
+        'Unknown way to the bootloader.': 'Unbekannter Weg in den Bootloader.', 'Not a serial port (e.g. /dev/ttyAMA0 or /dev/ttyUSB0).': 'Keine serielle Schnittstelle (z. B. /dev/ttyAMA0 oder /dev/ttyUSB0).',
+        'GPIO pins: two different BCM numbers from 2 to 27, not 14/15 (that is the UART).': 'GPIO-Pins: zwei verschiedene BCM-Nummern von 2 bis 27, nicht 14/15 (das ist der UART).',
     },
     rules: [
         [/^Own firmware for MMDVM_HS boards, simplex and duplex\. Free software \((.+)\); the source code is in$/, 'Eigene Firmware für MMDVM_HS-Boards, Simplex und Duplex. Freie Software ($1); der Quellcode liegt in'],
@@ -286,6 +305,8 @@ N8Kit.i18n.add({
         [/^Not accepted: (.+)$/, 'Nicht angenommen: $1'], [/^The file is too big \(at most (\d+) KB\)\.$/, 'Die Datei ist zu groß (höchstens $1 KB).'],
         [/^Saved: RX (.+) · TX (.+)$/, 'Gespeichert: RX $1 · TX $2'],
         [/^Modem answers: (.+)$/, 'Modem antwortet: $1'], [/^Failed: (.+)$/, 'Fehlgeschlagen: $1'],
+        [/^Bootloader: BOOT0 \((GPIO \d+|RTS|DTR)\) high, reset \((GPIO \d+|RTS|DTR)\)$/, 'Bootloader: BOOT0 ($1) auf high, Reset ($2)'],
+        [/^Bootloader found: (.+), (\d+) KB flash$/, 'Bootloader gefunden: $1, $2 KB Flash'],
     ],
 });
 

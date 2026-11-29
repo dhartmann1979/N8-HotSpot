@@ -16,7 +16,7 @@
 | **✕ N8schicht: config** | Die ID ist schon verbunden, z. B. ein zweiter Hotspot mit gleicher ID | anderes Hotspot-Suffix nehmen |
 | **✕ N8schicht: timeout** | Server nicht erreichbar | Internet, Adresse und Port prüfen; ausgehendes UDP darf nicht gesperrt sein |
 | Hotspot empfängt schlecht, BER hoch | Frequenz-Offset | [Kalibrierung](kalibrierung.md) mit **🔎 Automatisch finden** |
-| Firmware-Update: *no answer from the bootloader* | BOOT0/Reset nicht an GPIO 20/21, Bluetooth oder Konsole auf `ttyAMA0`, oder USB-Board | Pins in der Unit setzen (`N8HS_BOOT0`/`N8HS_NRST`), Berechtigungen korrigieren; Schreiben lässt sich immer wiederholen. Siehe [Modem-Firmware](firmware.md) |
+| Firmware-Update: *no answer from the bootloader* | BOOT0/Reset nicht an GPIO 20/21, Bluetooth oder Konsole auf `ttyAMA0`, oder USB-Board | Unter **🔌 Weg in den Bootloader** Pins, Schnittstelle oder Weg ändern (notfalls **Von Hand** mit BOOT0-Jumper), Berechtigungen korrigieren; Schreiben lässt sich immer wiederholen. Siehe [Modem-Firmware](firmware.md) |
 | Frequenz nach Firmware-Update weit daneben | falsche TCXO-Variante (14,7456 statt 12,288 MHz oder umgekehrt) | Variante mit dem TCXO deines Boards erneut schreiben |
 | D-APRS: *no valid callsign* | Rufzeichen fehlt oder ist `N0CALL` | Rufzeichen unter *Einstellungen → Station* |
 | D-APRS: Funkgerät erscheint nicht | Funkgerät sendet kein GPS im Sprachruf, oder seine ID steht nicht in der ID-Liste | GPS im Funkgerät einschalten, ID-Liste aktualisieren. Siehe [GPS & D-APRS](gps-aprs.md) |

@@ -32,12 +32,32 @@ Das serielle Protokoll bleibt das MMDVM-Protokoll. Die Firmware läuft deshalb a
 
 | Board | Weg |
 |---|---|
-| GPIO-Boards (MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, Nano hotSPOT, D2RG, SkyBridge) | STM32-ROM-Bootloader über `/dev/ttyAMA0` (57600 Baud, 8E1, ST AN3155). BOOT0 an **GPIO 20**, Reset an **GPIO 21** – wie bei Pi-Star. Andere Pins: `N8HS_BOOT0` / `N8HS_NRST` in der Unit der Weboberfläche. |
+| Serielle Boards: Hats auf dem Pi (MMDVM_HS_Hat, Dual Hat, ZUMspot RPi, NanoDV NPi, Nano hotSPOT, D2RG, SkyBridge, MMDVM-Repeater-Hats) und Boards an einem Seriell-Adapter | STM32-ROM-Bootloader über eine serielle Schnittstelle (8E1, ST AN3155), wie WPSD und Pi-Star mit `stm32flash`. Wie das Board in den Bootloader kommt, stellst du unter **🔌 Weg in den Bootloader** ein, siehe unten. |
 | USB-Boards (ZUMspot USB, NanoDV USB, LoneStar, Libre Kit) | Maple-Bootloader: Reset über die USB-Schnittstelle, dann `dfu-util` (Gerät 1eaf:0003). **Noch ohne Test an echter Hardware.** |
+
+### 🔌 Weg in den Bootloader (GPIO, RS232/UART)
+
+<p align="center"><img src="../images/firmware-how-gpio.png" alt="Weg in den Bootloader: GPIO" width="90%"></p>
+
+| Weg | Wofür | Einstellungen |
+|---|---|---|
+| **📍 GPIO des Pi** (Vorgabe) | Hats auf der Stiftleiste | UART `/dev/ttyAMA0`, BOOT0 an **GPIO 20**, Reset an **GPIO 21** (BCM), wie `stm32flash -i 20,-21,21:-20,21`. Andere Pins lassen sich eintragen (2 bis 27, nicht 14/15). |
+| **🔁 Seriell-Adapter (DTR/RTS)** | Board an einem USB-Seriell-Adapter (FTDI, CP210x, CH340), RS232/TTL | Schnittstelle z. B. `/dev/ttyUSB0`; Verdrahtung *RTS → BOOT0, DTR → Reset* oder umgekehrt; „Leitungen invertiert“ für Adapter mit Transistorstufe. |
+| **✋ Von Hand (BOOT0-Jumper)** | jedes Board ohne Steuerleitungen, auch ein Board, dessen Firmware nicht mehr startet | Nach **Schreiben** BOOT0 auf 1 stellen und Reset drücken, der Hotspot wartet bis zu 90 Sekunden. Danach BOOT0 wieder auf 0 und Reset. |
+
+<p align="center">
+  <img src="../images/firmware-how-serial.png" alt="Seriell-Adapter" width="48%">
+  &nbsp;
+  <img src="../images/firmware-how-manual.png" alt="Von Hand" width="48%">
+</p>
+
+Dazu wählst du die **Geschwindigkeit** (19200 bis 115200 Baud, Vorgabe 57600; der Bootloader erkennt sie selbst). Die Wahl merkt sich der Hotspot in `data/firmware/flash.json`. Die Vorgabe für die Pins kommt aus `N8HS_BOOT0` / `N8HS_NRST` in der Unit der Weboberfläche, sonst 20/21.
+
+Erkannt werden STM32F1 (MMDVM_HS) und STM32F4/F7 (MMDVM-Repeaterboards). N8-DMR-Modem passt nur auf STM32F1. Auf einem F4/F7 bricht der Hotspot vor dem Löschen ab.
 
 ## Eigene Datei
 
-Unter **📁 Eigene Datei** kannst du eine selbst gebaute `.bin` hochladen (höchstens 128 KB). Sie wird geprüft und mit ihrem Firmware-Text angezeigt. Erst dann kannst du sie schreiben. Ein ELF-, HEX- oder ZIP-Archiv wird abgelehnt, ebenso eine Datei für die falsche Startadresse (GPIO ab `0x08000000`, USB-Bootloader ab `0x08002000`).
+Unter **📁 Eigene Datei** kannst du eine selbst gebaute `.bin` hochladen (höchstens 128 KB). Mit **MMDVM-Repeaterboard (STM32F4/F7, bis 2 MB)** geht auch eine MMDVM-Firmware für Repeaterboards wie MMDVM_HAT, ZUM Board oder Repeater Builder, über denselben seriellen Weg wie bei WPSD. Sie wird geprüft und mit ihrem Firmware-Text angezeigt. Erst dann kannst du sie schreiben. Ein ELF-, HEX- oder ZIP-Archiv wird abgelehnt, ebenso eine Datei für die falsche Startadresse (GPIO ab `0x08000000`, USB-Bootloader ab `0x08002000`).
 
 Selbst bauen:
 

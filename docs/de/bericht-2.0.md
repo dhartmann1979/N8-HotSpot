@@ -18,7 +18,7 @@ Alles ist gegen simulierte Hardware getestet. **Ein Test an echter Hardware steh
 |---|---|---|
 | 📡 Funkdienst n8radio | Modem-Treiber, DMR-Luftschnittstelle (ETSI TS 102 361), Gesprächssteuerung je Zeitschlitz, HomeBrew-Client, IPC zur Weboberfläche; rund 4.500 Zeilen Python, ohne Code von G4KLX | [Technik](technik.md) |
 | 📟 N8-DMR-Modem | Fork von MMDVM_HS, nur DMR, 18 Varianten für Simplex und Duplex, reproduzierbar gebaut | [Modem-Firmware](firmware.md), [firmware/README.md](../../firmware/README.md) |
-| ⚡ Firmware-Update | im Browser, AN3155 über GPIO, `dfu-util` über USB, Prüfung vor und nach dem Schreiben | [Modem-Firmware](firmware.md) |
+| ⚡ Firmware-Update | im Browser wie bei WPSD: AN3155 über GPIO-UART (Pins wählbar), über einen Seriell-Adapter mit DTR/RTS oder von Hand mit BOOT0-Jumper; `dfu-util` über USB; auch MMDVM-Repeaterboards (STM32F4/F7) mit eigener Datei; Prüfung vor und nach dem Schreiben | [Modem-Firmware](firmware.md) |
 | 🎛️ Kalibrierung | live im Funkdienst, BER aus der FEC, Offset ohne Neustart, automatische Suche, TX-Testsignal | [Kalibrierung](kalibrierung.md) |
 | 🛰️ GPS & D-APRS | gpsd, NMEA oder fest, SmartBeaconing, Positionen der Funkgeräte, Talker Alias | [GPS & D-APRS](gps-aprs.md) |
 | ⬆️ Update von 1.x | automatische Umstellung mit Rückfall, Aufräumen per Knopf oder Skript | [Umstieg auf 2.0](update-2.0.md) |
@@ -95,7 +95,7 @@ Ohne Hardware nicht prüfbar. Bitte in dieser Reihenfolge:
 
 1. **Update von 1.x** auf einem bestehenden Hotspot: Umstellung, Modem und Server grün, Gespräche in beide Richtungen.
 2. **Kalibrierung RX** mit einem Funkgerät: BER erscheint, automatische Suche findet einen Offset mit BER unter 1 %.
-3. **Firmware schreiben** auf einem MMDVM_HS_Hat (GPIO 20/21): Fortschritt bis „Modem antwortet“, danach Diagnose sichtbar. Ein Rückweg zur alten Firmware ist mit `stm32flash` jederzeit möglich.
+3. **Firmware schreiben** auf einem MMDVM_HS_Hat (GPIO 20/21), wenn vorhanden auch an einem Seriell-Adapter (DTR/RTS) und von Hand mit BOOT0-Jumper: Fortschritt bis „Modem antwortet“, danach Diagnose sichtbar. Ein Rückweg zur alten Firmware ist mit `stm32flash` jederzeit möglich.
 4. **Duplex-Board** (Dual Hat): beide Zeitschlitze gleichzeitig.
 5. **USB-Board** (ZUMspot USB): Firmware über `dfu-util`. Dieser Weg ist noch gar nicht an echter Hardware getestet.
 6. **GPS und D-APRS**: GPS-Maus über gpsd oder NMEA, Funkgerät mit GPS; Positionen auf aprs.fi.
@@ -104,7 +104,6 @@ Ohne Hardware nicht prüfbar. Bitte in dieser Reihenfolge:
 ## Bekannte Grenzen
 
 - **Short LC (CACH)** wird beim Senden nicht erzeugt. Funkgeräte brauchen ihn nicht für Sprache, manche zeigen ohne ihn aber keine Kanalbelegung an.
-- **GPIO-Pins** für BOOT0/Reset sind fest auf 20/21 (wie bei Pi-Star); andere Boards über `N8HS_BOOT0`/`N8HS_NRST` in der Unit.
 - **USB-Firmware-Update** ist ungetestet (siehe oben). Ein Image für den USB-Bootloader lässt sich beim Hochladen nicht sicher von einem GPIO-Image unterscheiden; deshalb gibt es dafür einen eigenen Haken.
 - Die Schrittmeldungen beim Firmware-Schreiben im Protokoll sind englisch.
 - In den Sprachen außer Deutsch sind die neuen Seiten Firmware, GPS/APRS und Altteile noch englisch (die Kalibrierung ist übersetzt). So ist es im N8 Kit vorgesehen: ohne Übersetzung erscheint Englisch.

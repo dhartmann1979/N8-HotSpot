@@ -91,9 +91,23 @@ def test_firmware_demo(demo):
     assert r.status_code == 200 and "N8-DMR-Modem" in r.json()["upload"]["description"]
     assert c.post("/api/admin/firmware/flash", json={"variant": "nope", "confirm": True}, headers=H).status_code == 400
     assert c.post("/api/admin/firmware/flash", json={"variant": "upload"}, headers=H).status_code == 400   # not confirmed
+    # way to the bootloader: checked before anything starts
+    bad = [{"method": "x"}, {"method": "gpio", "port": "/etc/passwd"}, {"method": "gpio", "boot0": 14},
+           {"method": "gpio", "boot0": 20, "nrst": 20}, {"method": "serial", "baud": 1234}]
+    for how in bad:
+        r = c.post("/api/admin/firmware/flash", json={"variant": "hs_hat", "confirm": True, "how": how}, headers=H)
+        assert r.status_code == 400, how
+    assert d["flash_cfg"]["method"] == "gpio" and d["flash_cfg"]["boot0"] == 20 and "/dev/ttyAMA0" in d["ports"]
+    # a repeater board image (STM32F4, > 128 KB) only with the repeater option
+    big = bytearray(img) + bytes(200 * 1024)
+    assert c.post("/api/admin/firmware/upload", content=bytes(big), headers={**H, "Content-Type": "application/octet-stream"}).status_code == 400
+    r = c.post("/api/admin/firmware/upload?big=1", content=bytes(big), headers={**H, "Content-Type": "application/octet-stream"})
+    assert r.status_code == 200 and r.json()["upload"]["big"]
+    assert c.get("/api/admin/firmware").json()["upload"]["big"]
     job = None
     for _ in range(40):      # the demo traffic may be on the air: wait for a pause
-        r = c.post("/api/admin/firmware/flash", json={"variant": "hs_hat", "confirm": True}, headers=H)
+        r = c.post("/api/admin/firmware/flash", json={"variant": "hs_hat", "confirm": True,
+                   "how": {"method": "manual", "port": "/dev/ttyUSB0", "baud": 115200}}, headers=H)
         if r.status_code == 200:
             job = r.json()["job"]
             break
@@ -103,6 +117,8 @@ def test_firmware_demo(demo):
     done = _until(lambda: (lambda j: j if j["state"] in ("done", "warning", "failed") else None)(
         c.get("/api/admin/firmware").json()["job"]), 20)
     assert done and done["state"] == "done" and "N8-DMR-Modem" in done["result"]["modem"]
+    cfg = c.get("/api/admin/firmware").json()["flash_cfg"]
+    assert cfg["method"] == "manual" and cfg["port"] == "/dev/ttyUSB0" and cfg["baud"] == 115200    # remembered
 
 
 def test_legacy_cleanup_demo(demo):

@@ -13,13 +13,14 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
+import json
 import os
 import re
 import sys
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Dict, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -47,7 +48,7 @@ DATA = Path(os.environ.get("N8HS_DATA", ROOT / "data"))
 DEMO = os.environ.get("N8HS_DEMO", "") not in ("", "0")
 COOKIE = "n8hs_session"
 FIRMWARE_DIR = ROOT / "firmware" / "bin"
-MAX_UPLOAD = fw.MAX_IMAGE
+MAX_UPLOAD = fw.MAX_IMAGE_BIG
 
 
 class Ctx:
@@ -1301,6 +1302,66 @@ def _flash_upload_path() -> Path:
     return DATA / "firmware" / "upload.bin"
 
 
+# how the STM32 gets into its bootloader – stored in data/firmware/flash.json, chosen on the firmware page
+FLASH_METHODS = ("gpio", "serial", "manual")
+PORT_RE = re.compile(r"^/dev/(ttyAMA\d|serial\d|ttyS\d|ttyUSB\d{1,2}|ttyACM\d{1,2}|ttyTHS\d|ttyO\d)$")
+
+
+def _flash_cfg_default() -> Dict[str, Any]:
+    port = str(ctx.settings.get("modem.port") or "/dev/ttyAMA0")
+    return {"method": "gpio", "port": port if PORT_RE.match(port) else "/dev/ttyAMA0",
+            "boot0": int(os.environ.get("N8HS_BOOT0", "20")), "nrst": int(os.environ.get("N8HS_NRST", "21")),
+            "baud": 57600, "lines": "rts", "invert": False}
+
+
+def _flash_cfg_check(c: Dict[str, Any]) -> Dict[str, Any]:
+    """Validate a flash configuration from the browser; raises HTTPError with a readable reason."""
+    out = _flash_cfg_default()
+    if not isinstance(c, dict):
+        return out
+    m = str(c.get("method", out["method"]))
+    if m not in FLASH_METHODS:
+        raise HTTPError(400, "Unknown way to the bootloader.")
+    port = str(c.get("port", out["port"]))
+    if not PORT_RE.match(port):
+        raise HTTPError(400, "Not a serial port (e.g. /dev/ttyAMA0 or /dev/ttyUSB0).")
+    try:
+        b0, rst, baud = int(c.get("boot0", out["boot0"])), int(c.get("nrst", out["nrst"])), int(c.get("baud", out["baud"]))
+    except (TypeError, ValueError):
+        raise HTTPError(400, "GPIO pins and speed must be numbers.")
+    if not (2 <= b0 <= 27 and 2 <= rst <= 27) or b0 == rst or {b0, rst} & {14, 15}:
+        raise HTTPError(400, "GPIO pins: two different BCM numbers from 2 to 27, not 14/15 (that is the UART).")
+    if baud not in fw.BAUDS:
+        raise HTTPError(400, "Speed not supported.")
+    lines = "dtr" if c.get("lines") == "dtr" else "rts"
+    return {"method": m, "port": port, "boot0": b0, "nrst": rst, "baud": baud, "lines": lines, "invert": bool(c.get("invert"))}
+
+
+def _flash_cfg_load() -> Dict[str, Any]:
+    p = DATA / "firmware" / "flash.json"
+    try:
+        return _flash_cfg_check(json.loads(p.read_text(encoding="utf-8")))
+    except (OSError, ValueError, HTTPError):
+        return _flash_cfg_default()
+
+
+def _flash_cfg_save(c: Dict[str, Any]) -> None:
+    p = DATA / "firmware" / "flash.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(c, indent=1), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def _serial_ports() -> List[str]:
+    found = []
+    for pat in ("ttyAMA*", "serial*", "ttyS*", "ttyUSB*", "ttyACM*", "ttyTHS*"):
+        found += sorted(str(x) for x in Path("/dev").glob(pat) if PORT_RE.match(str(x)))
+    if DEMO:
+        found = ["/dev/ttyAMA0", "/dev/serial0", "/dev/ttyS0", "/dev/ttyUSB0"]
+    return found
+
+
 @app.get("/api/admin/firmware")
 async def firmware_get(request: Request):
     need_admin(request)
@@ -1315,8 +1376,11 @@ async def firmware_get(request: Request):
     upload = None
     up = _flash_upload_path()
     if up.exists():
+        meta = _upload_meta()
         try:
-            upload = fw.image_info(up.read_bytes(), fw.APP_BASE_USB if usb else fw.FLASH_BASE)
+            upload = fw.image_info(up.read_bytes(), fw.APP_BASE_USB if meta.get("usb") else fw.FLASH_BASE,
+                                   fw.MAX_IMAGE_BIG if meta.get("big") else fw.MAX_IMAGE)
+            upload.update(usb=bool(meta.get("usb")), big=bool(meta.get("big")))
         except fw.FlashError as e:
             upload = {"error": str(e)}
     n8 = re.search(r"N8\.(\d+\.\d+\.\d+)", desc)
@@ -1324,7 +1388,8 @@ async def firmware_get(request: Request):
             "installed": n8.group(1) if n8 else None, "is_n8": "N8-DMR-Modem" in desc,
             "suitable": "adf7021" in desc.lower(),
             "recommended": fw.guess_variant(desc, usb, bundle["variants"]), "bundle": bundle, "upload": upload,
-            "job": ctx.flash, "legacy": ctx.legacy, "demo": DEMO}
+            "job": ctx.flash, "legacy": ctx.legacy, "demo": DEMO, "flash_cfg": _flash_cfg_load(),
+            "ports": _serial_ports(), "bauds": list(fw.BAUDS)}
 
 
 @app.post("/api/admin/firmware/upload")
@@ -1333,14 +1398,16 @@ async def firmware_upload(request: Request):
     need_admin(request)
     if int(request.headers.get("content-length") or 0) > MAX_UPLOAD + 4096:
         raise HTTPError(413, f"The file is too big (at most {MAX_UPLOAD // 1024} KB).")
-    data = b""
+    data = bytearray()
     async for chunk in request.stream():
         data += chunk
         if len(data) > MAX_UPLOAD:
             raise HTTPError(413, f"The file is too big (at most {MAX_UPLOAD // 1024} KB).")
+    data = bytes(data)
     usb = request.query_params.get("usb") == "1"
+    big = request.query_params.get("big") == "1" and not usb
     try:
-        info = fw.image_info(data, fw.APP_BASE_USB if usb else fw.FLASH_BASE)
+        info = fw.image_info(data, fw.APP_BASE_USB if usb else fw.FLASH_BASE, fw.MAX_IMAGE_BIG if big else fw.MAX_IMAGE)
     except fw.FlashError as e:
         raise HTTPError(400, f"Not accepted: {e}")
     up = _flash_upload_path()
@@ -1348,7 +1415,16 @@ async def firmware_upload(request: Request):
     tmp = up.with_suffix(".tmp")
     tmp.write_bytes(data)
     os.replace(tmp, up)
+    up.with_suffix(".json").write_text(json.dumps({"usb": usb, "big": big}), encoding="utf-8")
+    info.update(usb=usb, big=big)
     return {"ok": True, "upload": info}
+
+
+def _upload_meta() -> Dict[str, Any]:
+    try:
+        return json.loads(_flash_upload_path().with_suffix(".json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def _flash_event(**kw) -> None:
@@ -1357,11 +1433,13 @@ def _flash_event(**kw) -> None:
     asyncio.ensure_future(broadcast({"type": "flash", "job": dict(ctx.flash)}, admin_only=True))
 
 
-async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str) -> None:
+async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str,
+                     how: Optional[Dict[str, Any]] = None, big: bool = False) -> None:
     loop = asyncio.get_running_loop()
     last = {"t": 0.0}
     s = ctx.settings.all()
     port = s["modem.port"]
+    how = how or _flash_cfg_default()
 
     def progress(step: str, frac: float) -> None:
         now = time.time()
@@ -1391,9 +1469,9 @@ async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str) -
         elif method == "usb":
             info = await asyncio.to_thread(fw.flash_usb, port, image, progress)
         else:
-            boot0 = int(os.environ.get("N8HS_BOOT0", "20"))
-            nrst = int(os.environ.get("N8HS_NRST", "21"))
-            info = await asyncio.to_thread(fw.flash_gpio, port, image, progress, boot0, nrst)
+            reset = fw.make_reset(how["method"], how["boot0"], how["nrst"], how["lines"], how["invert"])
+            info = await asyncio.to_thread(fw.flash_uart, how["port"], image, progress, reset, how["baud"],
+                                           fw.MAX_IMAGE_BIG if big else fw.MAX_IMAGE)
         result = {"description": info.get("description"), "sha256": info.get("sha256")}
         _flash_event(state="checking", step="Waiting for the modem with the new firmware", progress=1.0)
         if released and not DEMO:
@@ -1403,7 +1481,7 @@ async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str) -
             else:
                 await ctx.radio.request("modem.resume", {}, 10)
         seen = ""
-        for _ in range(30):
+        for _ in range(180 if how["method"] == "manual" and method != "usb" else 30):
             await asyncio.sleep(0.5)
             if DEMO:
                 seen = info.get("description") or ""
@@ -1453,7 +1531,9 @@ async def firmware_flash(request: Request):
         if not up.exists():
             raise HTTPError(400, "No uploaded file.")
         image = up.read_bytes()
-        method = "usb" if b.get("method") == "usb" else "gpio"
+        meta = _upload_meta()
+        method = "usb" if meta.get("usb") else "uart"
+        big = bool(meta.get("big"))
         label = f"own file {hashlib.sha256(image).hexdigest()[:12]}"
     else:
         v = next((x for x in fw.load_manifest(FIRMWARE_DIR).get("variants", []) if x.get("id") == src), None)
@@ -1462,12 +1542,14 @@ async def firmware_flash(request: Request):
         image = (FIRMWARE_DIR / v["file"]).read_bytes()
         if hashlib.sha256(image).hexdigest() != v.get("sha256"):
             raise HTTPError(500, "The bundled file does not match its checksum – update N8-Hotspot again.")
-        method = "usb" if v.get("host") == "usb" else "gpio"
+        method = "usb" if v.get("host") == "usb" else "uart"
+        big = False
         label = f"{v['id']} {fw.load_manifest(FIRMWARE_DIR).get('version', '')}"
     try:
-        fw.image_info(image, fw.APP_BASE_USB if method == "usb" else fw.FLASH_BASE)
+        fw.image_info(image, fw.APP_BASE_USB if method == "usb" else fw.FLASH_BASE, fw.MAX_IMAGE_BIG if big else fw.MAX_IMAGE)
     except fw.FlashError as e:
         raise HTTPError(400, str(e))
+    how = _flash_cfg_check(b["how"]) if isinstance(b.get("how"), dict) else _flash_cfg_load()
     if not b.get("confirm"):
         raise HTTPError(400, "Please confirm.")
     if ctx.flash.get("state") in ("running", "checking"):
@@ -1476,10 +1558,13 @@ async def firmware_flash(request: Request):
         raise HTTPError(409, "The calibration is running – stop it first.")
     if any(ctx.live.slots.values()):
         raise HTTPError(409, "Somebody is transmitting right now – please try again when the call has ended.")
+    if method != "usb":
+        _flash_cfg_save(how)
+    via = "usb" if method == "usb" else f"{how['method']} {how['port']}"
     ctx.flash = {"state": "running", "step": "Starting", "progress": 0.0, "variant": src, "method": method,
-                 "label": label, "started": time.time(), "by": u["username"], "log": []}
-    ctx.auth.audit("firmware_started", u["username"], f"{label} via {method}", ip_of(request))
-    asyncio.ensure_future(_flash_job(image, method, label, u["username"], ip_of(request)))
+                 "how": how if method != "usb" else None, "label": label, "started": time.time(), "by": u["username"], "log": []}
+    ctx.auth.audit("firmware_started", u["username"], f"{label} via {via}", ip_of(request))
+    asyncio.ensure_future(_flash_job(image, method, label, u["username"], ip_of(request), how, big))
     return {"job": ctx.flash}
 
 

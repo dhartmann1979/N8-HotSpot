@@ -58,12 +58,13 @@ def test_bundle_and_guess():
 class FakeSTM32(threading.Thread):
     """Just enough of the AN3155 ROM bootloader: sync, GET, GET ID, extended erase, write, read."""
 
-    def __init__(self, protected=False):
+    def __init__(self, protected=False, pid=0x410):
         super().__init__(daemon=True)
+        self.pid = pid
         self.master, slave = os.openpty()
         self.path = os.ttyname(slave)
         self.slave = slave
-        self.flash = bytearray(b"\xff" * 128 * 1024)
+        self.flash = bytearray(b"\xff" * (512 if pid != 0x410 else 128) * 1024)
         self.protected = protected
         self.stop = False
         self.commands = []
@@ -101,7 +102,7 @@ class FakeSTM32(threading.Thread):
                 self.ack(); cmds = bytes([0x00, 0x02, 0x11, 0x31, 0x44, 0x92])
                 os.write(self.master, bytes([len(cmds), 0x22]) + cmds); self.ack()
             elif c == 0x02:
-                self.ack(); os.write(self.master, b"\x01\x04\x10"); self.ack()
+                self.ack(); os.write(self.master, b"\x01" + self.pid.to_bytes(2, "big")); self.ack()
             elif c == 0x44:
                 if self.protected:
                     self.ack(False); continue
@@ -146,3 +147,60 @@ def test_flash_refuses_bad_image(monkeypatch):
     monkeypatch.setattr(fw, "GPIO", lambda p: (_ for _ in ()).throw(AssertionError("must not touch GPIO")))
     with pytest.raises(fw.FlashError):
         fw.flash_gpio("/dev/null", b"\x00" * 8192, lambda s, f: None)
+
+
+def _run(chip, fn):
+    chip.start()
+    steps = []
+    try:
+        return fn(lambda s, f: steps.append((s, f))), steps
+    finally:
+        chip.stop = True
+
+
+def test_flash_serial_adapter_lines(monkeypatch):
+    """USB-serial adapter: RTS = BOOT0, DTR = reset; asserted line = low level."""
+    calls = []
+    real = fw.fcntl.ioctl
+
+    def ioctl(fd, req, arg=0, *a):
+        if req in (fw.TIOCMBIS, fw.TIOCMBIC):
+            calls.append(("set" if req == fw.TIOCMBIS else "clr", struct.unpack("I", arg)[0]))
+            return arg
+        return real(fd, req, arg, *a)
+    monkeypatch.setattr(fw.fcntl, "ioctl", ioctl)
+    chip = FakeSTM32()
+    img = _image(size=6000)
+    info, steps = _run(chip, lambda p: fw.flash_uart(chip.path, img, p, fw.make_reset("serial", lines="rts")))
+    assert bytes(chip.flash[:len(img)]) == img and steps[-1] == ("Done", 1.0)
+    # into the bootloader: RTS released (BOOT0 high), DTR asserted then released (reset pulse)
+    assert calls[:3] == [("clr", fw.TIOCM_RTS), ("set", fw.TIOCM_DTR), ("clr", fw.TIOCM_DTR)]
+    # back to the firmware: RTS asserted (BOOT0 low), reset pulse
+    assert calls[-3:] == [("set", fw.TIOCM_RTS), ("set", fw.TIOCM_DTR), ("clr", fw.TIOCM_DTR)]
+
+
+def test_flash_manual_and_repeater_board():
+    """By hand (BOOT0 jumper) onto an STM32F446 repeater board with a bigger own image."""
+    chip = FakeSTM32(pid=0x421)
+    img = _image(size=200 * 1024)
+    info, steps = _run(chip, lambda p: fw.flash_uart(chip.path, img, p, fw.make_reset("manual"), 115200, fw.MAX_IMAGE_BIG))
+    assert bytes(chip.flash[:len(img)]) == img
+    assert any("BOOT0 to 1" in s for s, _f in steps) and any("BOOT0 back to 0" in s for s, _f in steps)
+    assert any("STM32F446" in s for s, _f in steps)
+
+
+def test_n8_firmware_refuses_repeater_board():
+    chip = FakeSTM32(pid=0x421)
+    with pytest.raises(fw.FlashError, match="repeater board"):
+        _run(chip, lambda p: fw.flash_uart(chip.path, _image(size=8192), p, fw.make_reset("manual")))
+    assert 0x44 not in chip.commands                  # nothing erased
+
+
+def test_flash_options_checked():
+    with pytest.raises(fw.FlashError, match="unknown way"):
+        fw.make_reset("telepathy")
+    with pytest.raises(fw.FlashError, match="speed"):
+        fw.flash_uart("/dev/null", _image(), lambda s, f: None, fw.ManualReset(), 12345)
+    with pytest.raises(fw.FlashError, match="too big"):
+        fw.image_info(_image(size=300 * 1024))
+    assert fw.image_info(_image(size=300 * 1024), max_size=fw.MAX_IMAGE_BIG)["size"] == 300 * 1024
