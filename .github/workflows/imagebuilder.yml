@@ -7,7 +7,7 @@ name: Image-Builder
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']   # Arbeitszweige: nur testen und bauen, kein Upload
     paths:
       - imagebuilder/**
       - image/Automation_Custom_Script.sh
