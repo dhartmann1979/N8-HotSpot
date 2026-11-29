@@ -2,6 +2,7 @@
  *   Copyright (C) 2015,2016,2020 by Jonathan Naylor G4KLX
  *   Copyright (C) 2016,2017,2018,2019 by Andy Uribe CA6JAU
  *   Copyright (C) 2019 by Florian Wolters DF2ET
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -36,22 +37,14 @@
 
 enum MMDVM_STATE {
   STATE_IDLE      = 0,
-  STATE_DSTAR     = 1,
   STATE_DMR       = 2,
-  STATE_YSF       = 3,
-  STATE_P25       = 4,
-  STATE_NXDN      = 5,
-  STATE_POCSAG    = 6,
-  STATE_M17       = 7,
 
   // Dummy states start at 90
   STATE_DMRDMO1K  = 92,
   STATE_RSSICAL   = 96,
   STATE_CWID      = 97,
   STATE_DMRCAL    = 98,
-  STATE_DSTARCAL  = 99,
-  STATE_INTCAL    = 100,
-  STATE_POCSAGCAL = 101
+  STATE_INTCAL    = 100
 };
 
 const uint8_t  MARK_SLOT1 = 0x08U;
@@ -72,17 +65,6 @@ const uint8_t  MARK_NONE  = 0x00U;
 #include "DMRTX.h"
 #endif
 
-#include "DStarRX.h"
-#include "DStarTX.h"
-#include "YSFRX.h"
-#include "YSFTX.h"
-#include "P25RX.h"
-#include "P25TX.h"
-#include "M17RX.h"
-#include "M17TX.h"
-#include "NXDNRX.h"
-#include "NXDNTX.h"
-#include "POCSAGTX.h"
 #include "CWIdTX.h"
 #include "CalRSSI.h"
 #include "CalDMR.h"
@@ -95,19 +77,16 @@ extern MMDVM_STATE m_calState;
 extern MMDVM_STATE m_modemState_prev;
 
 extern bool m_cwid_state;
-extern bool m_pocsag_state;
+
+// N8: why the MCU started (MMDVM_N8_INFO): 0 power on, 1 pin reset,
+// 2 independent watchdog, 3 software reset, 4 low power, 5 window watchdog
+extern uint8_t m_resetCause;
 
 extern uint8_t m_cwIdTXLevel;
 
 extern uint32_t m_modeTimerCnt;
 
-extern bool m_dstarEnable;
 extern bool m_dmrEnable;
-extern bool m_ysfEnable;
-extern bool m_p25Enable;
-extern bool m_nxdnEnable;
-extern bool m_m17Enable;
-extern bool m_pocsagEnable;
 
 extern bool m_duplex;
 
@@ -116,9 +95,6 @@ extern bool m_dcd;
 
 extern CIO io;
 extern CSerialPort serial;
-
-extern CDStarRX dstarRX;
-extern CDStarTX dstarTX;
 
 extern uint8_t m_control;
 
@@ -130,20 +106,6 @@ extern CDMRTX dmrTX;
 
 extern CDMRDMORX dmrDMORX;
 extern CDMRDMOTX dmrDMOTX;
-
-extern CYSFRX ysfRX;
-extern CYSFTX ysfTX;
-
-extern CP25RX p25RX;
-extern CP25TX p25TX;
-
-extern CM17RX m17RX;
-extern CM17TX m17TX;
-
-extern CNXDNRX nxdnRX;
-extern CNXDNTX nxdnTX;
-
-extern CPOCSAGTX pocsagTX;
 
 extern CCalDMR  calDMR;
 

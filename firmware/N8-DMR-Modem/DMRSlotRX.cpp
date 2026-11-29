@@ -1,6 +1,7 @@
 /*
  *   Copyright (C) 2009-2017 by Jonathan Naylor G4KLX
  *   Copyright (C) 2017,2018 by Andy Uribe CA6JAU
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -371,7 +372,7 @@ void CDMRSlotRX::correlateSync()
   uint16_t endPtr;
   uint8_t  control;
 
-  if (countBits64((m_patternBuffer & DMR_SYNC_BITS_MASK) ^ DMR_MS_DATA_SYNC_BITS) <= MAX_SYNC_BYTES_ERRS) {
+  if (syncMatch48(m_patternBuffer, DMR_MS_DATA_SYNC_BITS, MAX_SYNC_BYTES_ERRS)) {
     control = CONTROL_DATA;
     syncPtr = m_dataPtr;
 
@@ -395,7 +396,7 @@ void CDMRSlotRX::correlateSync()
       m_control1 = control;
     }
     DEBUG5("SYNC corr MS Data found slot/pos/start/end:", m_slot ? 2U : 1U, m_dataPtr, startPtr, endPtr);
-  } else if (countBits64((m_patternBuffer & DMR_SYNC_BITS_MASK) ^ DMR_MS_VOICE_SYNC_BITS) <= MAX_SYNC_BYTES_ERRS) {
+  } else if (syncMatch48(m_patternBuffer, DMR_MS_VOICE_SYNC_BITS, MAX_SYNC_BYTES_ERRS)) {
     control  = CONTROL_VOICE;
     syncPtr  = m_dataPtr;
 

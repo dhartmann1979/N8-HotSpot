@@ -3,6 +3,7 @@
  *   Copyright (C) 2016 by Jim McLaughlin KI6ZUM
  *   Copyright (C) 2016,2017,2018,2019,2020 by Andy Uribe CA6JAU
  *   Copyright (C) 2017 by Danilo DB4PLE
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (DMR-only, integer PLL maths)
  *
  *   Some of the code is based on work of Guus Van Dooren PE1PLM:
  *   https://github.com/ki6zum/gmsk-dstar/blob/master/firmware/dvmega/dvmega.ino
@@ -29,7 +30,7 @@
 #include "Globals.h"
 #include "IO.h"
 #include "ADF7021.h"
-#include <math.h>
+#include "N8Math.h"
 
 volatile bool totx_request = false;
 volatile bool torx_request = false;
@@ -44,13 +45,7 @@ uint32_t           ADF7021_REG1;
 uint32_t           div2;
 uint32_t           f_div;
 
-uint16_t           m_dstarDev;
 uint16_t           m_dmrDev;
-uint16_t           m_ysfDev;
-uint16_t           m_p25Dev;
-uint16_t           m_nxdnDev;
-uint16_t           m_m17Dev;
-uint16_t           m_pocsagDev;
 
 static void Send_AD7021_control_shift()
 {
@@ -191,8 +186,6 @@ uint16_t CIO::readRSSI()
 
 void CIO::ifConf(MMDVM_STATE modemState, bool reset)
 {
-  float    divider;
-
   uint32_t ADF7021_REG2  = 0U;
   uint32_t ADF7021_REG3  = 0U;
   uint32_t ADF7021_REG4  = 0U;
@@ -200,18 +193,8 @@ void CIO::ifConf(MMDVM_STATE modemState, bool reset)
   uint32_t ADF7021_REG13 = 0U;
   int32_t AFC_OFFSET = 0;
 
-  uint32_t frequency_tx_tmp, frequency_rx_tmp;
-
-  if (modemState != STATE_CWID && modemState != STATE_POCSAG)
+  if (modemState != STATE_CWID)
     m_modemState_prev = modemState;
-
-  // Change frequency for POCSAG mode, store a backup of DV frequencies
-  if (modemState == STATE_POCSAG) {
-    frequency_tx_tmp = m_frequency_tx;
-    frequency_rx_tmp = m_frequency_rx;
-    m_frequency_tx   = m_pocsag_freq_tx;
-    m_frequency_rx   = m_pocsag_freq_tx;
-  }
 
   #if defined (ZUMSPOT_ADF7021) || defined(SKYBRIDGE_HS)
   io.checkBand(m_frequency_rx, m_frequency_tx);
@@ -249,38 +232,18 @@ void CIO::ifConf(MMDVM_STATE modemState, bool reset)
     f_div = 1U;
 
   switch (modemState) {
-    case STATE_DSTAR:
-    case STATE_POCSAG:
-      AFC_OFFSET = 0;
-      break;
     case STATE_DMR:
     case STATE_CWID:
       AFC_OFFSET = AFC_OFFSET_DMR;
-      break;
-    case STATE_YSF:
-      AFC_OFFSET = AFC_OFFSET_YSF;
-      break;
-    case STATE_P25:
-      AFC_OFFSET = AFC_OFFSET_P25;
-      break;
-    case STATE_NXDN:
-      AFC_OFFSET = AFC_OFFSET_NXDN;
-      break;
-    case STATE_M17:
-      AFC_OFFSET = AFC_OFFSET_M17;
       break;
     default:
       break;
   }
 
   if (div2 == 1U)
-    divider = (m_frequency_rx - 100000 + AFC_OFFSET) / (ADF7021_PFD / 2U);
+    calcDivider(uint32_t(int32_t(m_frequency_rx) - 100000 + AFC_OFFSET), ADF7021_PFD_HZ / 2U, m_RX_N_divider, m_RX_F_divider);
   else
-    divider = (m_frequency_rx - 100000 + (2 * AFC_OFFSET)) / ADF7021_PFD;
-
-  m_RX_N_divider = floor(divider);
-  divider = (divider - m_RX_N_divider) * 32768;
-  m_RX_F_divider = floor(divider + 0.5);
+    calcDivider(uint32_t(int32_t(m_frequency_rx) - 100000 + (2 * AFC_OFFSET)), ADF7021_PFD_HZ, m_RX_N_divider, m_RX_F_divider);
 
   ADF7021_RX_REG0  = (uint32_t) 0b0000;
 
@@ -294,13 +257,9 @@ void CIO::ifConf(MMDVM_STATE modemState, bool reset)
   ADF7021_RX_REG0 |= (uint32_t) m_RX_F_divider << 4;    // frequency;
 
   if (div2 == 1U)
-    divider = m_frequency_tx / (ADF7021_PFD / 2U);
+    calcDivider(m_frequency_tx, ADF7021_PFD_HZ / 2U, m_TX_N_divider, m_TX_F_divider);
   else
-    divider = m_frequency_tx / ADF7021_PFD;
-
-  m_TX_N_divider = floor(divider);
-  divider = (divider - m_TX_N_divider) * 32768;
-  m_TX_F_divider = floor(divider + 0.5);
+    calcDivider(m_frequency_tx, ADF7021_PFD_HZ, m_TX_N_divider, m_TX_F_divider);
 
   ADF7021_TX_REG0  = (uint32_t) 0b0000;            // register 0
 
@@ -312,10 +271,6 @@ void CIO::ifConf(MMDVM_STATE modemState, bool reset)
 
   ADF7021_TX_REG0 |= (uint32_t) m_TX_N_divider << 19;   // frequency;
   ADF7021_TX_REG0 |= (uint32_t) m_TX_F_divider << 4;    // frequency;
-
-#if defined(TEST_TX)
-  modemState = STATE_DSTAR;
-#endif
 
   switch (modemState) {
     case STATE_CWID:
@@ -342,51 +297,6 @@ void CIO::ifConf(MMDVM_STATE modemState, bool reset)
       ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
       break;
 
-    case STATE_POCSAG:
-      // Dev: 4500 Hz, symb rate = 1200
-
-      ADF7021_REG3 = ADF7021_REG3_POCSAG;
-      ADF7021_REG10 = ADF7021_REG10_POCSAG;
-
-      ADF7021_REG4  = (uint32_t) 0b0100                     << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b000                      << 4;   // 2FSK linear demodulator
-      ADF7021_REG4 |= (uint32_t) 0b1                        << 7;
-      ADF7021_REG4 |= (uint32_t) 0b10                       << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_POCSAG     << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_POCSAG     << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b10                       << 30;  // IF filter (25 kHz)
-
-      // Register 13 not used with 2FSK
-      ADF7021_REG13 = (uint32_t) 0b1101                     << 0;   // register 13
-
-      ADF7021_REG2  = (uint32_t) 0b10                       << 28;  // inverted data, clock normal
-      ADF7021_REG2 |= (uint32_t) (m_pocsagDev / div2)       << 19;  // deviation
-      ADF7021_REG2 |= (uint32_t) 0b000                      << 4;   // modulation (2FSK)
-      break;
-
-    case STATE_DSTAR:
-      // Dev: 1200 Hz, symb rate = 4800
-
-      ADF7021_REG3 = ADF7021_REG3_DSTAR;
-      ADF7021_REG10 = ADF7021_REG10_DSTAR;
-
-      // K=32
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b001                     << 4;   // mode, GMSK
-      ADF7021_REG4 |= (uint32_t) 0b1                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b10                      << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_DSTAR     << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_DSTAR     << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b00                      << 30;  // IF filter (12.5 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) ADF7021_SLICER_TH_DSTAR  << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b00                       << 28;  // clock normal
-      ADF7021_REG2 |= (uint32_t) (m_dstarDev / div2)       << 19;  // deviation
-      ADF7021_REG2 |= (uint32_t) 0b001                     << 4;   // modulation (GMSK)
-      break;
-
     case STATE_DMR:
       // Dev: +1 symb 648 Hz, symb rate = 4800
 
@@ -407,114 +317,6 @@ void CIO::ifConf(MMDVM_STATE modemState, bool reset)
 
       ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
       ADF7021_REG2 |= (uint32_t) (m_dmrDev / div2)         << 19;  // deviation
-#if defined(ADF7021_DISABLE_RC_4FSK)
-      ADF7021_REG2 |= (uint32_t) 0b011                     << 4;   // modulation (4FSK)
-#else
-      ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
-#endif
-      break;
-
-    case STATE_YSF:
-      // Dev: +1 symb 900/450 Hz, symb rate = 4800
-
-      ADF7021_REG3 = (m_LoDevYSF ? ADF7021_REG3_YSF_L : ADF7021_REG3_YSF_H);
-      ADF7021_REG10 = ADF7021_REG10_YSF;
-
-      // K=28
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b011                     << 4;   // mode, 4FSK
-      ADF7021_REG4 |= (uint32_t) 0b0                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b11                      << 8;
-      ADF7021_REG4 |= (uint32_t) (m_LoDevYSF ? ADF7021_DISC_BW_YSF_L : ADF7021_DISC_BW_YSF_H) << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_YSF       << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b10                      << 30;  // IF filter (25 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) (m_LoDevYSF ? ADF7021_SLICER_TH_YSF_L : ADF7021_SLICER_TH_YSF_H) << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
-      ADF7021_REG2 |= (uint32_t) (m_ysfDev / div2)         << 19;  // deviation
-#if defined(ADF7021_DISABLE_RC_4FSK)
-      ADF7021_REG2 |= (uint32_t) 0b011                     << 4;   // modulation (4FSK)
-#else
-      ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
-#endif
-      break;
-
-    case STATE_P25:
-      // Dev: +1 symb 600 Hz, symb rate = 4800
-
-      ADF7021_REG3 = ADF7021_REG3_P25;
-      ADF7021_REG10 = ADF7021_REG10_P25;
-
-      // K=32
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b011                     << 4;   // mode, 4FSK
-      ADF7021_REG4 |= (uint32_t) 0b0                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b11                      << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_P25       << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_P25       << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b00                      << 30;  // IF filter (12.5 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) ADF7021_SLICER_TH_P25    << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
-      ADF7021_REG2 |= (uint32_t) (m_p25Dev / div2)         << 19;  // deviation
-#if defined(ENABLE_P25_WIDE) || defined(ADF7021_DISABLE_RC_4FSK)
-      ADF7021_REG2 |= (uint32_t) 0b011                     << 4;   // modulation (4FSK)
-#else
-      ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
-#endif
-      break;
-
-    case STATE_NXDN:
-      // Dev: +1 symb 350 Hz, symb rate = 2400
-
-      ADF7021_REG3 = ADF7021_REG3_NXDN;
-      ADF7021_REG10 = ADF7021_REG10_NXDN;
-
-      // K=32
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b011                     << 4;   // mode, 4FSK
-      ADF7021_REG4 |= (uint32_t) 0b0                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b11                      << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_NXDN      << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_NXDN      << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b00                      << 30;  // IF filter (12.5 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) ADF7021_SLICER_TH_NXDN   << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
-      ADF7021_REG2 |= (uint32_t) (m_nxdnDev / div2)        << 19;  // deviation
-#if defined(ADF7021_DISABLE_RC_4FSK)
-      ADF7021_REG2 |= (uint32_t) 0b011                     << 4;   // modulation (4FSK)
-#else
-      ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
-#endif
-      break;
-
-    case STATE_M17:
-      // Dev: +1 symb 800 Hz, symb rate = 4800
-
-      ADF7021_REG3 = ADF7021_REG3_M17;
-      ADF7021_REG10 = ADF7021_REG10_M17;
-
-      // K=32
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b011                     << 4;   // mode, 4FSK
-      ADF7021_REG4 |= (uint32_t) 0b0                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b11                      << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_M17       << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_M17       << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b10                      << 30;  // IF filter (25 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) ADF7021_SLICER_TH_M17    << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
-      ADF7021_REG2 |= (uint32_t) (m_m17Dev / div2)         << 19;  // deviation
 #if defined(ADF7021_DISABLE_RC_4FSK)
       ADF7021_REG2 |= (uint32_t) 0b011                     << 4;   // modulation (4FSK)
 #else
@@ -607,14 +409,8 @@ void CIO::ifConf(MMDVM_STATE modemState, bool reset)
 #endif
   Send_AD7021_control();
 
-  // Restore normal DV frequencies
-  if (modemState == STATE_POCSAG) {
-    m_frequency_tx = frequency_tx_tmp;
-    m_frequency_rx = frequency_rx_tmp;
-  }
-
 #if defined(DUPLEX)
-if (m_duplex && (modemState != STATE_CWID && modemState != STATE_POCSAG))
+if (m_duplex && modemState != STATE_CWID)
   ifConf2(modemState);
 #endif
 }
@@ -629,29 +425,6 @@ void CIO::ifConf2(MMDVM_STATE modemState)
   uint32_t ADF7021_REG13 = 0U;
 
   switch (modemState) {
-    case STATE_DSTAR:
-      // Dev: 1200 Hz, symb rate = 4800
-
-      ADF7021_REG3 = ADF7021_REG3_DSTAR;
-      ADF7021_REG10 = ADF7021_REG10_DSTAR;
-
-      // K=32
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b001                     << 4;   // mode, GMSK
-      ADF7021_REG4 |= (uint32_t) 0b1                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b10                      << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_DSTAR     << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_DSTAR     << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b00                      << 30;  // IF filter (12.5 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) ADF7021_SLICER_TH_DSTAR  << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b00                       << 28;  // clock normal
-      ADF7021_REG2 |= (uint32_t) (m_dstarDev / div2)<< 19;  // deviation
-      ADF7021_REG2 |= (uint32_t) 0b001                     << 4;   // modulation (GMSK)
-      break;
-
     case STATE_DMR:
       // Dev: +1 symb 648 Hz, symb rate = 4800
 
@@ -672,98 +445,6 @@ void CIO::ifConf2(MMDVM_STATE modemState)
 
       ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
       ADF7021_REG2 |= (uint32_t) (m_dmrDev / div2)  << 19;  // deviation
-      ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
-      break;
-
-    case STATE_YSF:
-      // Dev: +1 symb 900/450 Hz, symb rate = 4800
-
-      ADF7021_REG3 = (m_LoDevYSF ? ADF7021_REG3_YSF_L : ADF7021_REG3_YSF_H);
-      ADF7021_REG10 = ADF7021_REG10_YSF;
-
-      // K=28
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b011                     << 4;   // mode, 4FSK
-      ADF7021_REG4 |= (uint32_t) 0b0                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b11                      << 8;
-      ADF7021_REG4 |= (uint32_t) (m_LoDevYSF ? ADF7021_DISC_BW_YSF_L : ADF7021_DISC_BW_YSF_H) << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_YSF       << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b10                      << 30;  // IF filter (25 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) (m_LoDevYSF ? ADF7021_SLICER_TH_YSF_L : ADF7021_SLICER_TH_YSF_H) << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
-      ADF7021_REG2 |= (uint32_t) (m_ysfDev / div2)  << 19;  // deviation
-      ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
-      break;
-
-    case STATE_P25:
-      // Dev: +1 symb 600 Hz, symb rate = 4800
-
-      ADF7021_REG3 = ADF7021_REG3_P25;
-      ADF7021_REG10 = ADF7021_REG10_P25;
-
-      // K=32
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b011                     << 4;   // mode, 4FSK
-      ADF7021_REG4 |= (uint32_t) 0b0                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b11                      << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_P25       << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_P25       << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b00                      << 30;  // IF filter (12.5 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) ADF7021_SLICER_TH_P25    << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
-      ADF7021_REG2 |= (uint32_t) (m_p25Dev / div2)  << 19;  // deviation
-      ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
-      break;
-
-    case STATE_NXDN:
-      // Dev: +1 symb 350 Hz, symb rate = 2400
-
-      ADF7021_REG3 = ADF7021_REG3_NXDN;
-      ADF7021_REG10 = ADF7021_REG10_NXDN;
-
-      // K=32
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b011                     << 4;   // mode, 4FSK
-      ADF7021_REG4 |= (uint32_t) 0b0                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b11                      << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_NXDN      << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_NXDN      << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b00                      << 30;  // IF filter (12.5 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) ADF7021_SLICER_TH_NXDN   << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
-      ADF7021_REG2 |= (uint32_t) (m_nxdnDev / div2) << 19;  // deviation
-      ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
-      break;
-
-    case STATE_M17:
-      // Dev: +1 symb 800 Hz, symb rate = 4800
-
-      ADF7021_REG3 = ADF7021_REG3_M17;
-      ADF7021_REG10 = ADF7021_REG10_M17;
-
-      // K=32
-      ADF7021_REG4  = (uint32_t) 0b0100                    << 0;   // register 4
-      ADF7021_REG4 |= (uint32_t) 0b011                     << 4;   // mode, 4FSK
-      ADF7021_REG4 |= (uint32_t) 0b0                       << 7;
-      ADF7021_REG4 |= (uint32_t) 0b11                      << 8;
-      ADF7021_REG4 |= (uint32_t) ADF7021_DISC_BW_M17       << 10;  // Disc BW
-      ADF7021_REG4 |= (uint32_t) ADF7021_POST_BW_M17       << 20;  // Post dem BW
-      ADF7021_REG4 |= (uint32_t) 0b10                      << 30;  // IF filter (25 kHz)
-
-      ADF7021_REG13 = (uint32_t) 0b1101                    << 0;   // register 13
-      ADF7021_REG13 |= (uint32_t) ADF7021_SLICER_TH_M17    << 4;   // slicer threshold
-
-      ADF7021_REG2 = (uint32_t) 0b10                       << 28;  // invert data (and RC alpha = 0.5)
-      ADF7021_REG2 |= (uint32_t) (m_m17Dev / div2)  << 19;  // deviation
       ADF7021_REG2 |= (uint32_t) 0b111                     << 4;   // modulation (RC 4FSK)
       break;
 
@@ -934,12 +615,7 @@ void CIO::interrupt()
   m_watchdog++;
   m_modeTimerCnt++;
   m_int1counter++;
-
-  if (m_scanPauseCnt >= SCAN_PAUSE)
-    m_scanPauseCnt = 0U;
-
-  if (m_scanPauseCnt != 0U)
-    m_scanPauseCnt++;
+  tick();
 }
 
 #if defined(DUPLEX)
@@ -998,31 +674,34 @@ void CIO::setRX(bool doSle)
   }
 }
 
+// N8: the integer part N of the PLL divider has 8 bits. With a 14.7456 MHz
+// TCXO N passes 255 above 470.0 MHz; the original firmware then silently
+// tuned to a wrong frequency. Such frequencies are rejected now.
+bool CIO::dividerOK(uint32_t frequency)
+{
+  uint32_t pfd = ((frequency >= UHF2_MIN) && (frequency < UHF2_MAX)) ? ADF7021_PFD_HZ : ADF7021_PFD_HZ / 2U;
+  uint8_t n;
+  uint16_t f;
+
+  if ((frequency / pfd) > 254U)
+    return false;
+  calcDivider(frequency, pfd, n, f);
+  return n >= 23U;      // lowest N of the fractional-N synthesizer
+}
+
 void CIO::setPower(uint8_t power)
 {
   m_power = power >> 2;
 }
 
-void CIO::setDeviations(uint8_t dstarTXLevel, uint8_t dmrTXLevel, uint8_t ysfTXLevel, uint8_t p25TXLevel, uint8_t nxdnTXLevel, uint8_t m17TXLevel, uint8_t pocsagTXLevel, bool ysfLoDev)
+void CIO::setDeviations(uint8_t dmrTXLevel)
 {
-  m_dstarDev = uint16_t((ADF7021_DEV_DSTAR * uint16_t(dstarTXLevel)) / 128U);
   m_dmrDev = uint16_t((ADF7021_DEV_DMR * uint16_t(dmrTXLevel)) / 128U);
-
-  if (ysfLoDev)
-    m_ysfDev = uint16_t((ADF7021_DEV_YSF_L * uint16_t(ysfTXLevel)) / 128U);
-  else
-    m_ysfDev = uint16_t((ADF7021_DEV_YSF_H * uint16_t(ysfTXLevel)) / 128U);
-
-  m_p25Dev = uint16_t((ADF7021_DEV_P25 * uint16_t(p25TXLevel)) / 128U);
-  m_nxdnDev = uint16_t((ADF7021_DEV_NXDN * uint16_t(nxdnTXLevel)) / 128U);
-  m_m17Dev = uint16_t((ADF7021_DEV_M17 * uint16_t(m17TXLevel)) / 128U);
-  m_pocsagDev = uint16_t((ADF7021_DEV_POCSAG * uint16_t(pocsagTXLevel)) / 128U);
 }
 
 void CIO::updateCal()
 {
   uint32_t ADF7021_REG2;
-  float    divider;
 
   // Check frequency band
   if ((m_frequency_tx >= VHF1_MIN) && (m_frequency_tx < VHF1_MAX)) {
@@ -1056,9 +735,6 @@ void CIO::updateCal()
   if (m_modemState == STATE_DMR) {
     ADF7021_REG2 |= (uint32_t) (m_dmrDev / div2)    << 19;  // DMR deviation
     ADF7021_REG2 |= (uint32_t) 0b111                << 4;   // modulation (RC 4FSK)
-  } else if (m_modemState == STATE_POCSAG) {
-    ADF7021_REG2 |= (uint32_t) (m_pocsagDev / div2) << 19;  // POCSAG deviation
-    ADF7021_REG2 |= (uint32_t) 0b000                << 4;   // modulation (2FSK)
   }
 
   ADF7021_REG2 |= (uint32_t) 0b0010;                   // register 2
@@ -1069,13 +745,9 @@ void CIO::updateCal()
   Send_AD7021_control();
 
   if (div2 == 1U)
-    divider = m_frequency_tx / (ADF7021_PFD / 2U);
+    calcDivider(m_frequency_tx, ADF7021_PFD_HZ / 2U, m_TX_N_divider, m_TX_F_divider);
   else
-    divider = m_frequency_tx / ADF7021_PFD;
-
-  m_TX_N_divider = floor(divider);
-  divider = (divider - m_TX_N_divider) * 32768;
-  m_TX_F_divider = floor(divider + 0.5);
+    calcDivider(m_frequency_tx, ADF7021_PFD_HZ, m_TX_N_divider, m_TX_F_divider);
 
   ADF7021_TX_REG0  = (uint32_t) 0b0000;            // register 0
 
@@ -1098,62 +770,26 @@ void CIO::updateCal()
 
 uint32_t CIO::RXfreq()
 {
-  return (uint32_t)((float)(ADF7021_PFD / f_div) * ((float)((32768 * m_RX_N_divider) + m_RX_F_divider) / 32768.0)) + 100000;
+  return (uint32_t)(((uint64_t)(ADF7021_PFD_HZ / f_div) * ((32768U * m_RX_N_divider) + m_RX_F_divider)) >> 15) + 100000U;
 }
 
 uint32_t CIO::TXfreq()
 {
-  return (uint32_t)((float)(ADF7021_PFD / f_div) * ((float)((32768 * m_TX_N_divider) + m_TX_F_divider) / 32768.0));
-}
-
-uint16_t CIO::devDSTAR()
-{
-  return (uint16_t)((ADF7021_PFD * m_dstarDev) / (f_div * 65536));
+  return (uint32_t)(((uint64_t)(ADF7021_PFD_HZ / f_div) * ((32768U * m_TX_N_divider) + m_TX_F_divider)) >> 15);
 }
 
 uint16_t CIO::devDMR()
 {
-  return (uint16_t)((ADF7021_PFD * m_dmrDev) / (f_div * 65536));
-}
-
-uint16_t CIO::devYSF()
-{
-  return (uint16_t)((ADF7021_PFD * m_ysfDev) / (f_div * 65536));
-}
-
-uint16_t CIO::devP25()
-{
-  return (uint16_t)((ADF7021_PFD * m_p25Dev) / (f_div * 65536));
-}
-
-uint16_t CIO::devNXDN()
-{
-  return (uint16_t)((ADF7021_PFD * m_nxdnDev) / (f_div * 65536));
-}
-
-uint16_t CIO::devM17()
-{
-  return (uint16_t)((ADF7021_PFD * m_m17Dev) / (f_div * 65536));
-}
-
-uint16_t CIO::devPOCSAG()
-{
-  return (uint16_t)((ADF7021_PFD * m_pocsagDev) / (f_div * 65536));
+  return (uint16_t)((ADF7021_PFD_HZ * (uint32_t)m_dmrDev) / (f_div * 65536U));
 }
 
 void CIO::printConf()
 {
-  DEBUG1("MMDVM_HS FW configuration:");
+  DEBUG1("N8-DMR-Modem FW configuration:");
   DEBUG2I("TX freq (Hz):", TXfreq());
   DEBUG2I("RX freq (Hz):", RXfreq());
   DEBUG2("Power set:", m_power);
-  DEBUG2("D-Star dev (Hz):", devDSTAR());
   DEBUG2("DMR +1 sym dev (Hz):", devDMR());
-  DEBUG2("YSF +1 sym dev (Hz):", devYSF());
-  DEBUG2("P25 +1 sym dev (Hz):", devP25());
-  DEBUG2("NXDN +1 sym dev (Hz):", devNXDN());
-  DEBUG2("M17 +1 sym dev (Hz):", devM17());
-  DEBUG2("POCSAG dev (Hz):", devPOCSAG());
 }
 
 #endif

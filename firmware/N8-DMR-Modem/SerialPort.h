@@ -1,6 +1,7 @@
 /*
  *   Copyright (C) 2015,2016,2018,2020,2021 by Jonathan Naylor G4KLX
  *   Copyright (C) 2018 by Andy Uribe CA6JAU
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -34,29 +35,8 @@ public:
   void writeSerialRpt(const uint8_t* data, uint8_t length);
 #endif
 
-  void writeDStarHeader(const uint8_t* header, uint8_t length);
-  void writeDStarData(const uint8_t* data, uint8_t length);
-  void writeDStarLost();
-  void writeDStarEOT();
-
   void writeDMRData(bool slot, const uint8_t* data, uint8_t length);
   void writeDMRLost(bool slot);
-
-  void writeYSFData(const uint8_t* data, uint8_t length);
-  void writeYSFLost();
-
-  void writeP25Hdr(const uint8_t* data, uint8_t length);
-  void writeP25Ldu(const uint8_t* data, uint8_t length);
-  void writeP25Lost();
-
-  void writeNXDNData(const uint8_t* data, uint8_t length);
-  void writeNXDNLost();
-
-  void writeM17LinkSetup(const uint8_t* data, uint8_t length);
-  void writeM17Stream(const uint8_t* data, uint8_t length);
-  void writeM17Packet(const uint8_t* data, uint8_t length);
-  void writeM17EOT();
-  void writeM17Lost();
 
 #if defined(SEND_RSSI_DATA)
   void writeRSSIData(const uint8_t* data, uint8_t length);
@@ -75,6 +55,8 @@ private:
   uint8_t m_buffer[256U];
   uint8_t m_ptr;
   uint8_t m_len;
+  uint32_t m_lastByte;
+  uint16_t m_frameErrors;
   uint8_t m_serial_buffer[128U];
   uint8_t m_serial_len;
 
@@ -85,6 +67,8 @@ private:
   void    sendNAK(uint8_t err);
   void    getStatus();
   void    getVersion();
+  void    getN8Info();
+  void    frameError();
   uint8_t setConfig(const uint8_t* data, uint8_t length);
   uint8_t setMode(const uint8_t* data, uint8_t length);
   void    setMode(MMDVM_STATE modemState);

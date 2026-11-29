@@ -2,6 +2,7 @@
  *   Copyright (C) 2015,2016,2020 by Jonathan Naylor G4KLX
  *   Copyright (C) 2016,2017,2018,2019,2020 by Andy Uribe CA6JAU
  *   Copyright (C) 2017 by Danilo DB4PLE
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -44,8 +45,9 @@
 #define BAN2_MIN  435000000
 #define BAN2_MAX  438000000
 
-#define SCAN_TIME  1920
-#define SCAN_PAUSE 20000
+// N8: bits handled per main loop pass (the original handled exactly one,
+// which let the RX buffer overflow while the serial port was busy)
+#define RX_BITS_PER_LOOP 32U
 
 #if defined(DUPLEX)
 #if defined(STM32_USB_HOST)
@@ -63,7 +65,6 @@
 
 extern uint32_t  m_frequency_rx;
 extern uint32_t  m_frequency_tx;
-extern uint32_t  m_pocsag_freq_tx;
 extern uint8_t   m_power;
 
 class CIO {
@@ -116,15 +117,22 @@ public:
   void      process(void);
   bool      hasTXOverflow(void);
   bool      hasRXOverflow(void);
-  uint8_t   setFreq(uint32_t frequency_rx, uint32_t frequency_tx, uint8_t rf_power, uint32_t pocsag_freq_tx);
+  uint8_t   setFreq(uint32_t frequency_rx, uint32_t frequency_tx, uint8_t rf_power);
   void      setPower(uint8_t power);
+  bool      dividerOK(uint32_t frequency);
   void      setMode(MMDVM_STATE modemState);
   void      setDecode(bool dcd);
-  void      setLoDevYSF(bool ysfLoDev);
   void      resetWatchdog(void);
   uint32_t  getWatchdog(void);
   void      getIntCounter(uint16_t &int1, uint16_t &int2);
   void      selfTest(void);
+
+  // N8-DMR-Modem diagnostics (MMDVM_N8_INFO)
+  uint16_t  getRXOverflows(void) const;
+  uint16_t  getTXOverflows(void) const;
+  uint32_t  getUptime(void) const;
+  uint32_t  getTicks(void) const;
+  void      tick(void);
 #if defined(ZUMSPOT_ADF7021) || defined(LONESTAR_USB) || defined(SKYBRIDGE_HS)
   void      checkBand(uint32_t frequency_rx, uint32_t frequency_tx);
   uint8_t   checkZUMspot(uint32_t frequency_rx, uint32_t frequency_tx);
@@ -142,7 +150,7 @@ public:
 #endif
   void      start(void);
   void      startInt(void);
-  void      setDeviations(uint8_t dstarTXLevel, uint8_t dmrTXLevel, uint8_t ysfTXLevel, uint8_t p25TXLevel, uint8_t nxdnTXLevel, uint8_t m17TXLevel, uint8_t pocsagTXLevel, bool ysfLoDev);
+  void      setDeviations(uint8_t dmrTXLevel);
   void      updateCal(void);
 
 #if defined(SEND_RSSI_DATA)
@@ -158,13 +166,7 @@ public:
 #if defined(ENABLE_DEBUG)
   uint32_t  RXfreq(void);
   uint32_t  TXfreq(void);
-  uint16_t  devDSTAR(void);
   uint16_t  devDMR(void);
-  uint16_t  devYSF(void);
-  uint16_t  devP25(void);
-  uint16_t  devNXDN(void);
-  uint16_t  devM17(void);
-  uint16_t  devPOCSAG(void);
   void      printConf();
 #endif
 
@@ -177,13 +179,10 @@ private:
   bool               m_started;
   CBitRB             m_rxBuffer;
   CBitRB             m_txBuffer;
-  bool               m_LoDevYSF;
   uint32_t           m_ledCount;
-  bool               m_scanEnable;
-  uint32_t           m_scanPauseCnt;
-  uint8_t            m_scanPos;
-  uint8_t            m_TotalModes;
-  MMDVM_STATE        m_Modes[6];
+  volatile uint32_t  m_ticks;
+  volatile uint32_t  m_tickCount;
+  volatile uint32_t  m_uptime;
   bool               m_ledValue;
   volatile uint32_t  m_watchdog;
   volatile uint16_t  m_int1counter;

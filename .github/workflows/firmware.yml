@@ -1,0 +1,38 @@
+# N8-DMR-Modem: alle Board-Varianten bauen, Host-Tests laufen lassen und prüfen,
+# dass die eingecheckten Binärdateien in firmware/bin/ genau aus diesem Quellcode stammen.
+name: Firmware
+
+on:
+  push:
+    paths: [firmware/**, .github/workflows/firmware.yml]
+  pull_request:
+    paths: [firmware/**, .github/workflows/firmware.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+      - name: Host tests (sync correlation, PLL divider)
+        run: |
+          g++ -O2 -std=c++11 -Ifirmware/N8-DMR-Modem firmware/tests/host_test.cpp -o host_test
+          ./host_test
+      - name: Build all variants
+        run: |
+          cp -r firmware/bin /tmp/committed-bin
+          ./firmware/build.sh
+      - name: Binaries match the source
+        run: |
+          for f in firmware/bin/*.bin; do
+            cmp "$f" "/tmp/committed-bin/$(basename "$f")" || { echo "::error::$f ist nicht aus diesem Quellcode gebaut – ./firmware/build.sh laufen lassen und einchecken"; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: n8-dmr-modem
+          path: firmware/bin/

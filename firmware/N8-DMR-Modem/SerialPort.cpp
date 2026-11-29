@@ -3,6 +3,7 @@
  *   Copyright (C) 2016 by Colin Durbridge G4EML
  *   Copyright (C) 2016,2017,2018,2019 by Andy Uribe CA6JAU
  *   Copyright (C) 2019 by Florian Wolters DF2ET
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (DMR only, robust frame parser, N8 info)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -37,11 +38,6 @@ const uint8_t MMDVM_RSSI_DATA    = 0x09U;
 
 const uint8_t MMDVM_SEND_CWID    = 0x0AU;
 
-const uint8_t MMDVM_DSTAR_HEADER = 0x10U;
-const uint8_t MMDVM_DSTAR_DATA   = 0x11U;
-const uint8_t MMDVM_DSTAR_LOST   = 0x12U;
-const uint8_t MMDVM_DSTAR_EOT    = 0x13U;
-
 const uint8_t MMDVM_DMR_DATA1    = 0x18U;
 const uint8_t MMDVM_DMR_LOST1    = 0x19U;
 const uint8_t MMDVM_DMR_DATA2    = 0x1AU;
@@ -49,24 +45,6 @@ const uint8_t MMDVM_DMR_LOST2    = 0x1BU;
 const uint8_t MMDVM_DMR_SHORTLC  = 0x1CU;
 const uint8_t MMDVM_DMR_START    = 0x1DU;
 const uint8_t MMDVM_DMR_ABORT    = 0x1EU;
-
-const uint8_t MMDVM_YSF_DATA     = 0x20U;
-const uint8_t MMDVM_YSF_LOST     = 0x21U;
-
-const uint8_t MMDVM_P25_HDR      = 0x30U;
-const uint8_t MMDVM_P25_LDU      = 0x31U;
-const uint8_t MMDVM_P25_LOST     = 0x32U;
-
-const uint8_t MMDVM_NXDN_DATA    = 0x40U;
-const uint8_t MMDVM_NXDN_LOST    = 0x41U;
-
-const uint8_t MMDVM_M17_LINK_SETUP = 0x45U;
-const uint8_t MMDVM_M17_STREAM     = 0x46U;
-const uint8_t MMDVM_M17_PACKET     = 0x47U;
-const uint8_t MMDVM_M17_LOST       = 0x48U;
-const uint8_t MMDVM_M17_EOT        = 0x49U;
-
-const uint8_t MMDVM_POCSAG_DATA  = 0x50U;
 
 const uint8_t MMDVM_ACK          = 0x70U;
 const uint8_t MMDVM_NAK          = 0x7FU;
@@ -76,6 +54,12 @@ const uint8_t MMDVM_SERIAL       = 0x80U;
 const uint8_t MMDVM_TRANSPARENT  = 0x90U;
 const uint8_t MMDVM_QSO_INFO     = 0x91U;
 
+// N8-DMR-Modem extension, never sent by MMDVMHost: diagnostics of the modem
+//   reply: E0 len A0 ver(1) uptime_s(4) rx_overflows(2) tx_overflows(2)
+//          frame_errors(2) reset_cause(1) build_flags(1)
+const uint8_t MMDVM_N8_INFO      = 0xA0U;
+const uint8_t N8_INFO_VERSION    = 1U;
+
 const uint8_t MMDVM_DEBUG1       = 0xF1U;
 const uint8_t MMDVM_DEBUG2       = 0xF2U;
 const uint8_t MMDVM_DEBUG3       = 0xF3U;
@@ -83,6 +67,10 @@ const uint8_t MMDVM_DEBUG4       = 0xF4U;
 const uint8_t MMDVM_DEBUG5       = 0xF5U;
 
 const uint8_t PROTOCOL_VERSION   = 1U;
+
+// N8: an incomplete frame is dropped after 50 ms without a new byte
+// (bit clock interrupt runs at 9600 Hz)
+const uint32_t FRAME_TIMEOUT_TICKS = 480U;
 
 #if defined(ENABLE_UDID)
 char UDID[] = "00000000000000000000000000000000";
@@ -92,6 +80,8 @@ CSerialPort::CSerialPort() :
 m_buffer(),
 m_ptr(0U),
 m_len(0U),
+m_lastByte(0U),
+m_frameErrors(0U),
 m_serial_buffer(),
 m_serial_len(0U),
 m_debug(false),
@@ -130,26 +120,12 @@ void CSerialPort::getStatus()
 
   uint8_t reply[15U];
 
-  // Send all sorts of interesting internal values
+  // Same layout as every MMDVM firmware (protocol 1), only DMR is ever enabled
   reply[0U]  = MMDVM_FRAME_START;
   reply[1U]  = 14U;
   reply[2U]  = MMDVM_GET_STATUS;
 
-  reply[3U]  = 0x00U;
-  if (m_dstarEnable)
-    reply[3U] |= 0x01U;
-  if (m_dmrEnable)
-    reply[3U] |= 0x02U;
-  if (m_ysfEnable)
-    reply[3U] |= 0x04U;
-  if (m_p25Enable)
-    reply[3U] |= 0x08U;
-  if (m_nxdnEnable)
-    reply[3U] |= 0x10U;
-  if (m_pocsagEnable)
-    reply[3U] |= 0x20U;
-  if (m_m17Enable)
-    reply[3U] |= 0x80U;
+  reply[3U]  = m_dmrEnable ? 0x02U : 0x00U;
 
   reply[4U]  = uint8_t(m_modemState);
 
@@ -161,10 +137,7 @@ void CSerialPort::getStatus()
   if (io.hasTXOverflow())
     reply[5U] |= 0x08U;
 
-  if (m_dstarEnable)
-    reply[6U] = dstarTX.getSpace();
-  else
-    reply[6U] = 0U;
+  reply[6U] = 0U;
 
   if (m_dmrEnable) {
 #if defined(DUPLEX)
@@ -184,30 +157,8 @@ void CSerialPort::getStatus()
     reply[8U] = 0U;
   }
 
-  if (m_ysfEnable)
-    reply[9U] = ysfTX.getSpace();
-  else
-    reply[9U] = 0U;
-
-  if (m_p25Enable)
-    reply[10U] = p25TX.getSpace();
-  else
-    reply[10U] = 0U;
-
-  if (m_nxdnEnable)
-    reply[11U] = nxdnTX.getSpace();
-  else
-    reply[11U] = 0U;
-
-  if (m_pocsagEnable)
-    reply[12U] = pocsagTX.getSpace();
-  else
-    reply[12U] = 0U;
-
-  if (m_m17Enable)
-    reply[13U] = m17TX.getSpace();
-  else
-    reply[13U] = 0U;
+  for (uint8_t i = 9U; i < 14U; i++)
+    reply[i] = 0U;
 
   writeInt(1U, reply, 14);
 }
@@ -223,12 +174,12 @@ void CSerialPort::getVersion()
   reply[3U] = PROTOCOL_VERSION;
 
   uint8_t count = 4U;
-  for (uint8_t i = 0U; HARDWARE[i] != 0x00U; i++, count++)
+  for (uint8_t i = 0U; HARDWARE[i] != 0x00U && count < 96U; i++, count++)
     reply[count] = HARDWARE[i];
 
 #if defined(ENABLE_UDID)
   reply[count++] = '\0';
-  for (uint8_t i = 0U; UDID[i] != 0x00U; i++, count++)
+  for (uint8_t i = 0U; UDID[i] != 0x00U && count < 131U; i++, count++)
     reply[count] = UDID[i];
 #endif
 
@@ -237,45 +188,64 @@ void CSerialPort::getVersion()
   writeInt(1U, reply, count);
 }
 
+void CSerialPort::getN8Info()
+{
+  uint8_t reply[20U];
+  uint32_t uptime = io.getUptime();
+  uint16_t rxo = io.getRXOverflows();
+  uint16_t txo = io.getTXOverflows();
+
+  reply[0U]  = MMDVM_FRAME_START;
+  reply[1U]  = 17U;
+  reply[2U]  = MMDVM_N8_INFO;
+  reply[3U]  = N8_INFO_VERSION;
+  reply[4U]  = (uptime >> 24) & 0xFFU;
+  reply[5U]  = (uptime >> 16) & 0xFFU;
+  reply[6U]  = (uptime >> 8) & 0xFFU;
+  reply[7U]  = (uptime >> 0) & 0xFFU;
+  reply[8U]  = (rxo >> 8) & 0xFFU;
+  reply[9U]  = (rxo >> 0) & 0xFFU;
+  reply[10U] = (txo >> 8) & 0xFFU;
+  reply[11U] = (txo >> 0) & 0xFFU;
+  reply[12U] = (m_frameErrors >> 8) & 0xFFU;
+  reply[13U] = (m_frameErrors >> 0) & 0xFFU;
+  reply[14U] = m_resetCause;
+  reply[15U] = 0x00U;
+#if defined(DUPLEX)
+  reply[15U] |= 0x01U;
+#endif
+#if defined(N8_IWDG)
+  reply[15U] |= 0x02U;
+#endif
+#if defined(STM32_USB_HOST)
+  reply[15U] |= 0x04U;
+#endif
+  reply[16U] = 0x00U;
+
+  writeInt(1U, reply, 17);
+}
+
 uint8_t CSerialPort::setConfig(const uint8_t* data, uint8_t length)
 {
   if (length < 23U)
     return 4U;
 
-  bool ysfLoDev  = (data[0U] & 0x08U) == 0x08U;
   bool simplex   = (data[0U] & 0x80U) == 0x80U;
 
   m_debug = (data[0U] & 0x10U) == 0x10U;
 
-  bool dstarEnable  = (data[1U] & 0x01U) == 0x01U;
   bool dmrEnable    = (data[1U] & 0x02U) == 0x02U;
-  bool ysfEnable    = (data[1U] & 0x04U) == 0x04U;
-  bool p25Enable    = (data[1U] & 0x08U) == 0x08U;
-  bool nxdnEnable   = (data[1U] & 0x10U) == 0x10U;
-  bool pocsagEnable = (data[1U] & 0x20U) == 0x20U;
-  bool m17Enable    = (data[1U] & 0x40U) == 0x40U;
 
+  // N8: this firmware only speaks DMR, other mode bits are ignored
   uint8_t txDelay = data[2U];
   if (txDelay > 50U)
     return 4U;
 
   MMDVM_STATE modemState = MMDVM_STATE(data[3U]);
 
-  if (modemState != STATE_IDLE && modemState != STATE_DSTAR && modemState != STATE_DMR && modemState != STATE_YSF && modemState != STATE_P25 && modemState != STATE_NXDN && modemState != STATE_M17 && modemState != STATE_POCSAG && modemState != STATE_DSTARCAL && modemState != STATE_DMRCAL && modemState != STATE_DMRDMO1K && modemState != STATE_INTCAL && modemState != STATE_RSSICAL && modemState != STATE_POCSAGCAL)
-    return 4U;
-  if (modemState == STATE_DSTAR && !dstarEnable)
+  if (modemState != STATE_IDLE && modemState != STATE_DMR && modemState != STATE_DMRCAL && modemState != STATE_DMRDMO1K && modemState != STATE_INTCAL && modemState != STATE_RSSICAL)
     return 4U;
   if (modemState == STATE_DMR && !dmrEnable)
-    return 4U;
-  if (modemState == STATE_YSF && !ysfEnable)
-    return 4U;
-  if (modemState == STATE_P25 && !p25Enable)
-    return 4U;
-  if (modemState == STATE_NXDN && !nxdnEnable)
-    return 4U;
-  if (modemState == STATE_POCSAG && !pocsagEnable)
-    return 4U;
-  if (modemState == STATE_M17 && !m17Enable)
     return 4U;
 
   uint8_t colorCode = data[6U];
@@ -288,23 +258,11 @@ uint8_t CSerialPort::setConfig(const uint8_t* data, uint8_t length)
 
   m_cwIdTXLevel = data[5U]>>2;
 
-  uint8_t dstarTXLevel  = data[9U];
   uint8_t dmrTXLevel    = data[10U];
-  uint8_t ysfTXLevel    = data[11U];
-  uint8_t p25TXLevel    = data[12U];
-  uint8_t nxdnTXLevel   = data[15U];
-  uint8_t pocsagTXLevel = data[17U];
-  uint8_t m17TXLevel    = data[21U];
 
-  io.setDeviations(dstarTXLevel, dmrTXLevel, ysfTXLevel, p25TXLevel, nxdnTXLevel, m17TXLevel, pocsagTXLevel, ysfLoDev);
+  io.setDeviations(dmrTXLevel);
 
-  m_dstarEnable  = dstarEnable;
   m_dmrEnable    = dmrEnable;
-  m_ysfEnable    = ysfEnable;
-  m_p25Enable    = p25Enable;
-  m_nxdnEnable   = nxdnEnable;
-  m_m17Enable    = m17Enable;
-  m_pocsagEnable = pocsagEnable;
 
   if (modemState == STATE_DMRCAL || modemState == STATE_DMRDMO1K || modemState == STATE_RSSICAL || modemState == STATE_INTCAL) {
     m_dmrEnable = true;
@@ -314,14 +272,7 @@ uint8_t CSerialPort::setConfig(const uint8_t* data, uint8_t length)
       io.updateCal();
     if (modemState == STATE_RSSICAL)
       io.ifConf(STATE_DMR, true);
-  } else if (modemState == STATE_POCSAGCAL) {
-    m_pocsagEnable = true;
-    m_modemState = STATE_POCSAG;
-    m_calState = modemState;
-    if (m_firstCal)
-      io.updateCal();
-  }
-  else {
+  } else {
     m_modemState = modemState;
     m_calState = STATE_IDLE;
   }
@@ -329,23 +280,17 @@ uint8_t CSerialPort::setConfig(const uint8_t* data, uint8_t length)
   m_duplex      = !simplex;
 
 #if !defined(DUPLEX)
-  if (m_duplex && m_calState == STATE_IDLE && modemState != STATE_DSTARCAL) {
+  if (m_duplex && m_calState == STATE_IDLE) {
     DEBUG1("Full duplex not supported with this firmware");
     return 6U;
   }
 #elif defined(DUPLEX) && (defined(ZUMSPOT_ADF7021) || defined(LONESTAR_USB) || defined(SKYBRIDGE_HS))
-  if (io.isDualBand() && m_duplex && m_calState == STATE_IDLE && modemState != STATE_DSTARCAL) {
+  if (io.isDualBand() && m_duplex && m_calState == STATE_IDLE) {
     DEBUG1("Full duplex is not supported on this board");
     return 6U;
   }
 #endif
 
-  dstarTX.setTXDelay(txDelay);
-  ysfTX.setTXDelay(txDelay);
-  p25TX.setTXDelay(txDelay);
-  nxdnTX.setTXDelay(txDelay);
-  m17TX.setTXDelay(txDelay);
-  pocsagTX.setTXDelay(txDelay);
   dmrDMOTX.setTXDelay(txDelay);
 
 #if defined(DUPLEX)
@@ -357,23 +302,9 @@ uint8_t CSerialPort::setConfig(const uint8_t* data, uint8_t length)
 
   dmrDMORX.setColorCode(colorCode);
 
-  io.setLoDevYSF(ysfLoDev);
-
-  if (!m_firstCal || (modemState != STATE_DMRCAL && modemState != STATE_DMRDMO1K && modemState != STATE_RSSICAL && modemState != STATE_INTCAL && modemState != STATE_POCSAGCAL)) {
-    if(m_dstarEnable)
-      io.ifConf(STATE_DSTAR, true);
-    else if(m_dmrEnable)
+  if (!m_firstCal || (modemState != STATE_DMRCAL && modemState != STATE_DMRDMO1K && modemState != STATE_RSSICAL && modemState != STATE_INTCAL)) {
+    if (m_dmrEnable)
       io.ifConf(STATE_DMR, true);
-    else if(m_ysfEnable)
-      io.ifConf(STATE_YSF, true);
-    else if(m_p25Enable)
-      io.ifConf(STATE_P25, true);
-    else if(m_nxdnEnable)
-      io.ifConf(STATE_NXDN, true);
-    else if(m_m17Enable)
-      io.ifConf(STATE_M17, true);
-    else if(m_pocsagEnable)
-      io.ifConf(STATE_POCSAG, true);
   }
 
   io.start();
@@ -381,7 +312,7 @@ uint8_t CSerialPort::setConfig(const uint8_t* data, uint8_t length)
   io.printConf();
 #endif
 
-  if (modemState == STATE_DMRCAL || modemState == STATE_DMRDMO1K || modemState == STATE_RSSICAL || modemState == STATE_INTCAL || modemState == STATE_POCSAGCAL)
+  if (modemState == STATE_DMRCAL || modemState == STATE_DMRDMO1K || modemState == STATE_RSSICAL || modemState == STATE_INTCAL)
     m_firstCal = true;
 
   return 0U;
@@ -398,21 +329,9 @@ uint8_t CSerialPort::setMode(const uint8_t* data, uint8_t length)
   if (modemState == m_modemState)
     return 0U;
 
-  if (modemState != STATE_IDLE && modemState != STATE_DSTAR && modemState != STATE_DMR && modemState != STATE_YSF && modemState != STATE_P25 && modemState != STATE_NXDN && modemState != STATE_M17 && modemState != STATE_POCSAG && modemState != STATE_DSTARCAL && modemState != STATE_DMRCAL && modemState != STATE_DMRDMO1K && modemState != STATE_RSSICAL && modemState != STATE_INTCAL && modemState != STATE_POCSAGCAL)
-    return 4U;
-  if (modemState == STATE_DSTAR && !m_dstarEnable)
+  if (modemState != STATE_IDLE && modemState != STATE_DMR && modemState != STATE_DMRCAL && modemState != STATE_DMRDMO1K && modemState != STATE_RSSICAL && modemState != STATE_INTCAL)
     return 4U;
   if (modemState == STATE_DMR && !m_dmrEnable)
-    return 4U;
-  if (modemState == STATE_YSF && !m_ysfEnable)
-    return 4U;
-  if (modemState == STATE_P25 && !m_p25Enable)
-    return 4U;
-  if (modemState == STATE_NXDN && !m_nxdnEnable)
-    return 4U;
-  if (modemState == STATE_M17 && !m_m17Enable)
-    return 4U;
-  if (modemState == STATE_POCSAG && !m_pocsagEnable)
     return 4U;
 
   if (modemState == STATE_DMRCAL || modemState == STATE_DMRDMO1K || modemState == STATE_RSSICAL || modemState == STATE_INTCAL) {
@@ -421,14 +340,7 @@ uint8_t CSerialPort::setMode(const uint8_t* data, uint8_t length)
     m_calState = modemState;
     if (m_firstCal)
       io.updateCal();
-  } else if (modemState == STATE_POCSAGCAL) {
-    m_pocsagEnable = true;
-    tmpState = STATE_POCSAG;
-    m_calState = modemState;
-    if (m_firstCal)
-      io.updateCal();
-  }
-  else {
+  } else {
     tmpState  = modemState;
     m_calState = STATE_IDLE;
   }
@@ -440,18 +352,17 @@ uint8_t CSerialPort::setMode(const uint8_t* data, uint8_t length)
 
 uint8_t CSerialPort::setFreq(const uint8_t* data, uint8_t length)
 {
-  uint32_t freq_rx, freq_tx, pocsag_freq_tx;
+  uint32_t freq_rx, freq_tx;
   uint8_t rf_power;
 
   if (length < 9U)
     return 4U;
 
-  // Very old MMDVMHost, set full power
+  // Very old hosts: full power; current hosts send the power in byte 9
+  // (bytes 10..13, the POCSAG frequency of newer hosts, are ignored)
   if (length == 9U)
     rf_power = 255U;
-
-  // Current MMDVMHost, set power from MMDVM.ini
-  if (length >= 10U)
+  else
     rf_power = data[9U];
 
   freq_rx  = data[1U] << 0;
@@ -464,17 +375,7 @@ uint8_t CSerialPort::setFreq(const uint8_t* data, uint8_t length)
   freq_tx |= data[7U] << 16;
   freq_tx |= data[8U] << 24;
 
-  // New MMDVMHost, set POCSAG TX frequency
-  if (length >= 14U) {
-    pocsag_freq_tx  = data[10U] << 0;
-    pocsag_freq_tx |= data[11U] << 8;
-    pocsag_freq_tx |= data[12U] << 16;
-    pocsag_freq_tx |= data[13U] << 24;
-  }
-  else
-    pocsag_freq_tx = freq_tx;
-
-  return io.setFreq(freq_rx, freq_tx, rf_power, pocsag_freq_tx);
+  return io.setFreq(freq_rx, freq_tx, rf_power);
 }
 
 void CSerialPort::setMode(MMDVM_STATE modemState)
@@ -482,90 +383,6 @@ void CSerialPort::setMode(MMDVM_STATE modemState)
   switch (modemState) {
     case STATE_DMR:
       DEBUG1("Mode set to DMR");
-      dstarRX.reset();
-      ysfRX.reset();
-      p25RX.reset();
-      nxdnRX.reset();
-      m17RX.reset();
-      cwIdTX.reset();
-      break;
-    case STATE_DSTAR:
-      DEBUG1("Mode set to D-Star");
-#if defined(DUPLEX)
-      dmrIdleRX.reset();
-      dmrRX.reset();
-#endif
-      dmrDMORX.reset();
-      ysfRX.reset();
-      p25RX.reset();
-      nxdnRX.reset();
-      m17RX.reset();
-      cwIdTX.reset();
-      break;
-    case STATE_YSF:
-      DEBUG1("Mode set to System Fusion");
-#if defined(DUPLEX)
-      dmrIdleRX.reset();
-      dmrRX.reset();
-#endif
-      dmrDMORX.reset();
-      dstarRX.reset();
-      p25RX.reset();
-      nxdnRX.reset();
-      m17RX.reset();
-      cwIdTX.reset();
-      break;
-    case STATE_P25:
-      DEBUG1("Mode set to P25");
-#if defined(DUPLEX)
-      dmrIdleRX.reset();
-      dmrRX.reset();
-#endif
-      dmrDMORX.reset();
-      dstarRX.reset();
-      ysfRX.reset();
-      nxdnRX.reset();
-      m17RX.reset();
-      cwIdTX.reset();
-      break;
-    case STATE_NXDN:
-      DEBUG1("Mode set to NXDN");
-#if defined(DUPLEX)
-      dmrIdleRX.reset();
-      dmrRX.reset();
-#endif
-      dmrDMORX.reset();
-      dstarRX.reset();
-      ysfRX.reset();
-      p25RX.reset();
-      m17RX.reset();
-      cwIdTX.reset();
-      break;
-    case STATE_M17:
-      DEBUG1("Mode set to M17");
-#if defined(DUPLEX)
-      dmrIdleRX.reset();
-      dmrRX.reset();
-#endif
-      dmrDMORX.reset();
-      dstarRX.reset();
-      ysfRX.reset();
-      p25RX.reset();
-      nxdnRX.reset();
-      cwIdTX.reset();
-      break;
-    case STATE_POCSAG:
-      DEBUG1("Mode set to POCSAG");
-#if defined(DUPLEX)
-      dmrIdleRX.reset();
-      dmrRX.reset();
-#endif
-      dmrDMORX.reset();
-      dstarRX.reset();
-      ysfRX.reset();
-      p25RX.reset();
-      nxdnRX.reset();
-      m17RX.reset();
       cwIdTX.reset();
       break;
     default:
@@ -593,10 +410,23 @@ void CSerialPort::start()
 #endif
 }
 
+void CSerialPort::frameError()
+{
+  m_frameErrors++;
+  m_ptr = 0U;
+  m_len = 0U;
+}
+
 void CSerialPort::process()
 {
+  // N8: drop a half received frame after FRAME_TIMEOUT_TICKS (the original
+  // only recovered after five seconds without a status poll)
+  if (m_ptr != 0U && (io.getTicks() - m_lastByte) > FRAME_TIMEOUT_TICKS)
+    frameError();
+
   while (availableInt(1U)) {
     uint8_t c = readInt(1U);
+    m_lastByte = io.getTicks();
 
     if (m_ptr == 0U) {
       if (c == MMDVM_FRAME_START) {
@@ -610,7 +440,13 @@ void CSerialPort::process()
         m_len = 0U;
       }
     } else if (m_ptr == 1U) {
-      // Handle the frame length
+      // Handle the frame length; a frame has at least start, length and type.
+      // N8: shorter lengths made the original parser run through all 256
+      // buffer bytes before it found a "frame" again.
+      if (c < 3U) {
+        frameError();
+        continue;
+      }
       m_len = m_buffer[m_ptr] = c;
       m_ptr = 2U;
     } else {
@@ -629,6 +465,10 @@ void CSerialPort::process()
 
           case MMDVM_GET_VERSION:
             getVersion();
+            break;
+
+          case MMDVM_N8_INFO:
+            getN8Info();
             break;
 
           case MMDVM_SET_CONFIG:
@@ -658,8 +498,6 @@ void CSerialPort::process()
           case MMDVM_CAL_DATA:
             if (m_calState == STATE_DMRCAL || m_calState == STATE_DMRDMO1K) {
               err = calDMR.write(m_buffer + 3U, m_len - 3U);
-            } else if (m_calState == STATE_POCSAGCAL) {
-              err = pocsagTX.setCal(m_buffer + 3U, m_len - 3U);
             } else if (m_calState == STATE_RSSICAL || m_calState == STATE_INTCAL) {
               err = 0U;
             }
@@ -680,48 +518,6 @@ void CSerialPort::process()
             }
             if (err != 0U) {
               DEBUG2("Invalid CW Id data", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_DSTAR_HEADER:
-            if (m_dstarEnable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_DSTAR)
-                err = dstarTX.writeHeader(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_DSTAR);
-            } else {
-              DEBUG2("Received invalid D-Star header", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_DSTAR_DATA:
-            if (m_dstarEnable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_DSTAR)
-                err = dstarTX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_DSTAR);
-            } else {
-              DEBUG2("Received invalid D-Star data", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_DSTAR_EOT:
-            if (m_dstarEnable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_DSTAR)
-                err = dstarTX.writeEOT();
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_DSTAR);
-            } else {
-              DEBUG2("Received invalid D-Star EOT", err);
               sendNAK(err);
             }
             break;
@@ -811,134 +607,6 @@ void CSerialPort::process()
           #endif
             break;
 
-          case MMDVM_YSF_DATA:
-            if (m_ysfEnable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_YSF)
-                err = ysfTX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_YSF);
-            } else {
-              DEBUG2("Received invalid System Fusion data", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_P25_HDR:
-            if (m_p25Enable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_P25)
-                err = p25TX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_P25);
-            } else {
-              DEBUG2("Received invalid P25 header", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_P25_LDU:
-            if (m_p25Enable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_P25)
-                err = p25TX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_P25);
-            } else {
-              DEBUG2("Received invalid P25 LDU", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_NXDN_DATA:
-            if (m_nxdnEnable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_NXDN)
-                err = nxdnTX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_NXDN);
-            } else {
-              DEBUG2("Received invalid NXDN data", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_M17_LINK_SETUP:
-            if (m_m17Enable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_M17)
-                err = m17TX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_M17);
-            } else {
-              DEBUG2("Received invalid M17 link setup data", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_M17_STREAM:
-            if (m_m17Enable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_M17)
-                err = m17TX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_M17);
-            } else {
-              DEBUG2("Received invalid M17 stream data", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_M17_PACKET:
-            if (m_m17Enable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_M17)
-                err = m17TX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_M17);
-            } else {
-              DEBUG2("Received invalid M17 packet data", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_M17_EOT:
-            if (m_m17Enable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_M17)
-                err = m17TX.writeData(m_buffer + 3U, m_len - 3U);
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_M17);
-            } else {
-              DEBUG2("Received invalid M17 EOT", err);
-              sendNAK(err);
-            }
-            break;
-
-          case MMDVM_POCSAG_DATA:
-            if (m_pocsagEnable) {
-              if (m_modemState == STATE_IDLE || m_modemState == STATE_POCSAG) {
-                m_pocsag_state = true;
-                err = pocsagTX.writeData(m_buffer + 3U, m_len - 3U);
-              }
-            }
-            if (err == 0U) {
-              if (m_modemState == STATE_IDLE)
-                setMode(STATE_POCSAG);
-            } else {
-              DEBUG2("Received invalid POCSAG data", err);
-              sendNAK(err);
-            }
-            break;
-
           case MMDVM_TRANSPARENT:
           case MMDVM_QSO_INFO:
             // Do nothing on the MMDVM.
@@ -981,10 +649,6 @@ void CSerialPort::process()
         serial.writeSerialRpt(m_serial_buffer, m_serial_len);
 
       //  if the last 3 bytes are FF's then the screen is done sending data so send the m_serial_buffer to serial.writeSerialRpt()
-      //
-      //  TODO - BG5HHP
-      //   modem serial data repeat should be generic instead of coupling with the nextion protocol.
-      //
       m_serial_len = 0U;
       continue;
     }
@@ -1015,86 +679,6 @@ void CSerialPort::writeSerialRpt(const uint8_t* data, uint8_t length)
 }
 #endif
 
-
-void CSerialPort::writeDStarHeader(const uint8_t* header, uint8_t length)
-{
-  if (m_modemState != STATE_DSTAR && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_dstarEnable)
-    return;
-
-  uint8_t reply[50U];
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_DSTAR_HEADER;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = header[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeDStarData(const uint8_t* data, uint8_t length)
-{
-  if (m_modemState != STATE_DSTAR && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_dstarEnable)
-    return;
-
-  uint8_t reply[20U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_DSTAR_DATA;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = data[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeDStarLost()
-{
-  if (m_modemState != STATE_DSTAR && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_dstarEnable)
-    return;
-
-  uint8_t reply[3U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 3U;
-  reply[2U] = MMDVM_DSTAR_LOST;
-
-  writeInt(1U, reply, 3);
-}
-
-void CSerialPort::writeDStarEOT()
-{
-  if (m_modemState != STATE_DSTAR && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_dstarEnable)
-    return;
-
-  uint8_t reply[3U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 3U;
-  reply[2U] = MMDVM_DSTAR_EOT;
-
-  writeInt(1U, reply, 3);
-}
-
 void CSerialPort::writeDMRData(bool slot, const uint8_t* data, uint8_t length)
 {
   if (m_modemState != STATE_DMR && m_modemState != STATE_IDLE)
@@ -1102,6 +686,9 @@ void CSerialPort::writeDMRData(bool slot, const uint8_t* data, uint8_t length)
 
   if (!m_dmrEnable)
     return;
+
+  if (length > 36U)
+    length = 36U;
 
   uint8_t reply[40U];
 
@@ -1131,252 +718,6 @@ void CSerialPort::writeDMRLost(bool slot)
   reply[0U] = MMDVM_FRAME_START;
   reply[1U] = 3U;
   reply[2U] = slot ? MMDVM_DMR_LOST2 : MMDVM_DMR_LOST1;
-
-  writeInt(1U, reply, 3);
-}
-
-void CSerialPort::writeYSFData(const uint8_t* data, uint8_t length)
-{
-  if (m_modemState != STATE_YSF && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_ysfEnable)
-    return;
-
-  uint8_t reply[130U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_YSF_DATA;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = data[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeYSFLost()
-{
-  if (m_modemState != STATE_YSF && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_ysfEnable)
-    return;
-
-  uint8_t reply[3U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 3U;
-  reply[2U] = MMDVM_YSF_LOST;
-
-  writeInt(1U, reply, 3);
-}
-
-void CSerialPort::writeP25Hdr(const uint8_t* data, uint8_t length)
-{
-  if (m_modemState != STATE_P25 && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_p25Enable)
-    return;
-
-  uint8_t reply[120U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_P25_HDR;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = data[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeP25Ldu(const uint8_t* data, uint8_t length)
-{
-  if (m_modemState != STATE_P25 && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_p25Enable)
-    return;
-
-  uint8_t reply[250U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_P25_LDU;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = data[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeP25Lost()
-{
-  if (m_modemState != STATE_P25 && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_p25Enable)
-    return;
-
-  uint8_t reply[3U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 3U;
-  reply[2U] = MMDVM_P25_LOST;
-
-  writeInt(1U, reply, 3);
-}
-
-void CSerialPort::writeNXDNData(const uint8_t* data, uint8_t length)
-{
-  if (m_modemState != STATE_NXDN && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_nxdnEnable)
-    return;
-
-  uint8_t reply[130U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_NXDN_DATA;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = data[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeNXDNLost()
-{
-  if (m_modemState != STATE_NXDN && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_nxdnEnable)
-    return;
-
-  uint8_t reply[3U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 3U;
-  reply[2U] = MMDVM_NXDN_LOST;
-
-  writeInt(1U, reply, 3);
-}
-
-void CSerialPort::writeM17LinkSetup(const uint8_t* data, uint8_t length)
-{
-  if (m_modemState != STATE_M17 && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_m17Enable)
-    return;
-
-  uint8_t reply[130U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_M17_LINK_SETUP;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = data[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeM17Stream(const uint8_t* data, uint8_t length)
-{
-  if (m_modemState != STATE_M17 && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_m17Enable)
-    return;
-
-  uint8_t reply[130U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_M17_STREAM;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = data[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeM17Packet(const uint8_t* data, uint8_t length)
-{
-  if (m_modemState != STATE_M17 && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_m17Enable)
-    return;
-
-  uint8_t reply[130U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 0U;
-  reply[2U] = MMDVM_M17_PACKET;
-
-  uint8_t count = 3U;
-  for (uint8_t i = 0U; i < length; i++, count++)
-    reply[count] = data[i];
-
-  reply[1U] = count;
-
-  writeInt(1U, reply, count);
-}
-
-void CSerialPort::writeM17EOT()
-{
-  if (m_modemState != STATE_M17 && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_m17Enable)
-    return;
-
-  uint8_t reply[3U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 3U;
-  reply[2U] = MMDVM_M17_EOT;
-
-  writeInt(1U, reply, 3);
-}
-
-void CSerialPort::writeM17Lost()
-{
-  if (m_modemState != STATE_M17 && m_modemState != STATE_IDLE)
-    return;
-
-  if (!m_m17Enable)
-    return;
-
-  uint8_t reply[3U];
-
-  reply[0U] = MMDVM_FRAME_START;
-  reply[1U] = 3U;
-  reply[2U] = MMDVM_M17_LOST;
 
   writeInt(1U, reply, 3);
 }

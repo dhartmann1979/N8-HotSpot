@@ -2,6 +2,7 @@
  *   Copyright (C) 2015,2016,2020 by Jonathan Naylor G4KLX
  *   Copyright (C) 2016,2017,2018,2019,2020 by Andy Uribe CA6JAU
  *   Copyright (C) 2017 by Danilo DB4PLE
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (DMR only, RX drain loop, diagnostics)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -24,18 +25,16 @@
 
 uint32_t    m_frequency_rx;
 uint32_t    m_frequency_tx;
-uint32_t    m_pocsag_freq_tx;
 uint8_t     m_power;
 
 CIO::CIO():
 m_started(false),
-m_rxBuffer(1024U),
+m_rxBuffer(2048U),
 m_txBuffer(1024U),
-m_LoDevYSF(false),
 m_ledCount(0U),
-m_scanEnable(false),
-m_scanPauseCnt(0U),
-m_scanPos(0U),
+m_ticks(0U),
+m_tickCount(0U),
+m_uptime(0U),
 m_ledValue(true),
 m_watchdog(0U),
 m_int1counter(0U),
@@ -105,15 +104,14 @@ void CIO::selfTest()
 void CIO::process()
 {
   uint8_t bit;
-  uint32_t scantime;
-  uint8_t  control;
+  uint8_t control;
 
   m_ledCount++;
 
   if (m_started) {
-    // Two seconds timeout
+    // Host watchdog: two seconds without a status poll -> idle (stops TX)
     if (m_watchdog >= 19200U) {
-      if (m_modemState == STATE_DSTAR || m_modemState == STATE_DMR || m_modemState == STATE_YSF || m_modemState == STATE_P25 || m_modemState == STATE_NXDN || m_modemState == STATE_M17) {
+      if (m_modemState == STATE_DMR) {
         m_modemState = STATE_IDLE;
         setMode(m_modemState);
       }
@@ -158,123 +156,40 @@ void CIO::process()
     if(m_cwid_state) { // check for CW ID end of transmission
       m_cwid_state = false;
       // Restoring previous mode
-      if (m_TotalModes)
-        io.ifConf(m_modemState_prev, true);
-    }
-    if(m_pocsag_state) { // check for POCSAG end of transmission
-      m_pocsag_state = false;
-      // Restoring previous mode
-      if (m_TotalModes)
-        io.ifConf(m_modemState_prev, true);
+      io.ifConf(m_modemState_prev, true);
     }
     setRX(false);
   }
 
-  if(m_modemState_prev == STATE_DSTAR)
-    scantime = SCAN_TIME;
-  else if(m_modemState_prev == STATE_DMR)
-    scantime = SCAN_TIME * 2U;
-  else if(m_modemState_prev == STATE_YSF)
-    scantime = SCAN_TIME;
-  else if(m_modemState_prev == STATE_P25)
-    scantime = SCAN_TIME;
-  else if(m_modemState_prev == STATE_NXDN)
-    scantime = SCAN_TIME;
-  else if(m_modemState_prev == STATE_M17)
-    scantime = SCAN_TIME;
-  else
-    scantime = SCAN_TIME;
-
-  if(m_modeTimerCnt >= scantime) {
-    m_modeTimerCnt = 0U;
-    if( (m_modemState == STATE_IDLE) && (m_scanPauseCnt == 0U) && m_scanEnable && !m_cwid_state && !m_pocsag_state) {
-      m_scanPos = (m_scanPos + 1U) % m_TotalModes;
-      #if !defined(QUIET_MODE_LEDS)
-      setMode(m_Modes[m_scanPos]);
-      #endif
-      io.ifConf(m_Modes[m_scanPos], true);
-    }
+  if (m_modemState_prev != STATE_DMR) {
+    // nothing listens: just drop what the interrupt collected
+    while (m_rxBuffer.get(bit, control))
+      ;
+    return;
   }
 
-  if (m_rxBuffer.getData() >= 1U) {
-    m_rxBuffer.get(bit, control);
+  // N8: drain up to RX_BITS_PER_LOOP bits per pass instead of a single bit
+  for (uint8_t n = 0U; n < RX_BITS_PER_LOOP; n++) {
+    if (!m_rxBuffer.get(bit, control))
+      break;
 
-    switch (m_modemState_prev) {
-      case STATE_DSTAR:
-        dstarRX.databit(bit);
-        break;
-      case STATE_DMR:
 #if defined(DUPLEX)
-        if (m_duplex) {
-          if (m_tx)
-            dmrRX.databit(bit, control);
-          else
-            dmrIdleRX.databit(bit);
-        } else
-          dmrDMORX.databit(bit);
+    if (m_duplex) {
+      if (m_tx)
+        dmrRX.databit(bit, control);
+      else
+        dmrIdleRX.databit(bit);
+    } else
+      dmrDMORX.databit(bit);
 #else
-        dmrDMORX.databit(bit);
+    dmrDMORX.databit(bit);
 #endif
-        break;
-      case STATE_YSF:
-        ysfRX.databit(bit);
-        break;
-      case STATE_P25:
-        p25RX.databit(bit);
-        break;
-      case STATE_NXDN:
-        nxdnRX.databit(bit);
-        break;
-      case STATE_M17:
-        m17RX.databit(bit);
-        break;
-      default:
-        break;
-    }
-
   }
 }
 
 void CIO::start()
 {
-  m_TotalModes = 0U;
-
-  if(m_dstarEnable) {
-    m_Modes[m_TotalModes] = STATE_DSTAR;
-    m_TotalModes++;
-  }
-  if(m_dmrEnable) {
-    m_Modes[m_TotalModes] = STATE_DMR;
-    m_TotalModes++;
-  }
-  if(m_ysfEnable) {
-    m_Modes[m_TotalModes] = STATE_YSF;
-    m_TotalModes++;
-  }
-  if(m_p25Enable) {
-    m_Modes[m_TotalModes] = STATE_P25;
-    m_TotalModes++;
-  }
-  if(m_nxdnEnable) {
-    m_Modes[m_TotalModes] = STATE_NXDN;
-    m_TotalModes++;
-  }
-  if(m_m17Enable) {
-    m_Modes[m_TotalModes] = STATE_M17;
-    m_TotalModes++;
-  }
-
-#if defined(ENABLE_SCAN_MODE)
-  if(m_TotalModes > 1U)
-    m_scanEnable = true;
-  else {
-    m_scanEnable = false;
-    setMode(m_modemState);
-  }
-#else
-  m_scanEnable = false;
   setMode(m_modemState);
-#endif
 
   if (m_started)
     return;
@@ -318,6 +233,36 @@ bool CIO::hasRXOverflow()
   return m_rxBuffer.hasOverflowed();
 }
 
+uint16_t CIO::getRXOverflows() const
+{
+  return m_rxBuffer.getOverflows();
+}
+
+uint16_t CIO::getTXOverflows() const
+{
+  return m_txBuffer.getOverflows();
+}
+
+uint32_t CIO::getUptime() const
+{
+  return m_uptime;
+}
+
+uint32_t CIO::getTicks() const
+{
+  return m_tickCount;      // a single aligned 32 bit read is atomic on Cortex-M3
+}
+
+// called from the bit clock interrupt (9600 times per second)
+void CIO::tick()
+{
+  m_tickCount++;
+  if (++m_ticks >= 9600U) {
+    m_ticks = 0U;
+    m_uptime++;
+  }
+}
+
 #if defined(ZUMSPOT_ADF7021) || defined(LONESTAR_USB) || defined(SKYBRIDGE_HS)
 void CIO::checkBand(uint32_t frequency_rx, uint32_t frequency_tx) {
   if (!(io.hasSingleADF7021())) {
@@ -359,34 +304,32 @@ uint8_t CIO::checkZUMspot(uint32_t frequency_rx, uint32_t frequency_tx) {
 }
 #endif
 
-uint8_t CIO::setFreq(uint32_t frequency_rx, uint32_t frequency_tx, uint8_t rf_power, uint32_t pocsag_freq_tx)
+static bool inBand(uint32_t f)
 {
-  // Configure power level
-  setPower(rf_power);
+  return ((f >= VHF1_MIN) && (f < VHF1_MAX)) || ((f >= UHF1_MIN) && (f < UHF1_MAX)) ||
+         ((f >= VHF2_MIN) && (f < VHF2_MAX)) || ((f >= UHF2_MIN) && (f < UHF2_MAX));
+}
 
+static bool isBanned(uint32_t f)
+{
+  return ((f >= BAN1_MIN) && (f <= BAN1_MAX)) || ((f >= BAN2_MIN) && (f <= BAN2_MAX));
+}
+
+uint8_t CIO::setFreq(uint32_t frequency_rx, uint32_t frequency_tx, uint8_t rf_power)
+{
 #if !defined(DISABLE_FREQ_CHECK)
-  // Check frequency ranges
-  if( !( ((frequency_rx >= VHF1_MIN)&&(frequency_rx < VHF1_MAX)) || ((frequency_tx >= VHF1_MIN)&&(frequency_tx < VHF1_MAX)) || \
-  ((frequency_rx >= UHF1_MIN)&&(frequency_rx < UHF1_MAX)) || ((frequency_tx >= UHF1_MIN)&&(frequency_tx < UHF1_MAX)) || \
-  ((frequency_rx >= VHF2_MIN)&&(frequency_rx < VHF2_MAX)) || ((frequency_tx >= VHF2_MIN)&&(frequency_tx < VHF2_MAX)) || \
-  ((frequency_rx >= UHF2_MIN)&&(frequency_rx < UHF2_MAX)) || ((frequency_tx >= UHF2_MIN)&&(frequency_tx < UHF2_MAX)) ) )
-    return 4U;
-
-  if( !( ((pocsag_freq_tx >= VHF1_MIN)&&(pocsag_freq_tx < VHF1_MAX)) || \
-  ((pocsag_freq_tx >= UHF1_MIN)&&(pocsag_freq_tx < UHF1_MAX)) || \
-  ((pocsag_freq_tx >= VHF2_MIN)&&(pocsag_freq_tx < VHF2_MAX)) || \
-  ((pocsag_freq_tx >= UHF2_MIN)&&(pocsag_freq_tx < UHF2_MAX)) ) )
+  // N8: both frequencies must be inside a supported band (the original
+  // accepted the pair as soon as one of them was valid)
+  if (!inBand(frequency_rx) || !inBand(frequency_tx))
     return 4U;
 #endif
 
-#if !defined(DISABLE_FREQ_BAN)
-  // Check banned frequency ranges
-  if( ((frequency_rx >= BAN1_MIN)&&(frequency_rx <= BAN1_MAX)) || ((frequency_tx >= BAN1_MIN)&&(frequency_tx <= BAN1_MAX)) || \
-  ((frequency_rx >= BAN2_MIN)&&(frequency_rx <= BAN2_MAX)) || ((frequency_tx >= BAN2_MIN)&&(frequency_tx <= BAN2_MAX)) )
+  if (!dividerOK(frequency_rx) || !dividerOK(frequency_tx))
     return 4U;
 
-  if( ((pocsag_freq_tx >= BAN1_MIN)&&(pocsag_freq_tx <= BAN1_MAX)) || \
-  ((pocsag_freq_tx >= BAN2_MIN)&&(pocsag_freq_tx <= BAN2_MAX)) )
+#if !defined(DISABLE_FREQ_BAN)
+  // Check banned frequency ranges (satellite sub-bands)
+  if (isBanned(frequency_rx) || isBanned(frequency_tx))
     return 4U;
 #endif
 
@@ -397,76 +340,27 @@ uint8_t CIO::setFreq(uint32_t frequency_rx, uint32_t frequency_tx, uint8_t rf_po
   }
 #endif
 
+  // N8: only change the power once the frequencies were accepted
+  setPower(rf_power);
+
   // Configure frequency
   m_frequency_rx = frequency_rx;
   m_frequency_tx = frequency_tx;
-  m_pocsag_freq_tx = pocsag_freq_tx;
 
   return 0U;
 }
 
 void CIO::setMode(MMDVM_STATE modemState)
 {
-#if defined(USE_ALTERNATE_POCSAG_LEDS)
-  if (modemState != STATE_POCSAG) {
-#endif
-    DSTAR_pin(modemState  == STATE_DSTAR);
-    DMR_pin(modemState    == STATE_DMR);
-#if defined(USE_ALTERNATE_POCSAG_LEDS)
-  }
-#endif
-#if defined(USE_ALTERNATE_NXDN_LEDS)
-  if (modemState != STATE_NXDN) {
-#endif
-    YSF_pin(modemState    == STATE_YSF);
-    P25_pin(modemState    == STATE_P25);
-#if defined(USE_ALTERNATE_NXDN_LEDS)
-  }
-#endif
-#if defined(USE_ALTERNATE_M17_LEDS)
-  if (modemState != STATE_M17) {
-#endif
-    YSF_pin(modemState    == STATE_YSF);
-    P25_pin(modemState    == STATE_P25);
-#if defined(USE_ALTERNATE_M17_LEDS)
-  }
-#endif
-#if defined(USE_ALTERNATE_NXDN_LEDS)
-  if (modemState != STATE_YSF && modemState != STATE_P25) {
-#endif
-    NXDN_pin(modemState   == STATE_NXDN);
-#if defined(USE_ALTERNATE_NXDN_LEDS)
-  }
-#endif
-#if defined(USE_ALTERNATE_POCSAG_LEDS)
-  if (modemState != STATE_DSTAR && modemState != STATE_DMR) {
-#endif
-    POCSAG_pin(modemState == STATE_POCSAG);
-#if defined(USE_ALTERNATE_POCSAG_LEDS)
-  }
-#endif
-#if defined(USE_ALTERNATE_M17_LEDS)
-  if (modemState != STATE_DSTAR && modemState != STATE_P25) {
-#endif
-    M17_pin(modemState   == STATE_M17);
-#if defined(USE_ALTERNATE_M17_LEDS)
-  }
-#endif
+  DMR_pin(modemState == STATE_DMR);
 }
 
 void CIO::setDecode(bool dcd)
 {
-  if (dcd != m_dcd) {
-    m_scanPauseCnt = 1U;
+  if (dcd != m_dcd)
     COS_pin(dcd ? true : false);
-  }
 
   m_dcd = dcd;
-}
-
-void CIO::setLoDevYSF(bool on)
-{
-  m_LoDevYSF = on;
 }
 
 void CIO::resetWatchdog()

@@ -1,6 +1,7 @@
 /*
  *   Copyright (C) 2017,2018,2019,2020 by Andy Uribe CA6JAU
  *   Copyright (C) 2020,2021 by Jonathan Naylor G4KLX
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -23,10 +24,12 @@
 #include "Config.h"
 #include "ADF7021.h"
 
+// Base version of MMDVM_HS this fork started from, then the N8-DMR-Modem version
 #define VER_MAJOR       "1"
 #define VER_MINOR       "6"
 #define VER_REV         "0"
-#define VERSION_DATE    "20210919"
+#define N8_VERSION      "1.0.0"
+#define VERSION_DATE    "20261129"
 
 #if defined(ZUMSPOT_ADF7021)
 #define BOARD_INFO      "ZUMspot"
@@ -67,21 +70,13 @@
 #define RF_DUAL         ""
 #endif
 
-#define FW_VERSION      "v" VER_MAJOR "." VER_MINOR "." VER_REV " " VERSION_DATE
+#define FW_VERSION      "v" VER_MAJOR "." VER_MINOR "." VER_REV "-N8." N8_VERSION " " VERSION_DATE
 
-#define DESCRIPTION     BOARD_INFO "-" FW_VERSION " " TCXO_FREQ "MHz " RF_DUAL RF_CHIP " FW by CA6JAU"
+// The board name stays in front: hosts (also MMDVMHost) detect the HS family by it
+#define DESCRIPTION     BOARD_INFO "-" FW_VERSION " " TCXO_FREQ "MHz " RF_DUAL RF_CHIP " N8-DMR-Modem (MMDVM_HS by CA6JAU)"
 
-#if defined(MADEBYMAKEFILE)
-#include "GitVersion.h"
-#endif
-
-#if defined(GITVERSION)
-#define concat(a, b) a " GitID #" b ""
-const char HARDWARE[] = concat(DESCRIPTION, GITVERSION);
-#else
-#define concat(a, b, c) a " (Build: " b " " c ")"
-const char HARDWARE[] = concat(DESCRIPTION, __TIME__, __DATE__);
-#endif
+// N8: no build time or git id in the string, so every build of the same
+// source gives the same binary (checked with sha256 before flashing)
+const char HARDWARE[] = DESCRIPTION;
 
 #endif
-

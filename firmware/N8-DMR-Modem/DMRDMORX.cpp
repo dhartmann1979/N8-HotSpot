@@ -1,6 +1,7 @@
 /*
  *   Copyright (C) 2009-2016 by Jonathan Naylor G4KLX
  *   Copyright (C) 2016,2017,2018 by Andy Uribe CA6JAU
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -200,8 +201,8 @@ void CDMRDMORX::databit(bool bit)
 
 void CDMRDMORX::correlateSync()
 {
-  if ( (countBits64((m_patternBuffer & DMR_SYNC_BITS_MASK) ^ DMR_MS_DATA_SYNC_BITS) <= MAX_SYNC_BYTES_ERRS) || \
-    (countBits64((m_patternBuffer & DMR_SYNC_BITS_MASK) ^ DMR_S2_DATA_SYNC_BITS) <= MAX_SYNC_BYTES_ERRS) ) {
+  if ( (syncMatch48(m_patternBuffer, DMR_MS_DATA_SYNC_BITS, MAX_SYNC_BYTES_ERRS)) || \
+    (syncMatch48(m_patternBuffer, DMR_S2_DATA_SYNC_BITS, MAX_SYNC_BYTES_ERRS)) ) {
     m_control = CONTROL_DATA;
     m_syncPtr = m_dataPtr;
 
@@ -215,8 +216,8 @@ void CDMRDMORX::correlateSync()
 
     m_modeTimerCnt = 0;
     //DEBUG4("SYNC MS Data found pos/start/end:", m_dataPtr, m_startPtr, m_endPtr);
-  } else if ( (countBits64((m_patternBuffer & DMR_SYNC_BITS_MASK) ^ DMR_MS_VOICE_SYNC_BITS) <= MAX_SYNC_BYTES_ERRS) || \
-    (countBits64((m_patternBuffer & DMR_SYNC_BITS_MASK) ^ DMR_S2_VOICE_SYNC_BITS) <= MAX_SYNC_BYTES_ERRS) ) {
+  } else if ( (syncMatch48(m_patternBuffer, DMR_MS_VOICE_SYNC_BITS, MAX_SYNC_BYTES_ERRS)) || \
+    (syncMatch48(m_patternBuffer, DMR_S2_VOICE_SYNC_BITS, MAX_SYNC_BYTES_ERRS)) ) {
     m_control  = CONTROL_VOICE;
     m_syncPtr  = m_dataPtr;
 

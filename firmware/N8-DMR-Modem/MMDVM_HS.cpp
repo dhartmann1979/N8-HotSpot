@@ -4,6 +4,7 @@
  *   Copyright (C) 2016 by Colin Durbridge G4EML
  *   Copyright (C) 2016,2017,2018,2019 by Andy Uribe CA6JAU
  *   Copyright (C) 2019 by Florian Wolters DF2ET
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (DMR only, hardware watchdog)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -22,7 +23,7 @@
 
 #include "Config.h"
 
-#if defined(STM32F10X_MD) || defined(STM32F4XX) || defined(STM32F7XX)
+#if defined(STM32F10X_MD)
 
 #include "Globals.h"
 
@@ -32,27 +33,19 @@ MMDVM_STATE m_calState = STATE_IDLE;
 MMDVM_STATE m_modemState_prev = STATE_IDLE;
 
 bool m_cwid_state = false;
-bool m_pocsag_state = false;
+
+uint8_t m_resetCause = 0U;
 
 uint8_t m_cwIdTXLevel = 30;
 
 uint32_t m_modeTimerCnt;
 
-bool m_dstarEnable  = true;
 bool m_dmrEnable    = true;
-bool m_ysfEnable    = true;
-bool m_p25Enable    = true;
-bool m_nxdnEnable   = true;
-bool m_m17Enable    = true;
-bool m_pocsagEnable = true;
 
 bool m_duplex = false;
 
 bool m_tx  = false;
 bool m_dcd = false;
-
-CDStarRX   dstarRX;
-CDStarTX   dstarTX;
 
 uint8_t    m_control;
 
@@ -64,20 +57,6 @@ CDMRTX     dmrTX;
 
 CDMRDMORX  dmrDMORX;
 CDMRDMOTX  dmrDMOTX;
-
-CYSFRX     ysfRX;
-CYSFTX     ysfTX;
-
-CP25RX     p25RX;
-CP25TX     p25TX;
-
-CM17RX     m17RX;
-CM17TX     m17TX;
-
-CNXDNRX    nxdnRX;
-CNXDNTX    nxdnTX;
-
-CPOCSAGTX  pocsagTX;
 
 CCalDMR    calDMR;
 
@@ -94,21 +73,66 @@ CIO io;
 CI2CHost i2c;
 #endif
 
+// N8: remember why we started, then clear the flags
+static void readResetCause()
+{
+  uint32_t csr = RCC->CSR;
+
+  if (csr & RCC_CSR_IWDGRSTF)
+    m_resetCause = 2U;
+  else if (csr & RCC_CSR_WWDGRSTF)
+    m_resetCause = 5U;
+  else if (csr & RCC_CSR_SFTRSTF)
+    m_resetCause = 3U;
+  else if (csr & RCC_CSR_LPWRRSTF)
+    m_resetCause = 4U;
+  else if (csr & RCC_CSR_PORRSTF)
+    m_resetCause = 0U;
+  else if (csr & RCC_CSR_PINRSTF)
+    m_resetCause = 1U;
+
+  RCC->CSR |= RCC_CSR_RMVF;
+}
+
+#if defined(N8_IWDG)
+// N8: independent watchdog. The LSI runs at roughly 40 kHz (30..60 kHz),
+// prescaler 32 and reload 2500 give about two seconds (1.3..2.7 s). A hang
+// anywhere (e.g. waiting for a dead ADF7021 clock) resets the MCU instead
+// of leaving a hotspot that neither receives nor answers the host.
+static void startWatchdog()
+{
+  IWDG->KR  = 0x5555U;   // unlock PR and RLR
+  IWDG->PR  = 0x03U;     // /32
+  IWDG->RLR = 2500U;
+  IWDG->KR  = 0xAAAAU;   // reload
+  IWDG->KR  = 0xCCCCU;   // start
+}
+
+static inline void feedWatchdog()
+{
+  IWDG->KR = 0xAAAAU;
+}
+#else
+static void startWatchdog() {}
+static inline void feedWatchdog() {}
+#endif
+
 void setup()
 {
+  readResetCause();
   serial.start();
+  startWatchdog();
 }
 
 void loop()
 {
+  feedWatchdog();
+
   io.process();
-  
+
   serial.process();
 
   // The following is for transmitting
-  if (m_dstarEnable && m_modemState == STATE_DSTAR)
-    dstarTX.process();
-
   if (m_dmrEnable && m_modemState == STATE_DMR && m_calState == STATE_IDLE) {
 #if defined(DUPLEX)
     if (m_duplex)
@@ -119,21 +143,6 @@ void loop()
     dmrDMOTX.process();
 #endif
   }
-  
-  if (m_ysfEnable && m_modemState == STATE_YSF)
-    ysfTX.process();
-
-  if (m_p25Enable && m_modemState == STATE_P25)
-    p25TX.process();
-
-  if (m_nxdnEnable && m_modemState == STATE_NXDN)
-    nxdnTX.process();
-
-  if (m_m17Enable && m_modemState == STATE_M17)
-    m17TX.process();
-
-  if (m_pocsagEnable && (m_modemState == STATE_POCSAG || pocsagTX.busy()))
-    pocsagTX.process();
 
   if (m_calState == STATE_DMRCAL || m_calState == STATE_DMRDMO1K || m_calState == STATE_INTCAL)
     calDMR.process();

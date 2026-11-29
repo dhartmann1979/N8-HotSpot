@@ -1,6 +1,7 @@
 /*
  *   Copyright (C) 2016 by Jim McLaughlin KI6ZUM
  *   Copyright (C) 2016,2017,2018,2019 by Andy Uribe CA6JAU
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -114,7 +115,7 @@ void TXSerialFlush1()
 
 uint8_t TXSerialfifoput1(uint8_t next)
 {
-  if (TXSerialfifolevel1() < TX_SERIAL_FIFO_SIZE) {
+  if (TXSerialfifolevel1() < (TX_SERIAL_FIFO_SIZE - 1U)) {
     TXSerialfifo1[TXSerialfifohead1] = next;
 
     TXSerialfifohead1++;
@@ -136,7 +137,7 @@ void USART1_IRQHandler()
   if (USART_GetITStatus(USART1, USART_IT_RXNE)) {
     c = (uint8_t) USART_ReceiveData(USART1);
 
-    if (RXSerialfifolevel1() < RX_SERIAL_FIFO_SIZE) {
+    if (RXSerialfifolevel1() < (RX_SERIAL_FIFO_SIZE - 1U)) {
       RXSerialfifo1[RXSerialfifohead1] = c;
 
       RXSerialfifohead1++;
@@ -234,11 +235,26 @@ uint8_t ReadUSART1()
   return data_c;
 }
 
+// N8: a frame is either queued completely or not at all. The original code
+// queued as many bytes as fitted, the host then saw a torn frame and lost
+// the following frames as well while it searched for the next start byte.
 void WriteUSART1(const uint8_t* data, uint16_t length)
 {
+  if (length > (TX_SERIAL_FIFO_SIZE - 1U))
+    return;
+
+  USART_ITConfig(USART1, USART_IT_TXE, ENABLE);
+
+  // wait a few milliseconds at most for the interrupt to make room
+  for (uint32_t w = 0U; (TX_SERIAL_FIFO_SIZE - 1U - TXSerialfifolevel1()) < length && w < 20000U; w++)
+    asm volatile ("nop");
+
+  if ((TX_SERIAL_FIFO_SIZE - 1U - TXSerialfifolevel1()) < length)
+    return;
+
   for (uint16_t i = 0U; i < length; i++)
     TXSerialfifoput1(data[i]);
-    
+
   USART_ITConfig(USART1, USART_IT_TXE, ENABLE);
 }
 
@@ -309,7 +325,7 @@ void TXSerialFlush2()
 
 uint8_t TXSerialfifoput2(uint8_t next)
 {
-  if (TXSerialfifolevel2() < TX_SERIAL_FIFO_SIZE) {
+  if (TXSerialfifolevel2() < (TX_SERIAL_FIFO_SIZE - 1U)) {
     TXSerialfifo2[TXSerialfifohead2] = next;
 
     TXSerialfifohead2++;
@@ -331,7 +347,7 @@ void USART2_IRQHandler()
   if (USART_GetITStatus(USART2, USART_IT_RXNE)) {
     c = (uint8_t) USART_ReceiveData(USART2);
 
-    if (RXSerialfifolevel2() < RX_SERIAL_FIFO_SIZE) {
+    if (RXSerialfifolevel2() < (RX_SERIAL_FIFO_SIZE - 1U)) {
       RXSerialfifo2[RXSerialfifohead2] = c;
 
       RXSerialfifohead2++;

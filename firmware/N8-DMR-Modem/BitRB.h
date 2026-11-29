@@ -2,6 +2,7 @@
 Serial fifo control - Copyright (C) KI6ZUM 2015
 Copyright (C) 2015,2016 by Jonathan Naylor G4KLX
 Copyright (C) 2016,2017 by Andy Uribe CA6JAU
+Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  
 This library is free software; you can redistribute it and/or
 modify it under the terms of the GNU Library General Public
@@ -46,14 +47,16 @@ public:
 
   bool hasOverflowed();
 
+  uint16_t getOverflows() const;
+
 private:
   uint16_t           m_length;
   volatile uint8_t*  m_bits;
   volatile uint8_t*  m_control;
   volatile uint16_t  m_head;
   volatile uint16_t  m_tail;
-  volatile bool      m_full;
-  bool               m_overflow;
+  volatile bool      m_overflow;
+  volatile uint16_t  m_overflows;
 };
 
 #endif

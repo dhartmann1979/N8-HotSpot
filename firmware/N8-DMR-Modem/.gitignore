@@ -1,8 +1,7 @@
-
 *.o
-
 bin/
-
-GitVersion\.h
-
+obj_f1/
+GitVersion.h
 .vscode/
+STM32F10X_Lib/
+Config.h

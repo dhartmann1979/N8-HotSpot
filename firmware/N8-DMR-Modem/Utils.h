@@ -1,6 +1,7 @@
 /*
  *   Copyright (C) 2015,2016,2020 by Jonathan Naylor G4KLX
  *   Copyright (C) 2017 by Andy Uribe CA6JAU
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -39,6 +40,8 @@ uint8_t countBits16(uint16_t bits);
 uint8_t countBits32(uint32_t bits);
 
 uint8_t countBits64(uint64_t bits);
+
+#include "N8Math.h"
 
 #if defined(ENABLE_DEBUG)
 uint8_t *i2str(uint8_t *dest, uint32_t n, int32_t x);

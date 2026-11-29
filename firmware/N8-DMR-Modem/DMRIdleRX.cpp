@@ -1,6 +1,7 @@
 /*
  *   Copyright (C) 2009-2017 by Jonathan Naylor G4KLX
  *   Copyright (C) 2017,2018 by Andy Uribe CA6JAU
+ *   Copyright (C) 2026 N8-DMR-Modem contributors (modified, see firmware/README.md)
  *
  *   This program is free software; you can redistribute it and/or modify
  *   it under the terms of the GNU General Public License as published by
@@ -61,7 +62,7 @@ void CDMRIdleRX::databit(bool bit)
   if (bit)
     m_patternBuffer |= 0x01U;
 
-  if (countBits64((m_patternBuffer & DMR_SYNC_BITS_MASK) ^ DMR_MS_DATA_SYNC_BITS) <= MAX_SYNC_BYTES_ERRS) {
+  if (syncMatch48(m_patternBuffer, DMR_MS_DATA_SYNC_BITS, MAX_SYNC_BYTES_ERRS)) {
     m_endPtr = m_dataPtr + DMR_SLOT_TYPE_LENGTH_BITS / 2U + DMR_INFO_LENGTH_BITS / 2U;
     if (m_endPtr >= DMR_IDLE_LENGTH_BITS)
       m_endPtr -= DMR_IDLE_LENGTH_BITS;
