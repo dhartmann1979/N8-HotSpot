@@ -276,7 +276,7 @@ N8Kit.i18n.add({
         'Comment': 'Kommentar', 'Beacon the hotspot': 'Hotspot-Position senden', 'Gate radio positions (D-APRS)': 'Positionen der Funkgeräte weiterleiten (D-APRS)',
         'Positions that radios send over DMR, with the callsign from the ID list': 'Positionen, die Funkgeräte über DMR senden, mit dem Rufzeichen aus der ID-Liste', 'SSID for radios': 'SSID für Funkgeräte',
         'Talker alias': 'Talker Alias', 'GPS position': 'GPS-Position',
-        'Releasing the modem port': 'Modem-Port wird freigegeben', 'Writing': 'Schreiben', 'Verifying': 'Prüfen', 'Done': 'Fertig', 'Waiting for the modem with the new firmware': 'Warte auf das Modem mit der neuen Firmware',
+        'Releasing the modem port': 'Modem-Port wird freigegeben', 'The radio service n8radio is not running – the port is free': 'Der Funkdienst n8radio läuft nicht – der Port ist frei', 'Written and verified. The radio service n8radio is stopped – start it (System → Services) so the modem is used again.': 'Geschrieben und geprüft. Der Funkdienst n8radio ist gestoppt – bitte starten (System → Dienste), damit das Modem wieder genutzt wird.', 'Writing': 'Schreiben', 'Verifying': 'Prüfen', 'Done': 'Fertig', 'Waiting for the modem with the new firmware': 'Warte auf das Modem mit der neuen Firmware',
         'Way to the bootloader': 'Weg in den Bootloader',
         'For serial boards (hats on the Pi and boards on a serial adapter) – like WPSD and Pi-Star with stm32flash. USB boards with bootloader use dfu-util instead.':
             'Für serielle Boards (Hats auf dem Pi und Boards an einem Seriell-Adapter) – wie bei WPSD und Pi-Star mit stm32flash. USB-Boards mit Bootloader nutzen stattdessen dfu-util.',

@@ -4,6 +4,14 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.1.2] – 2026-11-29
+
+### 🩹 Modem-Firmware schreiben bei gestopptem Funkdienst
+
+- **Firmware schreiben** brach bei 1 % mit „[Errno 2] No such file or directory“ ab, wenn der Funkdienst n8radio gestoppt war:
+  Der Hotspot wollte den Modem-Port bei n8radio freigeben und fand dessen Socket nicht. Jetzt gilt der Port dann als frei, die
+  Firmware wird geschrieben, und am Ende steht der Hinweis, n8radio wieder zu starten.
+
 ## [2.1.1] – 2026-11-29
 
 ### 🩹 Umstieg von 1.x, Update-Meldung, Live-Daten, Modem-Suche

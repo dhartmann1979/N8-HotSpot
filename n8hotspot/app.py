@@ -1465,7 +1465,7 @@ async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str,
             ctx.flash.setdefault("log", []).append(f"{time.strftime('%H:%M:%S')} {step}") if step != ctx.flash.get("step") else None
             loop.call_soon_threadsafe(lambda: _flash_event(step=step, progress=round(frac, 3)))
 
-    released = False
+    released = radio_down = False
     try:
         progress("Releasing the modem port", 0.01)
         if DEMO:
@@ -1474,8 +1474,14 @@ async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str,
             ctx.n8._hold("mmdvmhost.service", "stop")
             await svc_ctl("mmdvmhost", "stop")
         else:
-            await ctx.radio.request("modem.release", {}, 10)
-        released = True
+            try:
+                await ctx.radio.request("modem.release", {}, 10)
+            except (FileNotFoundError, ConnectionRefusedError):
+                # n8radio is stopped (no socket): nobody holds the port, write anyway
+                # (was "[Errno 2] No such file or directory" and nothing written)
+                radio_down = True
+                progress("The radio service n8radio is not running – the port is free", 0.01)
+        released = not radio_down
         await asyncio.sleep(0.5)
         if DEMO:
             for i in range(41):
@@ -1498,7 +1504,7 @@ async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str,
             else:
                 await ctx.radio.request("modem.resume", {}, 10)
         seen = ""
-        for _ in range(180 if how["method"] == "manual" and method != "usb" else 30):
+        for _ in range(0 if radio_down else 180 if how["method"] == "manual" and method != "usb" else 30):
             await asyncio.sleep(0.5)
             if DEMO:
                 seen = info.get("description") or ""
@@ -1514,7 +1520,11 @@ async def _flash_job(image: bytes, method: str, label: str, who: str, ip: str,
                 seen = m["description"]
                 break
         result["modem"] = seen
-        if not seen:
+        if radio_down:
+            _flash_event(state="warning", result=result,
+                         step="Written and verified. The radio service n8radio is stopped – start it (System → Services) "
+                              "so the modem is used again.")
+        elif not seen:
             _flash_event(state="warning", result=result,
                          step="Written and verified, but the modem does not answer yet – check the settings (port, speed) "
                               "or power the hotspot off and on once.")
