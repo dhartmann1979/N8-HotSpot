@@ -99,6 +99,7 @@ class ModemSim:
         self.capacity = 10
         self.tx = False
         self.cal_tx = False
+        self.afc = 0                    # Hz: >0 imitates firmware with AFC that decodes over this tuning error
         self.mute = False               # simulate a dead modem
         self.uptime0 = time.time()
         self.commands: List[int] = []
@@ -231,7 +232,10 @@ class ModemSim:
         """Bit error probability from the tuning error (a smooth bowl, 0.2 % at the right offset)."""
         if not self.nominal:
             return 0.0
-        return min(0.2, 0.002 + (self.tuning_error() / 1800.0) ** 2)
+        err = self.tuning_error()
+        if self.afc and err <= self.afc:
+            return 0.016 + 0.024 * err / self.afc       # flat 1.6–4 %, as seen with an MMDVM_HS_Hat on WPSD firmware
+        return min(0.2, 0.002 + (err / 1800.0) ** 2)
 
     def rssi_for_offset(self) -> int:
         """Raw RSSI (= -dBm) from the tuning error: the IF filter attenuates a mistuned signal."""
@@ -241,7 +245,7 @@ class ModemSim:
                    errors: bool = True) -> None:
         cmd = P.DMR_DATA2 if slot == 2 else P.DMR_DATA1
         for ctrl, data in bursts:
-            if errors and self.tuning_error() > self.DECODE_LIMIT:
+            if errors and self.tuning_error() > max(self.DECODE_LIMIT, self.afc):
                 await asyncio.sleep(0.06)       # on air, but too far off: nothing decoded
                 continue
             if errors and not ctrl & P.CTRL_SYNC_DATA:

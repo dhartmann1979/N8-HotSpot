@@ -294,6 +294,21 @@ class Calibration:
                     break
                 prev = lvl
             ok = [(o, p["ber"], p["rssi"]) for o, p in pts.items() if p["sync"]]
+            wide = wide_window(ok)
+            if wide:
+                # firmware with AFC (e.g. MMDVM_HS with WPSD firmware) decodes over kilohertz: the BER curve is flat and
+                # its "best" point is arbitrary – keep the offset the hotspot had and say so instead of guessing
+                await self.modem.retune(rx_offset=self.orig[0])
+                self._reset_stats()
+                self.sweep.update({"phase": "done", "best": None, "done": True, "wide": wide,
+                                   "warning": "decodes over a wide range – the modem evens out frequency errors (AFC); "
+                                              "the RX offset cannot be found this way, keep the previous one and "
+                                              "calibrate TX with the test tone",
+                                   "seconds": round(time.time() - self.sweep["started"], 1)})
+                log.warning(f"calibration sweep: decodable from {wide[0]} to {wide[1]} Hz – AFC firmware, "
+                            f"no RX offset chosen, kept {self.orig[0]} Hz")
+                self._pub(True)
+                return
             best = pick_best(ok, step)
             await self.modem.retune(rx_offset=best)
             self._reset_stats()
@@ -315,6 +330,24 @@ class Calibration:
         self.sweep.update({"done": True, "error": "no signal – sweep stopped"})
         await self.modem.retune(rx_offset=self.orig[0])
         self._pub(True)
+
+
+WIDE_SPAN = 4000      # Hz: decodable over at least this span …
+WIDE_GOOD = 1500      # … or BER near the minimum over at least this width -> the modem has AFC
+
+
+def wide_window(points: List[Tuple]) -> Optional[Tuple[int, int]]:
+    """(lowest, highest) decodable offset when the modem decodes far too widely for an RX calibration, else None.
+    A plain ADF7021 loses sync about 1–1.5 kHz off; firmware with AFC follows the signal over kilohertz."""
+    if len(points) < 2:
+        return None
+    offs = sorted(p[0] for p in points)
+    lo = min(p[1] for p in points)
+    limit = max(lo + 0.5, lo * 1.5)
+    good = sorted(p[0] for p in points if p[1] <= limit)
+    if offs[-1] - offs[0] >= WIDE_SPAN or (good and good[-1] - good[0] >= WIDE_GOOD):
+        return offs[0], offs[-1]
+    return None
 
 
 def pick_best(points: List[Tuple], step: int = 5) -> int:

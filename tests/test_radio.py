@@ -261,6 +261,38 @@ def test_calibration_sweep_wide_range_with_rssi(tmp_path):
     asyncio.run(run())
 
 
+def test_calibration_sweep_detects_afc_firmware(tmp_path):
+    """Firmware with AFC decodes over kilohertz with a flat BER: no RX offset is chosen, the old one stays."""
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        sim.true_offset, sim.afc = 1000, 4000
+        radio = None
+        try:
+            async def keep_talking():
+                while True:
+                    await sim.play(voice_call(2629999, 9, 1, superframes=20)[2:-1])
+            radio = asyncio.ensure_future(keep_talking())
+            await client.request("cal.start", {"mode": "rx"})
+            await client.request("cal.sweep", {"range": 5000, "step": 500})
+            assert await wait_for(lambda: svc.cal.sweep.get("done"), 60), svc.cal.sweep
+            sw = svc.cal.sweep
+            assert sw.get("wide") and sw["best"] is None and "AFC" in sw["warning"], sw
+            assert svc.modem.cfg.rx_offset == 0                     # back on the offset it had
+            await client.request("cal.stop", {"save": False})
+        finally:
+            if radio:
+                radio.cancel()
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_wide_window():
+    narrow = [(o, 0.2 + (o / 400) ** 2) for o in range(-1000, 1001, 100)]
+    assert calibrate.wide_window(narrow) is None
+    afc = [(o, 1.6 + abs(o) / 2500) for o in range(-3000, 5001, 500)]
+    assert calibrate.wide_window(afc) == (-3000, 5000)
+
+
 def test_calibration_tx_sends_test_tone(tmp_path):
     async def run():
         master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
@@ -421,6 +453,23 @@ def test_modem_restart_is_noticed_and_configured_again(tmp_path):
             sim.restart()
             assert await wait_for(lambda: svc.modem.reopen_count > n, 10), "restart not noticed"
             assert await wait_for(lambda: svc.modem.is_open and sim.state == P.STATE_DMR and sim.rx_freq, 10)
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_no_false_restart_during_cw_id(tmp_path):
+    """During and just after the CW-ID the modem says "idle": that is not a restart."""
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            n = svc.modem.reopen_count
+            await svc.modem.send_cwid("DL0ABC")
+            assert svc.modem._quiet_until > time.time()
+            sim.state = P.STATE_IDLE                     # a stale status poll right after the ID
+            await asyncio.sleep(1.2)
+            assert svc.modem.reopen_count == n
+            assert await wait_for(lambda: svc.modem.reopen_count > n, 10)     # a real restart is still noticed
         finally:
             await teardown(svc, task, ev_task, sim, tr)
     asyncio.run(run())

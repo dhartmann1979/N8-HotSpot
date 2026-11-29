@@ -544,3 +544,5 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 .fws-sw-lbl { font: 700 12px/1 ui-monospace, monospace; }
 .fws-sw-state { font: 600 12px/1 ui-monospace, monospace; min-width: 30px; color: var(--text-dim); }
 .fws-switch.on .fws-sw-state { color: #ff9f0a; }
+.cal-prev { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; font-size: 12px; }
+.cal-prev:empty { display: none; }

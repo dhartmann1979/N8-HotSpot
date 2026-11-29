@@ -78,6 +78,12 @@ def test_calibration_live(demo):
     c.post("/api/admin/cal/offset", json={"rx_offset": -300}, headers=H)
     r = c.post("/api/admin/cal/stop", json={"save": False}, headers=H)
     assert r.json()["saved"] == {} and r.json()["rx_offset"] == 175
+    # the way back: the offsets from before the last saved calibration
+    assert r.json()["previous"]["rx"] == 0 and r.json()["previous"]["tx"] == 0
+    r = c.post("/api/admin/cal/previous", json={}, headers=H)
+    assert r.status_code == 200 and r.json()["rx_offset"] == 0 and r.json()["tx_offset"] == 0
+    assert r.json()["previous"] is None
+    assert c.post("/api/admin/cal/previous", json={}, headers=H).status_code == 409
 
 
 def test_firmware_demo(demo):

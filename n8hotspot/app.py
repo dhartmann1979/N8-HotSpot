@@ -1213,7 +1213,7 @@ def _cal_cfg() -> Dict[str, Any]:
     return {"port": s["modem.port"], "speed": s["modem.speed"], "rx_freq": s["modem.rx_freq"],
             "tx_freq": s["modem.tx_freq"] if duplex else s["modem.rx_freq"], "duplex": duplex,
             "color_code": s["dmr.color_code"], "rx_offset": s["modem.rx_offset"], "tx_offset": s["modem.tx_offset"],
-            "legacy": ctx.legacy, "modem": ctx.live.modem}
+            "legacy": ctx.legacy, "modem": ctx.live.modem, "previous": (_cal_history() or [None])[-1]}
 
 
 @app.get("/api/admin/cal")
@@ -1274,12 +1274,38 @@ async def cal_sweep(request: Request):
     return {"cal": st}
 
 
-def _save_offsets(u: Dict[str, Any], rx: Optional[int], tx: Optional[int], ip: str) -> Dict[str, int]:
+CAL_HISTORY = DATA / "cal-history.json"
+
+
+def _cal_history() -> List[Dict[str, Any]]:
+    """The offsets as they were before each saved calibration (newest last) – the way back to a working setting."""
+    try:
+        h = json.loads(CAL_HISTORY.read_text())
+        return [e for e in h if isinstance(e, dict) and "rx" in e and "tx" in e] if isinstance(h, list) else []
+    except (OSError, ValueError):
+        return []
+
+
+def _cal_history_write(h: List[Dict[str, Any]]) -> None:
+    try:
+        tmp = CAL_HISTORY.with_suffix(".tmp")
+        tmp.write_text(json.dumps(h[-10:]))
+        tmp.replace(CAL_HISTORY)
+    except OSError as e:
+        log.warning(f"calibration history: {e}")
+
+
+def _save_offsets(u: Dict[str, Any], rx: Optional[int], tx: Optional[int], ip: str, remember: bool = True) -> Dict[str, int]:
+    s = ctx.settings.all()
     changes = {}
     if rx is not None:
         changes["modem.rx_offset"] = int(rx)
     if tx is not None:
         changes["modem.tx_offset"] = int(tx)
+    if remember and any(s[k] != v for k, v in changes.items()):
+        h = _cal_history()
+        h.append({"rx": s["modem.rx_offset"], "tx": s["modem.tx_offset"], "ts": time.time(), "who": u["username"]})
+        _cal_history_write(h)
     ctx.settings.update(changes, u["username"])
     write_config()
     ctx.auth.audit("calibration_saved", u["username"], ", ".join(f"{k.split('.')[1]} {v} Hz" for k, v in changes.items()), ip)
@@ -1312,6 +1338,26 @@ async def cal_save(request: Request):
     if rx is None and tx is None:
         raise HTTPError(400, "No offset.")
     saved = _save_offsets(u, rx, tx, ip_of(request))
+    return {"ok": True, "saved": saved, **_cal_cfg()}
+
+
+@app.post("/api/admin/cal/previous")
+async def cal_previous(request: Request):
+    """Back to the offsets saved before the last calibration (ends a running calibration without saving)."""
+    u = need_admin(request)
+    h = _cal_history()
+    if not h:
+        raise HTTPError(409, "No previous offset saved yet.")
+    prev = h.pop()
+    if not ctx.legacy and (ctx.live.cal or {}).get("active"):
+        try:
+            await ctx.radio_req("cal.stop", {"save": False})
+        except Exception:
+            pass
+    saved = _save_offsets(u, int(prev["rx"]), int(prev["tx"]), ip_of(request), remember=False)
+    _cal_history_write(h)
+    await apply_radio()
+    ctx.auth.audit("calibration_restored", u["username"], f"rx {prev['rx']} Hz, tx {prev['tx']} Hz", ip_of(request))
     return {"ok": True, "saved": saved, **_cal_cfg()}
 
 

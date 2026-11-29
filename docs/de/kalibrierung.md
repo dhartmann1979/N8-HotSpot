@@ -34,7 +34,27 @@ Seit **2.0** misst der Funkdienst **n8radio** selbst. Es wird nichts mehr gestop
    | ±10 kHz · 1 Hz | 1000 → 500 → 100 → 50 → 10 → 5 → 1 Hz | etwa 51 | etwa 30–40 s |
 
    > 💡 Das N8-DMR-Modem stellt die Frequenz in etwa **56-Hz-Schritten** ein (ADF7021 mit TCXO 14,7456 MHz auf 70 cm). Schritte unter 50 Hz messen deshalb dieselbe Einstellung mehrfach und machen das Ergebnis ruhiger, aber nicht genauer.
-5. **💾 Speichern & beenden.** Der neue Offset gilt sofort. Ist „RX-Offset auch für TX übernehmen“ angehakt (Vorgabe bei Simplex-Hotspots, die nur einen Quarz haben), wird er auch als TX-Offset gespeichert.
+5. **💾 Speichern & beenden.** Der neue Offset gilt sofort. „RX-Offset auch für TX übernehmen“ ist ab 2.7.1 **standardmäßig aus**. Hake es nur an, wenn du sicher bist, dass Empfangs- und Sendeseite denselben Fehler haben. Nach einer fehlgeschlagenen oder unklaren Suche lässt es sich gar nicht anhaken.
+
+   > ⚠️ **Schutz vor falschen Offsets:** Ist die automatische Suche fehlgeschlagen oder unklar, oder ändert sich ein Offset um **mehr als 1 kHz**, fragt der Hotspot vor dem Speichern mit einer deutlichen Warnung nach. Ein falscher Offset legt DMR-Empfang und -Senden lahm. Im Zweifel **✕ Verwerfen**.
+
+   <p align="center"><img src="../images/cal-save-warning.png" alt="Warnung vor dem Speichern" width="70%"></p>
+
+### Firmware mit AFC (z. B. MMDVM_HS_Hat mit WPSD-Firmware)
+
+Manche Modem-Firmware gleicht Frequenzfehler beim Empfang selbst aus (AFC). Sie dekodiert dann über mehrere Kilohertz mit fast gleicher BER. Am echten Hotspot waren es 1,6–4 % bei 5 Hz, 325 Hz und 4000 Hz. Die Kurve ist flach, und jeder „beste“ Punkt wäre Zufall. Der Hotspot erkennt das, wenn über mindestens 4 kHz dekodiert wird oder die BER über mindestens 1,5 kHz fast gleich gut ist. Dann:
+
+- wählt er **keinen** RX-Offset und stellt den bisherigen wieder ein,
+- zeigt er „⚠️ Dekodierbar … – das Modem gleicht Frequenzfehler selbst aus (AFC)“,
+- übernimmt er nichts nach TX.
+
+Kalibriere in diesem Fall den **TX-Offset mit dem Testton** (siehe unten) und lass den RX-Offset, wie er war.
+
+### ↩ Zurück auf vorherigen Offset
+
+Bei jedem Speichern merkt sich der Hotspot die Offsets **von vorher** (die letzten 10). Links unter den gespeicherten Offsets steht dann **↩ Zurück auf vorherigen Offset** mit den alten Werten und dem Datum. Ein Klick stellt sie wieder her und schickt sie sofort ans Modem. Eine laufende Kalibrierung endet dabei ohne Speichern. Der Schritt steht im Audit-Protokoll.
+
+<p align="center"><img src="../images/cal-previous.png" alt="Zurück auf vorherigen Offset" width="55%"></p>
 
 <p align="center">
   <img src="../images/cal-sweep.png" alt="Automatische Suche ±5 kHz in 50-Hz-Schritten mit RSSI" width="45%">

@@ -495,3 +495,22 @@ N8Kit.i18n.add({
         'no offset decodable – key the radio, check frequency and color code': 'bei keinem Offset dekodierbar – Funkgerät tasten, Frequenz und Color Code prüfen',
     },
 });
+
+// 2.7.1: safer calibration
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'Back to the previous offset': 'Zurück auf vorherigen Offset', 'Back to the previous offset?': 'Zurück auf den vorherigen Offset?',
+        'A running calibration ends without saving.': 'Eine laufende Kalibrierung endet ohne Speichern.',
+        'Restore': 'Wiederherstellen', 'Restored': 'Wiederhergestellt', 'Save anyway': 'Trotzdem speichern',
+        'Really save this offset?': 'Diesen Offset wirklich speichern?',
+        'The automatic search failed:': 'Die automatische Suche ist fehlgeschlagen:',
+        'The modem decodes over a wide range (AFC firmware), so the search cannot find the RX offset.': 'Das Modem dekodiert über einen breiten Bereich (Firmware mit AFC), die Suche kann den RX-Offset so nicht finden.',
+        'more than 1 kHz change': 'mehr als 1 kHz Änderung',
+        'A wrong offset stops DMR reception and transmission. If in doubt, discard.': 'Ein falscher Offset legt DMR-Empfang und -Senden lahm. Im Zweifel verwerfen.',
+        'Decodable': 'Dekodierbar',
+        'decodes over a wide range – the modem evens out frequency errors (AFC); the RX offset cannot be found this way, keep the previous one and calibrate TX with the test tone':
+            'das Modem gleicht Frequenzfehler selbst aus (AFC). Der RX-Offset lässt sich so nicht finden: bisherigen behalten und TX mit dem Testton kalibrieren',
+        'No previous offset saved yet.': 'Noch kein vorheriger Offset gespeichert.',
+    },
+});

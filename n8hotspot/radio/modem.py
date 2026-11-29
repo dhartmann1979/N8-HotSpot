@@ -140,6 +140,7 @@ class Modem:
         self.status: Dict[str, Any] = {}
         self.state = P.STATE_IDLE
         self._idle_polls = 0
+        self._quiet_until = 0.0        # no restart detection until then (CW-ID, mode changes in flight)
         self._reopen = False
         self.is_open = False
         self.error = ""
@@ -376,7 +377,7 @@ class Modem:
             if st:
                 # the modem restarted (reset pin, watchdog, power): it is idle again and has forgotten frequency and
                 # configuration – open it again so everything is sent anew (else the hotspot stays deaf)
-                if self.state == P.STATE_DMR and st.get("state") == P.STATE_IDLE:
+                if self.state == P.STATE_DMR and st.get("state") == P.STATE_IDLE and time.time() > self._quiet_until:
                     self._idle_polls += 1
                     if self._idle_polls >= 2:
                         self._restarted("the modem restarted (idle instead of DMR)")
@@ -481,6 +482,7 @@ class Modem:
     async def send_cwid(self, callsign: str) -> None:
         if not self.is_open:
             return
+        self._quiet_until = time.time() + 30
         await self.set_state(P.STATE_IDLE)
         self._send(P.cwid(callsign))
         # the modem keys the ID itself; wait until it has finished (tx flag drops) or 15 s passed
@@ -488,7 +490,10 @@ class Modem:
         await asyncio.sleep(0.5)
         while time.time() - t0 < 15 and self.status.get("tx"):
             await asyncio.sleep(0.2)
-        await self.set_state(P.STATE_DMR)
+        try:
+            await self.set_state(P.STATE_DMR)
+        finally:
+            self._quiet_until = time.time() + 2.0      # status polls already in flight still say "idle"
 
     async def retune(self, rx_offset: Optional[int] = None, tx_offset: Optional[int] = None) -> None:
         """Change the offsets on the fly (calibration)."""

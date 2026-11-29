@@ -4,6 +4,28 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.7.1] – 2026-11-29
+
+### 🛡️ Kalibrierung abgesichert – kein falscher Offset mehr durch die Auto-Suche
+
+Befund am echten Hotspot (MMDVM_HS_Hat mit WPSD-Firmware 1.6.1): Nach mehreren Kalibrierungen stand der Offset 4300 Hz
+statt der funktionierenden 4000 Hz auf RX und TX, und DMR ging gar nicht mehr. Diese Firmware gleicht Frequenzfehler beim
+Empfang selbst aus (AFC) und dekodiert über mehrere Kilohertz mit fast gleicher BER. Die Suche lieferte so einen beliebigen
+Wert, und „RX auch für TX“ setzte den Sender kHz daneben.
+
+- **AFC-Firmware erkannt:** Dekodiert das Modem über mindestens 4 kHz, oder ist die BER über mindestens 1,5 kHz fast
+  gleich gut, wählt die Suche keinen RX-Offset. Sie stellt den bisherigen wieder ein und rät: TX mit dem Testton
+  kalibrieren.
+- **„RX-Offset auch für TX übernehmen“ ist standardmäßig aus.** Nach einer fehlgeschlagenen oder unklaren Suche ist es
+  gesperrt.
+- **Warnung vor dem Speichern** nach fehlgeschlagener oder unklarer Suche und bei einer Änderung über 1 kHz („Trotzdem
+  speichern“ nur bewusst).
+- **↩ Zurück auf vorherigen Offset:** Der Hotspot merkt sich bei jedem Speichern die Offsets von vorher (die letzten 10).
+  Ein Klick stellt sie wieder her und schickt sie sofort ans Modem. Der Schritt steht im Audit-Protokoll.
+- **Keine falsche Meldung „Modem neu gestartet“ mehr bei der CW-ID:** Während der Kennung und 2 s danach meldet das Modem
+  „idle“, das ist kein Neustart. n8radio öffnete das Modem deswegen unnötig neu.
+- Tests: AFC-Simulation, Rückweg auf den vorherigen Offset, CW-ID ohne Fehlalarm.
+
 ## [2.7.0] – 2026-11-29
 
 ### 💿 Neu: N8 Image-Builder – Hotspot-Image als Desktop-App für Linux, Windows und macOS

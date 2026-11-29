@@ -850,7 +850,8 @@ async function loadCal() {
                 <button class="btn primary" id="calSave" onclick="calStop(true)" disabled>💾 Save &amp; finish</button>
                 <button class="btn" id="calDiscard" onclick="calStop(false)" disabled>✕ Discard</button>
             </div>
-            <label class="check" id="calBothWrap" style="margin-top:10px"><input type="checkbox" id="calBoth" ${d.duplex ? '' : 'checked'}> <span>Use the RX offset for TX as well (simplex hotspots: the same crystal)</span></label>
+            <div class="cal-prev" id="calPrev"></div>
+            <label class="check" id="calBothWrap" style="margin-top:10px"><input type="checkbox" id="calBoth"> <span>Use the RX offset for TX as well (simplex hotspots: the same crystal)</span></label>
         </div>
         <div class="tile cal-live" id="calLive">
             <h3 style="display:flex;justify-content:space-between;align-items:center"><span>Live</span> <span class="pill" id="calPill">stopped</span></h3>
@@ -883,7 +884,7 @@ async function loadCal() {
     </div>`;
     bindSeg('calMode', v => { CAL.mode = v; renderCalState(); });
     ['calRange', 'calStep'].forEach(i => $(i).addEventListener('change', calSweepOpts));
-    calSweepOpts();
+    calSweepOpts(); calPrevRender();
     document.querySelectorAll('#calLive .cal-btns button').forEach(b => b.addEventListener('click', () => calNudge(Number(b.dataset.d))));
     const sl = $('calSlider');
     sl.addEventListener('input', () => { CAL.drag = true; $('calOff').textContent = sgn(Number(sl.value)); calSendSoon(Number(sl.value)); });
@@ -900,6 +901,9 @@ function renderCalState() {
     document.querySelectorAll('#calMode button').forEach(b => b.classList.toggle('active', b.dataset.v === mode));
     $('calStepsRx').classList.toggle('hidden', mode !== 'rx'); $('calStepsTx').classList.toggle('hidden', mode !== 'tx');
     $('calBothWrap').classList.toggle('hidden', mode !== 'rx');
+    const unsure = !!(c.sweep && (c.sweep.wide || c.sweep.error));            // never copy a doubtful RX result to TX
+    if (unsure) $('calBoth').checked = false;
+    $('calBoth').disabled = unsure;
     $('calStart').disabled = active && c.mode === mode; $('calSave').disabled = !active; $('calDiscard').disabled = !active;
     $('calStart').textContent = active && c.mode !== mode ? T('▶ Switch') : T('▶ Start');
     const sweeping = c.sweep && !c.sweep.done;
@@ -944,7 +948,7 @@ function calDrawSweep(sw) {
     if (!sw) return;
     const pts = sw.points || [];
     const nos = pts.filter(p => p.sync === false).length;
-    let text = sw.error ? '⚠️ ' + T(sw.error) : sw.done ? `${T('Best RX offset')}: ${sgn(sw.best)}${sw.best_ber != null ? ' · BER ' + sw.best_ber.toFixed(2) + ' %' : ''}${sw.best_rssi != null ? ' · ' + sw.best_rssi + ' dBm' : ''}${sw.seconds != null ? ' · ' + Math.round(sw.seconds) + ' s' : ''}`
+    let text = sw.error ? '⚠️ ' + T(sw.error) : sw.wide ? `⚠️ ${T('Decodable')} ${sgn(sw.wide[0])} … ${sgn(sw.wide[1])}: ${T(sw.warning || '')}` : sw.done ? `${T('Best RX offset')}: ${sgn(sw.best)}${sw.best_ber != null ? ' · BER ' + sw.best_ber.toFixed(2) + ' %' : ''}${sw.best_rssi != null ? ' · ' + sw.best_rssi + ' dBm' : ''}${sw.seconds != null ? ' · ' + Math.round(sw.seconds) + ' s' : ''}`
         : `${T(sw.phase === 'fine' ? 'Fine search' : 'Coarse search')}${sw.level ? ` (${sw.level} Hz)` : ''} · ${pts.length} ${T('points')}${nos ? ` · ${nos} ${T('without sync')}` : ''}`;
     $('calSweepText').textContent = text;
     const W = 360, H = 120, P = 22;
@@ -997,8 +1001,45 @@ async function calSweep() {
     try { const r = await api('POST', '/api/admin/cal/sweep', { range: CAL.range, step: CAL.step }); S.admin.cal = r.cal; renderCalState(); toast('Keep the radio keyed until the search is done'); }
     catch (e) { toast(e.message, true); }
 }
+function calPrevRender() {
+    const el = $('calPrev'); if (!el) return;
+    const p = (S.admin.calCfg || {}).previous;
+    el.innerHTML = p ? `<button class="btn small" onclick="calPrevious()">↩ ${esc(T('Back to the previous offset'))}</button>
+        <span class="dim">RX ${sgn(p.rx)} · TX ${sgn(p.tx)}${p.ts ? ' · ' + esc(new Date(p.ts * 1000).toLocaleString()) : ''}</span>` : '';
+}
+async function calPrevious() {
+    const p = (S.admin.calCfg || {}).previous; if (!p) return;
+    const ok = await confirmBox({ title: T('Back to the previous offset?'), body: esc(`RX ${sgn(p.rx)} · TX ${sgn(p.tx)}. `) + esc(T('A running calibration ends without saving.')) }, T('Restore'));
+    if (!ok) return;
+    try {
+        const r = await api('POST', '/api/admin/cal/previous', {});
+        S.admin.calCfg = r; S.admin.cal = (await api('GET', '/api/admin/cal')).cal;
+        $('calSavedRx').textContent = sgn(r.rx_offset); $('calSavedTx').textContent = sgn(r.tx_offset);
+        calPrevRender(); renderCalState();
+        toast(`${T('Restored')}: RX ${sgn(r.rx_offset)} · TX ${sgn(r.tx_offset)}`);
+    } catch (e) { toast(e.message, true); }
+}
+// a failed or inconclusive search, or a jump of more than 1 kHz, is saved only after a clear warning
+function calSaveRisk(c) {
+    const cfg = S.admin.calCfg || {}, sw = c.sweep || {}, why = [];
+    if (sw.error) why.push(T('The automatic search failed:') + ' ' + T(sw.error) + '.');
+    if (sw.wide) why.push(T('The modem decodes over a wide range (AFC firmware), so the search cannot find the RX offset.'));
+    const tx = c.mode === 'tx' || $('calBoth').checked;
+    for (const [k, n] of [['rx_offset', 'RX'], ...(tx ? [['tx_offset', 'TX']] : [])]) {
+        const nv = k === 'tx_offset' && c.mode === 'rx' ? c.rx_offset : c[k];
+        if (nv != null && cfg[k] != null && Math.abs(nv - cfg[k]) > 1000) why.push(`${n}: ${sgn(cfg[k])} → ${sgn(nv)} (${T('more than 1 kHz change')}).`);
+    }
+    return why;
+}
 async function calStop(save) {
     const c = S.admin.cal || {};
+    if (save) {
+        const why = calSaveRisk(c);
+        if (why.length) {
+            const ok = await confirmBox({ title: T('Really save this offset?'), body: why.map(esc).join('<br>') + '<br><br><b>' + esc(T('A wrong offset stops DMR reception and transmission. If in doubt, discard.')) + '</b>' }, T('Save anyway'), 'danger');
+            if (!ok) return;
+        }
+    }
     try {
         if (save && c.mode === 'rx' && $('calBoth').checked && c.tx_offset !== c.rx_offset)
             await api('POST', '/api/admin/cal/offset', { tx_offset: c.rx_offset });
@@ -1006,7 +1047,7 @@ async function calStop(save) {
         const r = await api('POST', '/api/admin/cal/stop', { save, tx: both });
         S.admin.cal = r.cal; S.admin.calCfg = r;
         $('calSavedRx').textContent = sgn(r.rx_offset); $('calSavedTx').textContent = sgn(r.tx_offset);
-        renderCalState();
+        calPrevRender(); renderCalState();
         toast(save ? `Saved: RX ${sgn(r.rx_offset)} · TX ${sgn(r.tx_offset)}` : T('Calibration ended, offsets unchanged'));
     } catch (e) { toast(e.message, true); }
 }
