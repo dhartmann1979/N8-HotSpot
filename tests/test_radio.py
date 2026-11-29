@@ -202,8 +202,6 @@ def test_modem_reopens_after_it_stops_answering(tmp_path):
 
 
 def test_calibration_sweep_finds_offset(tmp_path, monkeypatch):
-    monkeypatch.setattr(calibrate, "COARSE", [-600, -300, 0, 300, 600])
-    monkeypatch.setattr(calibrate, "FINE_STEP", 75)
     monkeypatch.setattr(calibrate, "SWEEP_BURSTS", 6)
 
     async def run():
@@ -217,10 +215,11 @@ def test_calibration_sweep_finds_offset(tmp_path, monkeypatch):
             radio = asyncio.ensure_future(keep_talking())
             st = await client.request("cal.start", {"mode": "rx"})
             assert st["active"] and st["mode"] == "rx"
-            await client.request("cal.sweep")
+            await client.request("cal.sweep", {"range": 500, "step": 100})
             assert await wait_for(lambda: svc.cal.sweep.get("done"), 30), svc.cal.sweep
             best = svc.cal.sweep["best"]
-            assert abs(best - 150) <= 150, svc.cal.sweep
+            assert abs(best - 150) <= 100 and best % 100 == 0, svc.cal.sweep
+            assert svc.cal.sweep["range"] == 500 and svc.cal.sweep["plan"] == [100]
             assert not master.dmrd                           # nothing went to the network while calibrating
             res = await client.request("cal.stop", {"save": True})
             assert res["result"]["rx_offset"] == best and not svc.core.paused
@@ -338,3 +337,20 @@ def test_smart_beacon():
 def test_pick_best_prefers_centre_of_good_range():
     pts = [(-300, 9.0), (-200, 3.0), (-100, 0.4), (0, 0.3), (100, 0.3), (200, 0.5), (300, 4.0)]
     assert calibrate.pick_best(pts) == 50
+
+
+
+def test_sweep_plan_and_best():
+    p = calibrate.sweep_plan
+    assert p(1000, 50) == [100, 50]
+    assert p(10000, 1) == [1000, 500, 100, 50, 10, 5, 1]
+    assert p(2000, 10) == [500, 100, 50, 10]
+    assert p(5000, 1000) == [1000]
+    for rng in calibrate.SWEEP_RANGES:          # the coarse grid stays small, every plan ends at the chosen step
+        for step in calibrate.SWEEP_STEPS:
+            if step <= rng:
+                plan = p(rng, step)
+                assert plan[-1] == step and 2 * rng / plan[0] + 1 <= 21 and plan == sorted(plan, reverse=True)
+    pts = [(o, 5.0) for o in range(-1000, 1001, 100)] + [(330, 0.2), (331, 0.1), (332, 0.2), (329, 0.3)]
+    assert calibrate.pick_best(pts, 1) in (330, 331)
+    assert calibrate.pick_best(pts, 50) in (300, 350)

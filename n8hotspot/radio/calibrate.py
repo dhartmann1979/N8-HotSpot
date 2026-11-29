@@ -28,8 +28,17 @@ TX_LIMIT = 120.0
 WINDOW = 12                    # bursts in the live window (~0.7 s)
 SWEEP_BURSTS = 12              # bursts measured per offset during a sweep
 SWEEP_WAIT = 8.0               # no signal for this long -> sweep pauses with a hint
-COARSE = list(range(-1000, 1001, 200))
-FINE_STEP = 25
+SWEEP_STEPS = (1, 5, 10, 50, 100, 500, 1000)       # Hz – the final resolution is chosen on the calibration page
+SWEEP_RANGES = (500, 1000, 2000, 5000, 10000)      # ± Hz – at most the offset limit of ±10 kHz
+SWEEP_DEFAULT = (1000, 50)
+
+
+def sweep_plan(rng: int, step: int) -> List[int]:
+    """Step sizes from coarse to fine: the coarse grid has at most ~21 points over ±rng, then every smaller
+    allowed step down to the chosen one, each only around the best offset so far."""
+    coarse = next((s for s in SWEEP_STEPS if rng / s <= 10), SWEEP_STEPS[-1])
+    coarse = max(coarse, step)
+    return [coarse] + [s for s in sorted(SWEEP_STEPS, reverse=True) if step <= s < coarse]
 
 
 class Calibration:
@@ -169,12 +178,16 @@ class Calibration:
         return st
 
     # ------------------------------------------------------------ automatic RX offset search
-    async def start_sweep(self) -> Dict[str, Any]:
+    async def start_sweep(self, rng: Optional[int] = None, step: Optional[int] = None) -> Dict[str, Any]:
+        rng = int(rng if rng is not None else SWEEP_DEFAULT[0])
+        step = int(step if step is not None else SWEEP_DEFAULT[1])
+        if rng not in SWEEP_RANGES or step not in SWEEP_STEPS:
+            raise RuntimeError("search range or step not supported")
         if self.mode != "rx":
             await self.start("rx")
         if self._sweep_task and not self._sweep_task.done():
             return self.state()
-        self._sweep_task = asyncio.ensure_future(self._sweep())
+        self._sweep_task = asyncio.ensure_future(self._sweep(rng, step))
         return self.state()
 
     async def _measure(self, offset: int) -> Optional[float]:
@@ -199,37 +212,44 @@ class Calibration:
         self.sweep.pop("hint", None)
         return round(100.0 * sum(errs) / (len(errs) * dmr.BITS_PER_VOICE_BURST), 2)
 
-    async def _sweep(self) -> None:
-        self.sweep = {"phase": "coarse", "points": [], "best": None, "done": False}
+    async def _sweep(self, rng: int = SWEEP_DEFAULT[0], step: int = SWEEP_DEFAULT[1]) -> None:
+        plan = sweep_plan(rng, step)
+        self.sweep = {"phase": "coarse", "points": [], "best": None, "done": False, "range": rng, "step": step,
+                      "plan": plan, "level": plan[0], "measured": 0}
         try:
-            pts: List[Tuple[int, float]] = []
-            for off in COARSE:
-                ber = await self._measure(off)
-                if ber is None:
-                    self.sweep.update({"done": True, "error": "no signal – sweep stopped"})
-                    await self.modem.retune(rx_offset=self.orig[0])
+            pts: Dict[int, float] = {}
+
+            async def measure_all(offsets: List[int]) -> bool:
+                for off in offsets:
+                    if off in pts or not -rng <= off <= rng:
+                        continue
+                    ber = await self._measure(off)
+                    if ber is None:
+                        return False
+                    pts[off] = ber
+                    self.sweep["points"] = [{"offset": o, "ber": b} for o, b in sorted(pts.items())]
+                    self.sweep["measured"] = len(pts)
                     self._pub(True)
-                    return
-                pts.append((off, ber))
-                self.sweep["points"] = [{"offset": o, "ber": b} for o, b in sorted(pts)]
+                return True
+
+            if not await measure_all(list(range(-rng, rng + 1, plan[0]))):
+                self.sweep.update({"done": True, "error": "no signal – sweep stopped"})
+                await self.modem.retune(rx_offset=self.orig[0])
                 self._pub(True)
-            best_c = min(pts, key=lambda p: (p[1], abs(p[0])))[0]
-            self.sweep["phase"] = "fine"
-            for off in range(best_c - 200 + FINE_STEP, best_c + 200, FINE_STEP):
-                if any(o == off for o, _ in pts):
-                    continue
-                ber = await self._measure(off)
-                if ber is None:
+                return
+            prev = plan[0]
+            for lvl in plan[1:]:
+                centre = min(pts.items(), key=lambda p: (p[1], abs(p[0])))[0]
+                self.sweep.update({"phase": "fine", "level": lvl})
+                if not await measure_all(list(range(centre - prev + lvl, centre + prev, lvl))):
                     break
-                pts.append((off, ber))
-                self.sweep["points"] = [{"offset": o, "ber": b} for o, b in sorted(pts)]
-                self._pub(True)
-            best = pick_best(pts)
+                prev = lvl
+            best = pick_best(list(pts.items()), step)
             await self.modem.retune(rx_offset=best)
             self._reset_stats()
-            nearest = min(pts, key=lambda p: abs(p[0] - best))
+            nearest = min(pts.items(), key=lambda p: abs(p[0] - best))
             self.sweep.update({"phase": "done", "best": best, "done": True, "best_ber": nearest[1]})
-            log.info(f"calibration sweep: best RX offset {best} Hz")
+            log.info(f"calibration sweep ±{rng} Hz, {step} Hz steps: best RX offset {best} Hz ({len(pts)} points)")
             self._pub(True)
         except asyncio.CancelledError:
             self.sweep.update({"done": True, "error": "cancelled"})
@@ -240,7 +260,7 @@ class Calibration:
             self._pub(True)
 
 
-def pick_best(points: List[Tuple[int, float]]) -> int:
+def pick_best(points: List[Tuple[int, float]], step: int = 5) -> int:
     """Centre of the widest run of offsets whose BER is close to the minimum (robust to drift)."""
     pts = sorted(points)
     lo = min(b for _o, b in pts)
@@ -256,4 +276,5 @@ def pick_best(points: List[Tuple[int, float]]) -> int:
         else:
             run = []
     centre = sum(best_run) / len(best_run)
-    return int(round(centre / 5.0) * 5)
+    step = max(1, int(step))
+    return int(round(centre / step) * step)

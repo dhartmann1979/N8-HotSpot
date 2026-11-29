@@ -773,7 +773,26 @@ function usePort(p) {
 // calibration – inside the radio service n8radio: live BER, offsets while measuring, automatic search
 const T = s => (window.N8Kit && N8Kit.i18n ? N8Kit.i18n.t(s) : s);
 const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v) + ' Hz';
-const CAL = { hist: [], drag: false, mode: 'rx', timer: 0, lastSeen: 0 };
+const CAL = { hist: [], drag: false, mode: 'rx', timer: 0, lastSeen: 0, range: 1000, step: 50 };
+try { const v = JSON.parse(localStorage.getItem('n8.calSweep') || 'null'); if (v && v.range && v.step) { CAL.range = v.range; CAL.step = v.step; } } catch (e) { /* no storage */ }
+// same plan as n8radio (calibrate.sweep_plan): coarse grid of ≤ ~21 points, then each smaller step around the best
+const SWEEP_STEPS = [1, 5, 10, 50, 100, 500, 1000];
+function sweepPlan(rng, step) {
+    let coarse = SWEEP_STEPS.find(s => rng / s <= 10) || 1000; coarse = Math.max(coarse, step);
+    return [coarse, ...SWEEP_STEPS.filter(s => s >= step && s < coarse).reverse()];
+}
+function calSweepOpts() {
+    const r = $('calRange'), st = $('calStep'); if (!r || !st) return;
+    CAL.range = Number(r.value); CAL.step = Number(st.value);
+    [...st.options].forEach(o => { o.disabled = Number(o.value) > CAL.range; });
+    if (CAL.step > CAL.range) { CAL.step = 50; st.value = '50'; }
+    try { localStorage.setItem('n8.calSweep', JSON.stringify({ range: CAL.range, step: CAL.step })); } catch (e) { /* no storage */ }
+    const plan = sweepPlan(CAL.range, CAL.step);
+    let n = 2 * CAL.range / plan[0] + 1;
+    for (let i = 1; i < plan.length; i++) n += Math.max(0, 2 * plan[i - 1] / plan[i] - 2);
+    $('calSweepEst').textContent = `${T('about')} ${Math.round(n)} ${T('measurements')} · ≈ ${Math.max(1, Math.round(n * 0.9 / 60))} min · ${plan.map(x => x + ' Hz').join(' → ')}`;
+    const sl = $('calSlider'); if (sl) { const m = Math.max(2000, CAL.range); sl.min = -m; sl.max = m; }
+}
 async function loadCal() {
     const d = await api('GET', '/api/admin/cal');
     S.admin.cal = d.cal; S.admin.calCfg = d;
@@ -820,10 +839,15 @@ async function loadCal() {
                 <div class="cal-off"><span id="calOffName">RX offset</span></div>
                 <div class="cal-freq" id="calOff">±0 Hz</div>
                 <div class="btnrow cal-btns">
-                    <button class="btn small" data-d="-100">−100</button><button class="btn small" data-d="-25">−25</button><button class="btn small" data-d="-5">−5</button>
-                    <button class="btn small" data-d="5">+5</button><button class="btn small" data-d="25">+25</button><button class="btn small" data-d="100">+100</button>
+                    ${[-1000, -500, -100, -50, -10, -5, -1].map(d => `<button class="btn small" data-d="${d}">−${-d}</button>`).join('')}
+                    ${[1, 5, 10, 50, 100, 500, 1000].map(d => `<button class="btn small" data-d="${d}">+${d}</button>`).join('')}
                 </div>
-                <input type="range" id="calSlider" min="-2000" max="2000" step="5" value="0" aria-label="Offset">
+                <input type="range" id="calSlider" min="-${CAL.range > 2000 ? CAL.range : 2000}" max="${CAL.range > 2000 ? CAL.range : 2000}" step="1" value="0" aria-label="Offset">
+            </div>
+            <div class="cal-sweep-opts" id="calSweepOpts">
+                <label><span>Search range</span><select id="calRange">${[500, 1000, 2000, 5000, 10000].map(r => `<option value="${r}" ${r === CAL.range ? 'selected' : ''}>± ${r >= 1000 ? r / 1000 + ' kHz' : r + ' Hz'}</option>`).join('')}</select></label>
+                <label><span>Steps</span><select id="calStep">${[1, 5, 10, 50, 100, 500, 1000].map(x => `<option value="${x}" ${x === CAL.step ? 'selected' : ''}>${x} Hz</option>`).join('')}</select></label>
+                <span class="dim" id="calSweepEst"></span>
             </div>
             <div class="actions" style="justify-content:center">
                 <button class="btn" id="calSweep" onclick="calSweep()">🔎 Find automatically</button>
@@ -835,6 +859,8 @@ async function loadCal() {
         </div>
     </div>`;
     bindSeg('calMode', v => { CAL.mode = v; renderCalState(); });
+    ['calRange', 'calStep'].forEach(i => $(i).addEventListener('change', calSweepOpts));
+    calSweepOpts();
     document.querySelectorAll('#calLive .cal-btns button').forEach(b => b.addEventListener('click', () => calNudge(Number(b.dataset.d))));
     const sl = $('calSlider');
     sl.addEventListener('input', () => { CAL.drag = true; $('calOff').textContent = sgn(Number(sl.value)); calSendSoon(Number(sl.value)); });
@@ -873,9 +899,10 @@ function renderCalState() {
     // offset
     const cur = calCur(c) ?? (mode === 'tx' ? (S.admin.calCfg || {}).tx_offset : (S.admin.calCfg || {}).rx_offset) ?? 0;
     $('calOffName').textContent = T(mode === 'tx' ? 'TX offset' : 'RX offset');
-    if (!CAL.drag && !CAL.timer) { $('calOff').textContent = sgn(cur); $('calSlider').value = cur; }
+    if (!CAL.drag && !CAL.timer) { const sl = $('calSlider'); if (Math.abs(cur) > Number(sl.max)) { sl.min = -10000; sl.max = 10000; } $('calOff').textContent = sgn(cur); sl.value = cur; }
     document.querySelectorAll('#calLive .cal-btns button, #calSlider').forEach(x => { x.disabled = !active || (sweeping && rx); });
     $('calSweep').classList.toggle('hidden', !rx);
+    if ($('calSweepOpts')) { $('calSweepOpts').classList.toggle('hidden', !rx); $('calRange').disabled = $('calStep').disabled = !!sweeping; }
     $('calSweep').disabled = !!sweeping || (active && !rx);
     $('calSweep').textContent = T(sweeping ? '🔎 Searching …' : '🔎 Find automatically');
     calDrawSweep(rx ? c.sweep : null);
@@ -894,15 +921,17 @@ function calDrawSweep(sw) {
     if (!sw) return;
     const pts = sw.points || [];
     let text = sw.error ? '⚠️ ' + T(sw.error) : sw.done ? `${T('Best RX offset')}: ${sgn(sw.best)}${sw.best_ber != null ? ' · BER ' + sw.best_ber.toFixed(2) + ' %' : ''}`
-        : `${T(sw.phase === 'fine' ? 'Fine search' : 'Coarse search')} · ${pts.length} ${T('points')}`;
+        : `${T(sw.phase === 'fine' ? 'Fine search' : 'Coarse search')}${sw.level ? ` (${sw.level} Hz)` : ''} · ${pts.length} ${T('points')}`;
     $('calSweepText').textContent = text;
     const W = 360, H = 120, P = 22;
     if (!pts.length) { $('calSweepSvg').innerHTML = ''; return; }
-    const xs = pts.map(p => p.offset), lo = Math.min(-1000, ...xs), hi = Math.max(1000, ...xs);
+    const R = sw.range || 1000;
+    const xs = pts.map(p => p.offset), lo = Math.min(-R, ...xs), hi = Math.max(R, ...xs);
+    const lab = o => (o > 0 ? '+' : '') + (Math.abs(o) >= 1000 ? (o / 1000) + 'k' : o);
     const top = Math.max(1, ...pts.map(p => p.ber));
     const X = o => P + (o - lo) / (hi - lo) * (W - 2 * P), Y = b => 6 + (1 - Math.min(1, b / top)) * (H - P - 10);
     const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.offset).toFixed(1)},${Y(p.ber).toFixed(1)}`).join(' ');
-    const ticks = [-1000, -500, 0, 500, 1000].map(o => `<line x1="${X(o)}" x2="${X(o)}" y1="6" y2="${H - P + 4}" class="grid"/><text x="${X(o)}" y="${H - 6}" text-anchor="middle">${o > 0 ? '+' : ''}${o}</text>`).join('');
+    const ticks = [-R, -R / 2, 0, R / 2, R].map(o => `<line x1="${X(o)}" x2="${X(o)}" y1="6" y2="${H - P + 4}" class="grid"/><text x="${X(o)}" y="${H - 6}" text-anchor="middle">${lab(o)}</text>`).join('');
     const best = sw.best != null ? `<line x1="${X(sw.best)}" x2="${X(sw.best)}" y1="6" y2="${H - P + 4}" class="best"/>` : '';
     $('calSweepSvg').innerHTML = `${ticks}<path d="${line}" class="curve"/>${pts.map(p => `<circle cx="${X(p.offset)}" cy="${Y(p.ber)}" r="3" class="${berClass(p.ber)}"><title>${p.offset} Hz: ${p.ber} %</title></circle>`).join('')}${best}`;
 }
@@ -933,7 +962,8 @@ function calNudge(d) {
 }
 async function calSweep() {
     CAL.mode = 'rx'; CAL.hist = [];
-    try { const r = await api('POST', '/api/admin/cal/sweep', {}); S.admin.cal = r.cal; renderCalState(); toast('Keep the radio keyed – the search takes about a minute'); }
+    calSweepOpts();
+    try { const r = await api('POST', '/api/admin/cal/sweep', { range: CAL.range, step: CAL.step }); S.admin.cal = r.cal; renderCalState(); toast('Keep the radio keyed until the search is done'); }
     catch (e) { toast(e.message, true); }
 }
 async function calStop(save) {

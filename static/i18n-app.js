@@ -453,3 +453,16 @@ N8Kit.i18n.add({
         'The firmware is being written – the pins belong to the update now.': 'Die Firmware wird geschrieben – die Pins gehören gerade dem Update.',
     },
 });
+
+/* 2.4.0: automatic calibration with search range and steps */
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'Search range': 'Suchbereich', 'Steps': 'Schritte', 'about': 'etwa', 'measurements': 'Messungen',
+        'Keep the radio keyed until the search is done': 'Funkgerät gedrückt halten, bis die Suche fertig ist',
+        'search range or step not supported': 'Suchbereich oder Schrittweite nicht möglich',
+        'The step is larger than the search range.': 'Die Schrittweite ist größer als der Suchbereich.',
+        'Search range ±500 Hz … ±10 kHz, steps 1, 5, 10, 50, 100, 500 or 1000 Hz.': 'Suchbereich ±500 Hz … ±10 kHz, Schritte 1, 5, 10, 50, 100, 500 oder 1000 Hz.',
+    },
+    rules: [[/^about (\d+) measurements · ≈ (\d+) min · (.+)$/, 'etwa $1 Messungen · ≈ $2 Min. · $3']],
+});

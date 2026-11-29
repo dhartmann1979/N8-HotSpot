@@ -4,6 +4,21 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.4.0] – 2026-11-29
+
+### 🔎 Automatische Kalibrierung bis ±10 kHz mit wählbaren Schritten
+
+- **Suchbereich** der automatischen Suche wählbar: ±500 Hz, ±1 kHz (Vorgabe), ±2 kHz, ±5 kHz oder **±10 kHz** – so weit, wie
+  der Offset reicht.
+- **Schrittweite** wählbar: **1, 5, 10, 50 (Vorgabe), 100, 500 oder 1000 Hz**. Die Suche beginnt mit einem groben Raster
+  (höchstens 21 Messpunkte über den ganzen Bereich) und verfeinert sich dann Stufe für Stufe um den besten Punkt bis zur
+  gewählten Schrittweite, z. B. ±10 kHz mit 1 Hz: 1000 → 500 → 100 → 50 → 10 → 5 → 1 Hz, rund 60 Messungen, etwa eine Minute.
+  Die Seite zeigt vorher, wie viele Messungen es werden und wie lange es dauert; das Ergebnis wird auf die Schrittweite gerundet.
+- **Offset von Hand** jetzt in denselben Schritten: −1000 … −1 / +1 … +1000 Hz, der Regler reicht so weit wie der Suchbereich.
+- Hinweis: Das N8-DMR-Modem stellt die Frequenz in etwa **56-Hz-Schritten** ein (ADF7021, 70 cm, TCXO 14,7456 MHz).
+  Feinere Schritte messen dieselbe Einstellung mehrfach und machen das Ergebnis nur ruhiger, nicht genauer.
+- Tests: Suchplan für alle Bereiche und Schritte, Suche gegen das simulierte Modem, ungültige Eingaben.
+
 ## [2.3.0] – 2026-11-29
 
 ### 🚦 Statuszeile auf der Firmware-Seite · ⬆️ BOOT0 und ⟲ Reset von Hand

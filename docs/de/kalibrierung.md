@@ -19,7 +19,15 @@ Seit **2.0** misst der Funkdienst **n8radio** selbst. Es wird nichts mehr gestop
 1. **Funkgerät vorbereiten:** ein Simplex-Kanal auf der Hotspot-Frequenz, mit dem **Farbcode des Hotspots** (steht links unter „Farbcode“), beliebige Talkgroup.
 2. **Admin → Betrieb → Kalibrierung**, Reiter **Empfang (RX-Offset)**, **▶ Start**.
 3. **Sendetaste drücken und halten.** Sprechen ist nicht nötig. Rechts erscheint die BER groß, darunter der Verlauf.
-4. **🔎 Automatisch finden.** Der Hotspot misst zuerst grob von −1000 bis +1000 Hz in Schritten von 200 Hz und dann fein in 25-Hz-Schritten um das beste Ergebnis. Er nimmt die **Mitte des Bereichs mit der kleinsten BER**. Das ist robuster als der eine beste Punkt, falls der Quarz noch etwas wandert. Die Suche dauert etwa eine Minute. Lässt du die Taste los, wartet sie bis zu 8 Sekunden mit dem Hinweis „Warte auf ein Signal“ und bricht danach ab.
+4. **🔎 Automatisch finden.** Vorher wählst du **Suchbereich** (±500 Hz, ±1 kHz, ±2 kHz, ±5 kHz oder ±10 kHz) und **Schritte** (1, 5, 10, 50, 100, 500 oder 1000 Hz). Der Hotspot misst zuerst ein grobes Raster über den ganzen Bereich (höchstens 21 Punkte) und verfeinert dann Stufe für Stufe um das beste Ergebnis bis zur gewählten Schrittweite. Unter den Feldern steht, wie viele Messungen es werden und wie lange es etwa dauert. Am Ende nimmt er die **Mitte des Bereichs mit der kleinsten BER**, gerundet auf die Schrittweite. Das ist robuster als der eine beste Punkt, falls der Quarz noch etwas wandert. Lässt du die Taste los, wartet die Suche bis zu 8 Sekunden mit dem Hinweis „Warte auf ein Signal“ und bricht danach ab.
+
+   | Suchbereich · Schritte | Stufen | Messungen | Dauer |
+   |---|---|---|---|
+   | ±1 kHz · 50 Hz (Vorgabe) | 100 → 50 Hz | etwa 23 | ½ Minute |
+   | ±2 kHz · 10 Hz | 500 → 100 → 50 → 10 Hz | etwa 35 | ½ Minute |
+   | ±10 kHz · 1 Hz | 1000 → 500 → 100 → 50 → 10 → 5 → 1 Hz | etwa 57 | 1 Minute |
+
+   > 💡 Das N8-DMR-Modem stellt die Frequenz in etwa **56-Hz-Schritten** ein (ADF7021 mit TCXO 14,7456 MHz auf 70 cm). Schritte unter 50 Hz messen deshalb dieselbe Einstellung mehrfach und machen das Ergebnis ruhiger, aber nicht genauer. ±10 kHz brauchst du nur, wenn der Hotspot gar nichts empfängt; meist reicht ±1 kHz.
 5. **💾 Speichern & beenden.** Der neue Offset gilt sofort. Ist „RX-Offset auch für TX übernehmen“ angehakt (Vorgabe bei Simplex-Hotspots, die nur einen Quarz haben), wird er auch als TX-Offset gespeichert.
 
 <p align="center"><img src="../images/cal-sweep.png" alt="Automatische Suche mit Messkurve" width="55%"></p>
@@ -28,7 +36,7 @@ Die Kurve zeigt jeden Messpunkt. Die grüne gestrichelte Linie ist das Ergebnis,
 
 ## Empfang – von Hand
 
-Statt der automatischen Suche kannst du den Offset auch selbst verschieben: mit den Knöpfen **−100 … +100** oder dem Schieberegler (±2 kHz; über das Eingabefeld unter *Einstellungen → Modem* bis ±10 kHz). Jede Änderung wirkt sofort, die BER-Anzeige beginnt neu. Ziel ist eine BER **unter 1 %**, besser nahe 0 %.
+Statt der automatischen Suche kannst du den Offset auch selbst verschieben: mit den Knöpfen **−1000, −500, −100, −50, −10, −5, −1** und **+1 … +1000** oder dem Schieberegler (±2 kHz, bei größerem Suchbereich bis ±10 kHz). Jede Änderung wirkt sofort, die BER-Anzeige beginnt neu. Ziel ist eine BER **unter 1 %**, besser nahe 0 %.
 
 | Farbe der BER | Bewertung |
 |---|---|
@@ -58,7 +66,7 @@ Für Duplex-Boards oder zur Kontrolle: Reiter **Senden (TX-Offset)**, **▶ Star
 | Netz-Gespräche | weg | pausieren, nach dem Ende sofort wieder da |
 | BER | Ausgabe von MMDVMCal, etwa 1 × pro Sekunde | eigene FEC-Prüfung jedes Bursts (Golay/Hamming der AMBE+2-Rahmen), 4 × pro Sekunde |
 | Offset ändern | Tastendruck, MMDVMCal setzt neu | nur die Frequenz wird neu gesetzt (SET_FREQ), kein Neustart |
-| Automatisch | – | Grob- und Feinsuche mit Kurve |
+| Automatisch | – | Suchbereich bis ±10 kHz, Schritte 1 … 1000 Hz, Stufensuche mit Kurve |
 | Senden | mehrere Testmodi | 1031-Hz-Testsignal, zeitlich begrenzt |
 
 Ein Firmware-Update ist während der Kalibrierung gesperrt, die Kalibrierung während eines laufenden Gesprächs ebenso.

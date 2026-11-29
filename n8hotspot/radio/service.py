@@ -298,7 +298,7 @@ class RadioService:
             return await self.cal.set_offsets(None if rx is None else int(rx), None if tx is None else int(tx))
 
         async def cal_sweep(a):
-            return await self.cal.start_sweep()
+            return await self.cal.start_sweep(a.get("range"), a.get("step"))
 
         async def cal_stop(a):
             return await self.cal.stop(save=bool(a.get("save", False)))

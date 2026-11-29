@@ -65,6 +65,8 @@ def test_calibration_live(demo):
     # a firmware update must wait for the calibration
     r = c.post("/api/admin/firmware/flash", json={"variant": "hs_hat", "confirm": True}, headers=H)
     assert r.status_code == 409 and "calibration" in r.json()["error"]
+    for bad in ({"range": 3000, "step": 10}, {"range": 1000, "step": 7}, {"range": 500, "step": 1000}, {"range": "x"}):
+        assert c.post("/api/admin/cal/sweep", json=bad, headers=H).status_code == 400, bad
     r = c.post("/api/admin/cal/stop", json={"save": True, "tx": True}, headers=H)
     assert r.status_code == 200 and r.json()["saved"] == {"rx_offset": 175, "tx_offset": 175}
     assert not r.json()["cal"]["active"]
