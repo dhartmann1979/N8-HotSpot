@@ -1262,7 +1262,7 @@ async def cal_sweep(request: Request):
     u = need_admin(request)
     b = await body(request)
     try:
-        rng, step = int(b.get("range", 1000)), int(b.get("step", 50))
+        rng, step = int(b.get("range", 5000)), int(b.get("step", 50))
     except (TypeError, ValueError):
         raise HTTPError(400, "Search range and step must be numbers.")
     if rng not in (500, 1000, 2000, 5000, 10000) or step not in (1, 5, 10, 50, 100, 500, 1000):

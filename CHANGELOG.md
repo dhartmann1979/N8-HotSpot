@@ -4,6 +4,25 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.6.0] – 2026-11-29
+
+### ⚡ Automatische Kalibrierung: schnell über ±5 kHz · 📶 RSSI · 📡 TX-Testton wirklich auf Sendung
+
+- **Viel schneller:** Ein Offset, bei dem das Modem nichts dekodiert, kostet nur noch gut eine halbe Sekunde und wird als
+  „kein Sync“ markiert. Vorher wartete die Suche dort bis zu 8 Sekunden und brach dann ab. Das grobe Raster misst nur noch
+  4 Bursts pro Punkt, erst die letzte Stufe 12. **±5 kHz in 50-Hz-Schritten** (31 Messungen) dauert in der Demo etwa
+  **17 Sekunden**, ±10 kHz in 1-Hz-Schritten etwa 30 Sekunden.
+- **Vorgabe ±5 kHz · 50 Hz.** Steht der Hotspot so weit daneben, dass beim aktuellen Offset nichts ankommt, startet die Suche
+  nach 3 Sekunden trotzdem und findet den Offset im groben Raster.
+- **RSSI beim Empfangskalibrieren:** Jeder Messpunkt speichert neben der BER die Signalstärke. Die Kurve zeigt sie als gelbe
+  Linie, Punkte ohne Sync als graue Kästchen. Bei gleich guten Bereichen gewinnt der stärkere, die Mitte rückt zur stärkeren
+  Seite. Das Ergebnis zeigt Offset, BER, RSSI und Dauer.
+- **TX-Kalibrierung sendet den DMR-Testton:** Das Modem bekommt jetzt `CAL_DATA 01`, damit es das 1031-Hz-Testmuster
+  tatsächlich sendet (vorher blieb es im Kalibriermodus stumm). Nach jedem Verstellen des TX-Offsets wird es neu
+  eingeschaltet, beim Beenden mit `CAL_DATA 00` abgeschaltet.
+- Tests: Suche ±5 kHz mit 2,35 kHz Ablage (kein Empfang beim Start-Offset), RSSI-Auswahl, Testton an/aus. Der Simulator
+  bildet jetzt Empfangsgrenze und RSSI abhängig von der Ablage nach.
+
 ## [2.5.0] – 2026-11-29
 
 ### 📟 Modem-Suche erkennt das N8-DMR-Modem · ⟲ Reset direkt aus der Suche

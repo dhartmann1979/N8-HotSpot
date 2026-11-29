@@ -223,7 +223,7 @@ async def start_radio(data_dir, settings, live: Live) -> DemoRadio:
         while True:
             await asyncio.sleep(0.3)
             if (live.cal or {}).get("mode") == "rx":
-                await d.sim.play(voice_call(OWN[0], 262, cc, superframes=6))
+                await d.sim.play(voice_call(OWN[0], 262, cc, superframes=40))
 
     d.tasks.append(asyncio.ensure_future(keyed_radio()))
     return d

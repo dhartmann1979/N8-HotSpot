@@ -26,11 +26,16 @@ log = logging.getLogger("n8radio.cal")
 
 TX_LIMIT = 120.0
 WINDOW = 12                    # bursts in the live window (~0.7 s)
-SWEEP_BURSTS = 12              # bursts measured per offset during a sweep
-SWEEP_WAIT = 8.0               # no signal for this long -> sweep pauses with a hint
+SWEEP_BURSTS = 12              # bursts measured per offset at the finest step of a sweep
+SWEEP_BURSTS_COARSE = 4        # … and on the coarse grid: only "is it decodable, roughly how good"
+SWEEP_SETTLE = 0.08            # after SET_FREQ: PLL settles, bursts in flight are dropped
+NO_DECODE = 0.55               # no burst for this long after retuning (voice sync comes every 360 ms): offset not decodable
+NO_DECODE_BER = 50.0           # BER value of a point without decoding (shown as "no sync")
+SWEEP_WAIT = 8.0               # fine search: nothing decoded anywhere for this long -> radio released, stop
+SIGNAL_WAIT = 3.0              # before the sweep: time to key the radio (hint shown meanwhile)
 SWEEP_STEPS = (1, 5, 10, 50, 100, 500, 1000)       # Hz – the final resolution is chosen on the calibration page
 SWEEP_RANGES = (500, 1000, 2000, 5000, 10000)      # ± Hz – at most the offset limit of ±10 kHz
-SWEEP_DEFAULT = (1000, 50)
+SWEEP_DEFAULT = (5000, 50)
 
 
 def sweep_plan(rng: int, step: int) -> List[int]:
@@ -104,7 +109,7 @@ class Calibration:
         self.bursts += 1
         self.last_burst = time.time()
         if self._counter is not None and not self._counter.done():
-            self._acc.append(errs)
+            self._acc.append((errs, rssi))
             if len(self._acc) >= self._need:
                 self._counter.set_result(list(self._acc))
         self._pub()
@@ -128,6 +133,9 @@ class Calibration:
         if mode == "tx":
             state = P.STATE_DMRCAL if self.modem.cfg.duplex else P.STATE_DMRDMO1K
             await self.modem.configure(state)
+            # the 1031 Hz test pattern only goes on the air after CAL_DATA 01 (as MMDVMCal does) – without it the
+            # modem sat in the test mode and sent nothing
+            await self.modem.command(P.frame(P.CAL_DATA, b"\x01"), "start of the test signal")
             self._tx_task = asyncio.ensure_future(self._tx_guard())
         log.info(f"calibration started ({mode})")
         self._pub(True)
@@ -149,6 +157,8 @@ class Calibration:
             if v is not None and not -10000 <= int(v) <= 10000:
                 raise ValueError("offset out of range (±10 kHz)")
         await self.modem.retune(rx, tx)
+        if self.mode == "tx":                    # keep the test signal on the air after the new frequency
+            await self.modem.command(P.frame(P.CAL_DATA, b"\x01"), "test signal")
         self._reset_stats()
         self._pub(True)
         return self.state()
@@ -162,6 +172,11 @@ class Calibration:
         was = self.mode
         self.mode = ""
         try:
+            if was == "tx" and self.modem.is_open:
+                try:
+                    await self.modem.command(P.frame(P.CAL_DATA, b"\x00"), "end of the test signal")
+                except Exception as e:                  # configure() below ends the test mode anyway
+                    log.warning(f"calibration: stopping the test signal: {e}")
             if not save:
                 self.modem.cfg.rx_offset, self.modem.cfg.tx_offset = self.orig
             if self.modem.is_open:
@@ -190,66 +205,103 @@ class Calibration:
         self._sweep_task = asyncio.ensure_future(self._sweep(rng, step))
         return self.state()
 
-    async def _measure(self, offset: int) -> Optional[float]:
+    async def _wait_signal(self) -> bool:
+        """Before the sweep: give the operator a moment to key the radio. When nothing is decoded at the current
+        offset the sweep runs anyway, the hotspot may simply be too far off (more than about ±1.5 kHz)."""
+        t0 = time.time()
+        while time.time() - t0 < SIGNAL_WAIT:
+            if self.last_burst and time.time() - self.last_burst < 1.0:
+                self.sweep.pop("hint", None)
+                return True
+            self.sweep["hint"] = "Waiting for a signal: key the radio (DMR, hotspot frequency)"
+            self._pub(True)
+            await asyncio.sleep(0.25)
+        self.sweep.pop("hint", None)
+        return False
+
+    async def _measure(self, offset: int, bursts: int = SWEEP_BURSTS, may_lose: bool = True) -> Optional[Dict[str, Any]]:
+        """BER and RSSI at one offset. A point where nothing is decoded within NO_DECODE counts as "no sync"
+        at once (that is what makes ±5 kHz fast); None only when the radio is gone altogether."""
         await self.modem.retune(rx_offset=offset)
         self._reset_stats()
-        await asyncio.sleep(0.15)                  # let the PLL settle, drop bursts in flight
+        await asyncio.sleep(SWEEP_SETTLE)
         loop = asyncio.get_running_loop()
-        self._acc, self._need = [], SWEEP_BURSTS
+        self._acc, self._need = [], bursts
         self._counter = loop.create_future()
         t0 = time.time()
-        while True:
-            try:
-                errs = await asyncio.wait_for(asyncio.shield(self._counter), 1.0)
-                break
-            except asyncio.TimeoutError:
-                if time.time() - max(t0, self.last_burst) > SWEEP_WAIT:
-                    self._counter = None
-                    return None
-                self.sweep["hint"] = "Waiting for a signal: key the radio (DMR, hotspot frequency)"
-                self._pub(True)
-        self._counter = None
-        self.sweep.pop("hint", None)
-        return round(100.0 * sum(errs) / (len(errs) * dmr.BITS_PER_VOICE_BURST), 2)
+        got: List[Tuple[int, Optional[int]]] = []
+        try:
+            while True:
+                try:
+                    got = await asyncio.wait_for(asyncio.shield(self._counter), 0.2)
+                    break
+                except asyncio.TimeoutError:
+                    if not self._acc and time.time() - t0 > NO_DECODE:
+                        if may_lose and time.time() - self.sweep.get("seen", 0) > SWEEP_WAIT:
+                            return None                       # nothing decoded anywhere for a while: radio released
+                        return {"offset": offset, "ber": NO_DECODE_BER, "rssi": None, "sync": False}
+                    if self._acc and time.time() - t0 > NO_DECODE + bursts * 0.12:
+                        got = list(self._acc)                 # bursts got lost: use what came
+                        break
+        finally:
+            self._counter = None
+        self.sweep["seen"] = time.time()
+        errs = [e for e, _r in got]
+        rssi = [r for _e, r in got if r is not None]
+        return {"offset": offset, "ber": round(100.0 * sum(errs) / (len(errs) * dmr.BITS_PER_VOICE_BURST), 2),
+                "rssi": round(sum(rssi) / len(rssi)) if rssi else None, "sync": True}
 
     async def _sweep(self, rng: int = SWEEP_DEFAULT[0], step: int = SWEEP_DEFAULT[1]) -> None:
         plan = sweep_plan(rng, step)
         self.sweep = {"phase": "coarse", "points": [], "best": None, "done": False, "range": rng, "step": step,
-                      "plan": plan, "level": plan[0], "measured": 0}
+                      "plan": plan, "level": plan[0], "measured": 0, "started": time.time()}
         try:
-            pts: Dict[int, float] = {}
+            pts: Dict[int, Dict[str, Any]] = {}
+            await self._wait_signal()
+            self.sweep["seen"] = time.time()
 
-            async def measure_all(offsets: List[int]) -> bool:
+            async def measure_all(offsets: List[int], bursts: int, may_lose: bool = True) -> bool:
                 for off in offsets:
                     if off in pts or not -rng <= off <= rng:
                         continue
-                    ber = await self._measure(off)
-                    if ber is None:
+                    pt = await self._measure(off, bursts, may_lose)
+                    if pt is None:
                         return False
-                    pts[off] = ber
-                    self.sweep["points"] = [{"offset": o, "ber": b} for o, b in sorted(pts.items())]
+                    pts[off] = pt
+                    self.sweep["points"] = [pts[o] for o in sorted(pts)]
                     self.sweep["measured"] = len(pts)
                     self._pub(True)
                 return True
 
-            if not await measure_all(list(range(-rng, rng + 1, plan[0]))):
-                self.sweep.update({"done": True, "error": "no signal – sweep stopped"})
+            def best_so_far() -> int:
+                ok = [p for p in pts.values() if p["sync"]]
+                return min(ok, key=lambda p: (p["ber"], -(p["rssi"] if p["rssi"] is not None else -999), abs(p["offset"])))["offset"]
+
+            # the coarse grid always runs to the end: far off the right offset nothing decodes, that is expected
+            await measure_all(list(range(-rng, rng + 1, plan[0])), SWEEP_BURSTS_COARSE if len(plan) > 1 else SWEEP_BURSTS,
+                              may_lose=False)
+            if not any(p["sync"] for p in pts.values()):
+                self.sweep.update({"done": True, "error": "no offset decodable – key the radio, check frequency and color code"})
                 await self.modem.retune(rx_offset=self.orig[0])
                 self._pub(True)
                 return
             prev = plan[0]
-            for lvl in plan[1:]:
-                centre = min(pts.items(), key=lambda p: (p[1], abs(p[0])))[0]
+            for i, lvl in enumerate(plan[1:], 1):
+                centre = best_so_far()
                 self.sweep.update({"phase": "fine", "level": lvl})
-                if not await measure_all(list(range(centre - prev + lvl, centre + prev, lvl))):
+                bursts = SWEEP_BURSTS if i == len(plan) - 1 else max(SWEEP_BURSTS_COARSE, SWEEP_BURSTS // 2)
+                if not await measure_all(list(range(centre - prev + lvl, centre + prev, lvl)), bursts):
                     break
                 prev = lvl
-            best = pick_best(list(pts.items()), step)
+            ok = [(o, p["ber"], p["rssi"]) for o, p in pts.items() if p["sync"]]
+            best = pick_best(ok, step)
             await self.modem.retune(rx_offset=best)
             self._reset_stats()
-            nearest = min(pts.items(), key=lambda p: abs(p[0] - best))
-            self.sweep.update({"phase": "done", "best": best, "done": True, "best_ber": nearest[1]})
-            log.info(f"calibration sweep ±{rng} Hz, {step} Hz steps: best RX offset {best} Hz ({len(pts)} points)")
+            nearest = min((p for p in pts.values() if p["sync"]), key=lambda p: abs(p["offset"] - best))
+            self.sweep.update({"phase": "done", "best": best, "done": True, "best_ber": nearest["ber"],
+                               "best_rssi": nearest["rssi"], "seconds": round(time.time() - self.sweep["started"], 1)})
+            log.info(f"calibration sweep ±{rng} Hz, {step} Hz steps: best RX offset {best} Hz "
+                     f"({len(pts)} points, {self.sweep['seconds']} s)")
             self._pub(True)
         except asyncio.CancelledError:
             self.sweep.update({"done": True, "error": "cancelled"})
@@ -259,22 +311,39 @@ class Calibration:
             self.sweep.update({"done": True, "error": str(e) or e.__class__.__name__})
             self._pub(True)
 
+    async def _sweep_lost(self) -> None:
+        self.sweep.update({"done": True, "error": "no signal – sweep stopped"})
+        await self.modem.retune(rx_offset=self.orig[0])
+        self._pub(True)
 
-def pick_best(points: List[Tuple[int, float]], step: int = 5) -> int:
-    """Centre of the widest run of offsets whose BER is close to the minimum (robust to drift)."""
-    pts = sorted(points)
-    lo = min(b for _o, b in pts)
+
+def pick_best(points: List[Tuple], step: int = 5) -> int:
+    """Centre of the widest run of offsets whose BER is close to the minimum (robust to drift). Points may carry
+    an RSSI as third value: between runs of the same width the one with the stronger signal wins, and inside the
+    run the centre is weighted towards the stronger end."""
+    pts = sorted((p[0], p[1], p[2] if len(p) > 2 else None) for p in points)
+    lo = min(b for _o, b, _r in pts)
     limit = max(lo + 0.5, lo * 1.5)
-    best_run: List[int] = []
-    run: List[int] = []
-    for o, b in pts:
-        if b <= limit:
-            run.append(o)
-            if len(run) > len(best_run) or (len(run) == len(best_run) and
-                                            abs(sum(run) / len(run)) < abs(sum(best_run) / len(best_run))):
-                best_run = list(run)
-        else:
+    runs: List[List[Tuple[int, float, Optional[int]]]] = []
+    run: List[Tuple[int, float, Optional[int]]] = []
+    for p in pts:
+        if p[1] <= limit:
+            run.append(p)
+        elif run:
+            runs.append(run)
             run = []
-    centre = sum(best_run) / len(best_run)
+    if run:
+        runs.append(run)
+
+    def mean_rssi(r):
+        v = [x[2] for x in r if x[2] is not None]
+        return sum(v) / len(v) if v else -999.0
+    best_run = max(runs, key=lambda r: (len(r), mean_rssi(r), -abs(sum(x[0] for x in r) / len(r))))
+    rs = [x[2] for x in best_run if x[2] is not None]
+    if len(rs) == len(best_run) and len(best_run) > 2 and max(rs) > min(rs):
+        w = [x[2] - min(rs) + 1 for x in best_run]                 # stronger signal, more weight
+        centre = (sum(x[0] for x in best_run) / len(best_run) + sum(x[0] * wi for x, wi in zip(best_run, w)) / sum(w)) / 2
+    else:
+        centre = sum(x[0] for x in best_run) / len(best_run)
     step = max(1, int(step))
     return int(round(centre / step) * step)

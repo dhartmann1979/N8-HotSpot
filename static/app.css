@@ -232,6 +232,9 @@ select option { background: #151b30; }
 .cal-sweep .grid { stroke: var(--glass-border); stroke-width: 1; }
 .cal-sweep .curve { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .cal-sweep .best { stroke: var(--green); stroke-width: 2; stroke-dasharray: 4 3; }
+.cal-sweep .rssi { fill: none; stroke: var(--amber); stroke-width: 1.5; stroke-dasharray: 3 3; opacity: .8; }
+.cal-sweep .nosync { fill: var(--text-faint); opacity: .7; }
+.cal-sweep text.rssi-l { fill: var(--amber); } .cal-sweep text.ber-l { fill: var(--accent); }
 .cal-offbox { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--glass-border); }
 .cal-offbox input[type=range] { width: 100%; accent-color: var(--accent); }
 .cal-btns { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; max-width: 420px; margin-left: auto; margin-right: auto; }

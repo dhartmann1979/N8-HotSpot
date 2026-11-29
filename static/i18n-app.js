@@ -486,3 +486,12 @@ N8Kit.i18n.add({
     },
     rules: [[/^RESET on GPIO (\d+)$/, 'RESET an GPIO $1']],
 });
+
+// 2.6.0: fast ±5 kHz search with RSSI
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'without sync': 'ohne Sync', 'no sync': 'kein Sync',
+        'no offset decodable – key the radio, check frequency and color code': 'bei keinem Offset dekodierbar – Funkgerät tasten, Frequenz und Color Code prüfen',
+    },
+});

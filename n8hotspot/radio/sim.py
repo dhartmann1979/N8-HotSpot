@@ -98,6 +98,7 @@ class ModemSim:
         self.fifo = {1: 0, 2: 0}
         self.capacity = 10
         self.tx = False
+        self.cal_tx = False
         self.mute = False               # simulate a dead modem
         self.uptime0 = time.time()
         self.commands: List[int] = []
@@ -213,21 +214,40 @@ class ModemSim:
             self.tx = True
         elif cmd == P.DMR_START:
             self._ack(cmd) if self.duplex else self._nak(cmd, 1)
+        elif cmd == P.CAL_DATA:
+            # in DMR calibration mode: 01 starts the test signal (1031 Hz pattern), 00 stops it
+            self.cal_tx = bool(p) and p[0] == 1
+            self.tx = self.cal_tx
+            self._ack(cmd)
+
+    DECODE_LIMIT = 1500                 # Hz tuning error beyond which the demodulator finds no sync any more
+
+    def tuning_error(self) -> int:
+        if not self.nominal:
+            return 0
+        return abs((self.rx_freq - self.nominal) - self.true_offset)
 
     def ber_for_offset(self) -> float:
         """Bit error probability from the tuning error (a smooth bowl, 0.2 % at the right offset)."""
         if not self.nominal:
             return 0.0
-        err = abs((self.rx_freq - self.nominal) - self.true_offset)
-        return min(0.2, 0.002 + (err / 1800.0) ** 2)
+        return min(0.2, 0.002 + (self.tuning_error() / 1800.0) ** 2)
 
-    async def play(self, bursts: List[Tuple[int, bytes]], slot: int = 2, rssi_raw: int = 72,
+    def rssi_for_offset(self) -> int:
+        """Raw RSSI (= -dBm) from the tuning error: the IF filter attenuates a mistuned signal."""
+        return min(130, 62 + self.tuning_error() // 60)
+
+    async def play(self, bursts: List[Tuple[int, bytes]], slot: int = 2, rssi_raw: Optional[int] = None,
                    errors: bool = True) -> None:
         cmd = P.DMR_DATA2 if slot == 2 else P.DMR_DATA1
         for ctrl, data in bursts:
+            if errors and self.tuning_error() > self.DECODE_LIMIT:
+                await asyncio.sleep(0.06)       # on air, but too far off: nothing decoded
+                continue
             if errors and not ctrl & P.CTRL_SYNC_DATA:
                 data = add_bit_errors(data, self.ber_for_offset(), self.rng)
-            self._write(P.frame(cmd, bytes([ctrl]) + data + rssi_raw.to_bytes(2, "big")))
+            raw = rssi_raw if rssi_raw is not None else (self.rssi_for_offset() if errors else 72)
+            self._write(P.frame(cmd, bytes([ctrl]) + data + raw.to_bytes(2, "big")))
             await asyncio.sleep(0.06)
 
 

@@ -793,8 +793,8 @@ function usePort(p) {
 // calibration – inside the radio service n8radio: live BER, offsets while measuring, automatic search
 const T = s => (window.N8Kit && N8Kit.i18n ? N8Kit.i18n.t(s) : s);
 const sgn = v => (v > 0 ? '+' : v < 0 ? '−' : '±') + Math.abs(v) + ' Hz';
-const CAL = { hist: [], drag: false, mode: 'rx', timer: 0, lastSeen: 0, range: 1000, step: 50 };
-try { const v = JSON.parse(localStorage.getItem('n8.calSweep') || 'null'); if (v && v.range && v.step) { CAL.range = v.range; CAL.step = v.step; } } catch (e) { /* no storage */ }
+const CAL = { hist: [], drag: false, mode: 'rx', timer: 0, lastSeen: 0, range: 5000, step: 50 };
+try { const v = JSON.parse(localStorage.getItem('n8.calSweep2') || 'null'); if (v && v.range && v.step) { CAL.range = v.range; CAL.step = v.step; } } catch (e) { /* no storage */ }
 // same plan as n8radio (calibrate.sweep_plan): coarse grid of ≤ ~21 points, then each smaller step around the best
 const SWEEP_STEPS = [1, 5, 10, 50, 100, 500, 1000];
 function sweepPlan(rng, step) {
@@ -806,11 +806,14 @@ function calSweepOpts() {
     CAL.range = Number(r.value); CAL.step = Number(st.value);
     [...st.options].forEach(o => { o.disabled = Number(o.value) > CAL.range; });
     if (CAL.step > CAL.range) { CAL.step = 50; st.value = '50'; }
-    try { localStorage.setItem('n8.calSweep', JSON.stringify({ range: CAL.range, step: CAL.step })); } catch (e) { /* no storage */ }
+    try { localStorage.setItem('n8.calSweep2', JSON.stringify({ range: CAL.range, step: CAL.step })); } catch (e) { /* no storage */ }
     const plan = sweepPlan(CAL.range, CAL.step);
-    let n = 2 * CAL.range / plan[0] + 1;
-    for (let i = 1; i < plan.length; i++) n += Math.max(0, 2 * plan[i - 1] / plan[i] - 2);
-    $('calSweepEst').textContent = `${T('about')} ${Math.round(n)} ${T('measurements')} · ≈ ${Math.max(1, Math.round(n * 0.9 / 60))} min · ${plan.map(x => x + ' Hz').join(' → ')}`;
+    // coarse points cost ~0.6 s (or 0.55 s when nothing decodes), fine points ~0.8 s, the last level ~1.2 s
+    const nc = 2 * CAL.range / plan[0] + 1;
+    let n = nc, sec = nc * (plan.length > 1 ? 0.6 : 1.2);
+    for (let i = 1; i < plan.length; i++) { const k = Math.max(0, 2 * plan[i - 1] / plan[i] - 2); n += k; sec += k * (i === plan.length - 1 ? 1.2 : 0.8); }
+    const dur = sec < 90 ? `≈ ${Math.max(5, Math.round(sec / 5) * 5)} s` : `≈ ${Math.round(sec / 60)} min`;
+    $('calSweepEst').textContent = `${T('about')} ${Math.round(n)} ${T('measurements')} · ${dur} · ${plan.map(x => x + ' Hz').join(' → ')}`;
     const sl = $('calSlider'); if (sl) { const m = Math.max(2000, CAL.range); sl.min = -m; sl.max = m; }
 }
 async function loadCal() {
@@ -940,20 +943,28 @@ function calDrawSweep(sw) {
     box.classList.toggle('hidden', !sw);
     if (!sw) return;
     const pts = sw.points || [];
-    let text = sw.error ? '⚠️ ' + T(sw.error) : sw.done ? `${T('Best RX offset')}: ${sgn(sw.best)}${sw.best_ber != null ? ' · BER ' + sw.best_ber.toFixed(2) + ' %' : ''}`
-        : `${T(sw.phase === 'fine' ? 'Fine search' : 'Coarse search')}${sw.level ? ` (${sw.level} Hz)` : ''} · ${pts.length} ${T('points')}`;
+    const nos = pts.filter(p => p.sync === false).length;
+    let text = sw.error ? '⚠️ ' + T(sw.error) : sw.done ? `${T('Best RX offset')}: ${sgn(sw.best)}${sw.best_ber != null ? ' · BER ' + sw.best_ber.toFixed(2) + ' %' : ''}${sw.best_rssi != null ? ' · ' + sw.best_rssi + ' dBm' : ''}${sw.seconds != null ? ' · ' + Math.round(sw.seconds) + ' s' : ''}`
+        : `${T(sw.phase === 'fine' ? 'Fine search' : 'Coarse search')}${sw.level ? ` (${sw.level} Hz)` : ''} · ${pts.length} ${T('points')}${nos ? ` · ${nos} ${T('without sync')}` : ''}`;
     $('calSweepText').textContent = text;
     const W = 360, H = 120, P = 22;
     if (!pts.length) { $('calSweepSvg').innerHTML = ''; return; }
     const R = sw.range || 1000;
     const xs = pts.map(p => p.offset), lo = Math.min(-R, ...xs), hi = Math.max(R, ...xs);
     const lab = o => (o > 0 ? '+' : '') + (Math.abs(o) >= 1000 ? (o / 1000) + 'k' : o);
-    const top = Math.max(1, ...pts.map(p => p.ber));
+    const ok = pts.filter(p => p.sync !== false);
+    const top = Math.max(1, ...ok.map(p => p.ber));
     const X = o => P + (o - lo) / (hi - lo) * (W - 2 * P), Y = b => 6 + (1 - Math.min(1, b / top)) * (H - P - 10);
-    const line = pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.offset).toFixed(1)},${Y(p.ber).toFixed(1)}`).join(' ');
+    // BER curve over the decodable points only; points without sync are grey marks on the baseline
+    const line = ok.map((p, i) => `${i ? 'L' : 'M'}${X(p.offset).toFixed(1)},${Y(p.ber).toFixed(1)}`).join(' ');
+    const rs = ok.filter(p => p.rssi != null), rlo = Math.min(-120, ...rs.map(p => p.rssi)), rhi = Math.max(-50, ...rs.map(p => p.rssi));
+    const YR = r => 6 + (1 - (r - rlo) / (rhi - rlo)) * (H - P - 10);
+    const rline = rs.length > 1 ? `<path d="${rs.map((p, i) => `${i ? 'L' : 'M'}${X(p.offset).toFixed(1)},${YR(p.rssi).toFixed(1)}`).join(' ')}" class="rssi"/>` : '';
+    const nosync = pts.filter(p => p.sync === false).map(p => `<rect x="${X(p.offset) - 2.5}" y="${H - P - 3}" width="5" height="5" rx="1" class="nosync"><title>${p.offset} Hz: ${esc(T('no sync'))}</title></rect>`).join('');
     const ticks = [-R, -R / 2, 0, R / 2, R].map(o => `<line x1="${X(o)}" x2="${X(o)}" y1="6" y2="${H - P + 4}" class="grid"/><text x="${X(o)}" y="${H - 6}" text-anchor="middle">${lab(o)}</text>`).join('');
     const best = sw.best != null ? `<line x1="${X(sw.best)}" x2="${X(sw.best)}" y1="6" y2="${H - P + 4}" class="best"/>` : '';
-    $('calSweepSvg').innerHTML = `${ticks}<path d="${line}" class="curve"/>${pts.map(p => `<circle cx="${X(p.offset)}" cy="${Y(p.ber)}" r="3" class="${berClass(p.ber)}"><title>${p.offset} Hz: ${p.ber} %</title></circle>`).join('')}${best}`;
+    const legend = rs.length > 1 ? `<text x="${W - P}" y="14" text-anchor="end" class="rssi-l">RSSI</text><text x="${P + 2}" y="14" class="ber-l">BER</text>` : '';
+    $('calSweepSvg').innerHTML = `${ticks}${rline}<path d="${line}" class="curve"/>${ok.map(p => `<circle cx="${X(p.offset)}" cy="${Y(p.ber)}" r="3" class="${berClass(p.ber)}"><title>${p.offset} Hz: ${p.ber} %${p.rssi != null ? ' · ' + p.rssi + ' dBm' : ''}</title></circle>`).join('')}${nosync}${best}${legend}`;
 }
 async function calStart() {
     const mode = CAL.mode;

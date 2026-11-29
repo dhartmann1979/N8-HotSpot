@@ -230,6 +230,53 @@ def test_calibration_sweep_finds_offset(tmp_path, monkeypatch):
     asyncio.run(run())
 
 
+def test_calibration_sweep_wide_range_with_rssi(tmp_path):
+    """±5 kHz in 50 Hz steps: far off nothing decodes (not even at offset 0), the sweep still finds the offset fast."""
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        sim.true_offset = 2350
+        radio = None
+        try:
+            async def keep_talking():
+                while True:
+                    await sim.play(voice_call(2629999, 9, 1, superframes=20)[2:-1])
+            radio = asyncio.ensure_future(keep_talking())
+            await client.request("cal.start", {"mode": "rx"})
+            await client.request("cal.sweep", {})
+            assert await wait_for(lambda: svc.cal.sweep.get("done"), 90), svc.cal.sweep
+            sw = svc.cal.sweep
+            assert "error" not in sw, sw
+            assert sw["range"] == 5000 and sw["plan"] == [500, 100, 50]
+            assert abs(sw["best"] - 2350) <= 100, sw
+            assert sw["best_rssi"] is not None and sw["best_rssi"] > -70
+            pts = {p["offset"]: p for p in sw["points"]}
+            assert not pts[0]["sync"] and pts[0]["rssi"] is None   # 2.35 kHz off: no decode at the start offset
+            assert pts[2500]["sync"] and pts[2500]["rssi"] is not None
+            assert sw["seconds"] < 45 and sw["measured"] < 40, sw
+            await client.request("cal.stop", {"save": False})
+        finally:
+            if radio:
+                radio.cancel()
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
+def test_calibration_tx_sends_test_tone(tmp_path):
+    async def run():
+        master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
+        try:
+            await client.request("cal.start", {"mode": "tx"})
+            assert sim.state == P.STATE_DMRDMO1K and sim.cal_tx       # CAL_DATA 01: the 1031 Hz pattern is on air
+            sim.commands.clear()
+            await client.request("cal.set", {"tx_offset": 100})
+            assert P.CAL_DATA in sim.commands and sim.cal_tx           # still sending after retuning
+            await client.request("cal.stop", {"save": False})
+            assert not sim.cal_tx and sim.state == P.STATE_DMR
+        finally:
+            await teardown(svc, task, ev_task, sim, tr)
+    asyncio.run(run())
+
+
 def test_calibration_tx_mode_and_restore(tmp_path):
     async def run():
         master, sim, svc, task, ev_task, events, client, tr = await setup(tmp_path)
@@ -338,6 +385,14 @@ def test_pick_best_prefers_centre_of_good_range():
     pts = [(-300, 9.0), (-200, 3.0), (-100, 0.4), (0, 0.3), (100, 0.3), (200, 0.5), (300, 4.0)]
     assert calibrate.pick_best(pts) == 50
 
+
+
+def test_pick_best_uses_rssi():
+    # two equally wide good runs: the stronger signal wins
+    pts = [(-400, 0.2, -80), (-300, 0.2, -80), (-200, 9.0, -90), (0, 50.0, None), (300, 0.2, -60), (400, 0.2, -61)]
+    assert calibrate.pick_best(pts, 50) in (300, 350, 400)
+    # inside one run the centre leans towards the stronger end
+    assert calibrate.pick_best([(0, 1.0), (100, 0.2, -60), (200, 0.2, -55), (300, 0.3, -58), (400, 3.0)], 50) == 200
 
 
 def test_sweep_plan_and_best():
