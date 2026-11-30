@@ -196,6 +196,10 @@ Mit ↑ änderst du die Reihenfolge, ✕ entfernt einen Link, **＋ Link** fügt
 nicht von der fremden Seite. Ohne Internet bleibt das Emoji stehen. Abgefragt werden nur öffentliche Adressen (keine Adressen im
 Heimnetz), höchstens 256 KB, und SVG-Dateien mit Skripten werden abgelehnt. Alle Site-Icons werden täglich um Mitternacht neu geladen; **Refresh site icons now** erzwingt den Abruf sofort.
 
+## ⚖️ Impressum & Datenschutz
+
+Name, Anschrift und Kontakt des Betreibers sowie die Datenschutzerklärung (Vorlage oder eigener Text) – öffentlich unter `/impressum` und `/datenschutz`, in jeder Fußzeile verlinkt. Einzelheiten: [Impressum & Datenschutz](impressum-datenschutz.md).
+
 ## ⬆️ Update
 
 <p align="center"><img src="../images/admin-updates.png" alt="Update" width="95%"></p>

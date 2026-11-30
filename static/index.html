@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="/static/n8-look.css?v=1">
     <link rel="stylesheet" href="/static/n8-kit.css?v=2.1.1">
     <script src="/static/n8-kit.js?v=2.1.1"></script>
+    <script src="/static/n8-legal.js?v=1"></script>
     <script src="/static/i18n-app.js?v=2.1.1"></script>
 </head>
 <body>
@@ -56,6 +57,8 @@
     </div>
     <!-- update notice (N8 Kit): admins only, when GitHub has a newer version -->
     <div class="n8-upd" id="updateBanner" hidden></div>
+    <!-- ⚖️ N8 Legal: admins, as long as Impressum & Datenschutz are unconfirmed or incomplete -->
+    <div id="legalBanner" hidden></div>
     <div class="banner info hidden" id="restartBanner">
         <span>⚙️ <b>Settings saved.</b> The radio service takes them over when you apply them.</span>
         <button class="btn primary" onclick="applyRestart(this)">Apply now</button>
@@ -187,6 +190,7 @@
         <div id="admin-files" class="hidden"></div>
         <div id="admin-audit" class="hidden"></div>
         <div id="admin-sys" class="hidden"></div>
+        <div id="admin-legal" class="hidden"></div>
         </div></div>
     </section>
 

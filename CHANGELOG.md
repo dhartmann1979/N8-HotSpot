@@ -4,6 +4,41 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.8.0] – 2026-11-30
+
+### ⚖️ Impressum und Datenschutzerklärung – auf jeder Seite, im Adminpanel pflegbar (N8 Legal, gleich in allen N8-Systemen)
+
+**📄 Öffentliche Seiten**
+- **`/impressum`** – Angaben nach § 5 DDG (Name, Anschrift, Kontakt), Verantwortlicher nach § 18 Abs. 2 MStV, Haftung für Inhalte und
+  Links, Hinweis zur Verbraucherschlichtung.
+- **`/datenschutz`** – Datenschutzerklärung mit Verantwortlichem, Server-Protokollen, Cookies (nur technisch notwendige: Sitzung,
+  Sprache, Anzeige), Benutzerkonten, Funkbetrieb und Live-Anzeige (Rufzeichen/DMR-ID), **Profilbilder von FreeRadioID.net** (vom Hotspot geladen), Statistiken, Hosting/TLS und den Rechten nach Art. 15–21 und 77 DSGVO.
+- Beide Seiten werden **auf dem Server erzeugt** – lesbar ohne Anmeldung und ohne JavaScript, im N8-Design.
+- In der **Fußzeile** stehen jetzt **„Impressum · Datenschutz“**. Für einen Hotspot nur im eigenen Netz ist kein Impressum nötig – wer ihn
+  aber öffentlich erreichbar macht, trägt hier seine Angaben ein.
+
+**⚙️ Adminpanel: 🎨 Darstellung → ⚖️ Impressum & Datenschutz**
+- Betreiber & Anschrift (Name, Verein/Club/Firma, Straße, PLZ/Ort, Land, Rufzeichen), Kontakt & Verantwortung (E-Mail, Telefon,
+  Verantwortlicher nach MStV, Register/USt-IdNr., Hosting-Anbieter), Zusatztext fürs Impressum.
+- E-Mail wahlweise **verschleiert** (`info(at)…`, Vorgabe) oder als Mail-Link.
+- Datenschutzerklärung als **Vorlage** (aus den Angaben und den Funktionen von N8-HotSpot erzeugt, mit Ergänzung) oder als **eigener
+  Text**; „📋 Vorlage übernehmen“ kopiert die Vorlage zum Anpassen. Texte in Markdown light, sicher umgewandelt (kein HTML/Script).
+- **💾 Speichern & bestätigen**, **⟲ Standard**, Vorschau-Knöpfe; jede Änderung steht im Admin-Protokoll (`legal_changed`).
+- Gespeichert als ein Wert in der SQLite-Datenbank des Dashboards.
+
+**🔔 Vorbelegung und Hinweisbalken**
+- Vorbelegt mit **Dennis Prohl · info(at)auf-der-nachtschicht.de** (Die N8schicht). Wer N8-HotSpot selbst betreibt, trägt seine eigenen
+  Angaben ein.
+- Bis die Angaben **bestätigt** sind und Name, E-Mail und **Postanschrift** vorliegen, sehen Admins nach der Anmeldung einen
+  **Hinweisbalken** („Jetzt prüfen“) und im Menü ein **!** – auch bestehende Installationen nach diesem Update.
+
+**🧩 Technik**
+- Neuer gemeinsamer Baustein **N8 Legal 1.0** (n8hotspot/n8_legal.py, static/n8-legal.js) – dieselben Dateien in adn-frn-server, HBlink4-FreeRadioID, N8 Crosslink,
+  N8-HotSpot und N8-Gateway.
+- Neue Routen: `GET /impressum`, `GET /datenschutz`, `GET /api/legal`, `GET|POST /api/admin/legal`, `POST /api/admin/legal/reset`.
+- Neuer Test `tests/test_legal.py`; neue Anleitung [docs/de/impressum-datenschutz.md](docs/de/impressum-datenschutz.md) mit
+  Screenshots; `IMPRESSUM.md` im Repository.
+
 ## [2.7.3] – 2026-11-30
 
 ### 💿 N8 Image-Builder besser zu finden

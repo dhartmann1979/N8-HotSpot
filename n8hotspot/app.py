@@ -299,6 +299,72 @@ async def index():
     return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
 
 
+# ⚖️ 2.8: Impressum und Datenschutzerklärung (N8 Legal, gleich in allen N8-Systemen) – gepflegt unter 🎨 Darstellung
+from . import n8_legal as _n8legal  # noqa: E402
+
+
+def _legal_load():
+    ctx.db.x("CREATE TABLE IF NOT EXISTS n8_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    rows = ctx.db.q("SELECT value FROM n8_kv WHERE key = ?", ("n8.legal",))
+    return json.loads(rows[0]["value"]) if rows else None
+
+
+def _legal_save(d):
+    ctx.db.x("CREATE TABLE IF NOT EXISTS n8_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    ctx.db.x("INSERT INTO n8_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+             ("n8.legal", json.dumps(d, ensure_ascii=False)))
+
+
+LEGAL = _n8legal.N8Legal(_legal_load, _legal_save, system="N8-HotSpot", features={"accounts", "radio", "avatars", "stats"})
+
+
+def _legal_page(kind: str) -> Response:
+    html = LEGAL.page(kind, css=[f"/static/{x}?v={__version__}" for x in ("app.css", "n8-theme.css", "n8-light.css", "n8-kit.css")],
+                      js=[f"/static/n8-theme.js?v={__version__}"], title="N8-HotSpot", icon="/static/n8schicht-icon.svg")
+    return Response(html, media_type="text/html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/impressum")
+async def impressum_page():
+    return _legal_page("impressum")
+
+
+@app.get("/datenschutz")
+async def datenschutz_page():
+    return _legal_page("datenschutz")
+
+
+@app.get("/api/legal")
+async def legal_public():
+    return LEGAL.public()
+
+
+@app.get("/api/admin/legal")
+async def admin_legal_get(request: Request):
+    need_admin(request)
+    return LEGAL.admin_get()
+
+
+@app.post("/api/admin/legal")
+async def admin_legal_set(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        r = LEGAL.admin_set(b.get("data") or {})
+    except _n8legal.LegalError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("legal_changed", u["username"], "Impressum & Datenschutz gespeichert", ip_of(request))
+    return r
+
+
+@app.post("/api/admin/legal/reset")
+async def admin_legal_reset(request: Request):
+    u = need_admin(request)
+    r = LEGAL.admin_reset()
+    ctx.auth.audit("legal_changed", u["username"], "Impressum & Datenschutz auf Vorgaben zurückgesetzt", ip_of(request))
+    return r
+
+
 @app.get("/api/info")
 async def api_info(request: Request):
     u = user_of(request)

@@ -22,7 +22,8 @@
   <a href="docs/de/freeradioid.md">FreeRadioID</a> ·
   <a href="docs/de/technik.md">Technik</a> ·
   <a href="docs/de/fehlersuche.md">Fehlersuche</a> ·
-  <a href="docs/de/sicherheit.md">Sicherheit</a>
+  <a href="docs/de/sicherheit.md">Sicherheit</a> ·
+  <a href="docs/de/impressum-datenschutz.md">Impressum &amp; Datenschutz</a>
 </p>
 
 ---
@@ -53,6 +54,7 @@ Board und Modem wählen, WLAN und Rufzeichen eintragen, <b>Image bauen</b>, flas
 | 🎚️ **Vocoder & Signal** | **BER live** des laufenden Funk-Durchgangs, BER/Paketverlust der letzten 40 Durchgänge, RSSI-Verlauf, Sprachqualität des Tages (sauber/hörbar/schlecht) und die AMBE+2-Sprachrahmen über Funk und Netz |
 | 🛡️ **FreeRadioID.net** | **Avatare**, **FRID**-Kennzeichen, Profile und die **DMR-ID-Datenbank** direkt aus der FreeRadioID-API; Stationsansicht per Klick auf ein Rufzeichen |
 | 🗂️ **Talkgroups** | rund 1.400 Talkgroup-Namen aus der [N8schicht-Liste](https://github.com/dhartmann1979/n8schicht/blob/main/talkgroup_ids.json) überall in der Oberfläche, eigener Tab mit Suche und „hier gehört“ |
+| ⚖️ **Impressum & Datenschutz** | `/impressum` und `/datenschutz`, in jeder Fußzeile verlinkt; im Adminpanel unter 🎨 Darstellung pflegbar (Vorlage oder eigener Text), Hinweisbalken solange nicht bestätigt – [Anleitung](docs/de/impressum-datenschutz.md) |
 | 📰 **Portal-Widget** | Live-Daten als Widget am Rand der Portal-Seite eines adn-frn-server **im lokalen Netz** – verschlüsselt mit dem Sync-Schlüssel ([mehr](docs/de/adminbereich.md)) |
 | 🔍 **Modem finden** | Scan aller seriellen Schnittstellen mit MMDVM-Abfrage, Erklärung der Ports, Übernahme per Klick |
 | 📈 **Statistiken** | Talkgroups, Sprechzeit, RF und Netz, aktivste Stationen; heute, 24 h, 7 oder 30 Tage, als Diagramm und Tabelle |
@@ -193,3 +195,7 @@ sudo /opt/n8hotspot/scripts/cleanup-legacy.sh --dry-run   # nach dem Umstieg auf
 N8-Hotspot steht unter der **GNU GPL v3**, siehe [LICENSE](LICENSE). Die Firmware in `firmware/` baut auf MMDVM_HS (GPL v2 oder später) auf und wird als Ganzes ebenfalls unter der GPL v3 weitergegeben, siehe [firmware/README.md](firmware/README.md).
 
 <p align="center"><img src="static/n8schicht-icon-192.png" width="96" alt="DMR Die N8schicht"></p>
+
+---
+
+⚖️ [Impressum](IMPRESSUM.md)
