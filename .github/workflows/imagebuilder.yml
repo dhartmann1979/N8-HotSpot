@@ -1,5 +1,6 @@
 # N8 Image-Builder (Flutter): testen, für Linux, Windows und macOS bauen und
 # die Programme an das GitHub-Release der aktuellen Version (VERSION) hängen.
+# Feste Dateinamen (N8-Image-Builder-Windows-x64.zip …), damit …/releases/latest/download/<name> immer geht.
 #
 # Läuft bei JEDEM Release mit: Jede neue Version ändert VERSION auf main, das startet diesen
 # Workflow; er wartet, bis release.yml das Release vX.Y.Z angelegt hat, und hängt die App an.
@@ -84,7 +85,7 @@ jobs:
           cp linux/packaging/n8-imagebuilder.desktop linux/packaging/install.sh "$B/"
           cp ../LICENSE "$B/LICENSE.txt"
           N="N8-Image-Builder-${{ steps.v.outputs.version }}-linux-x64"
-          mkdir -p dist && mv "$B" "dist/$N" && tar -C dist -czf "dist/$N.tar.gz" "$N"
+          mkdir -p dist && mv "$B" "dist/$N" && tar -C dist -czf "dist/N8-Image-Builder-Linux-x64.tar.gz" "$N"
           # Selbsttest: echter Bau in der fertigen App mit einem kleinen Test-Image
           T="$(mktemp -d)" && ./tool/make_test_image.sh "$T/DietPi_RPi234-ARMv8-Trixie.img.xz"
           N8IB_SELFTEST="$T/DietPi_RPi234-ARMv8-Trixie.img.xz" xvfb-run -a -s "-screen 0 1400x900x24" "dist/$N/n8_imagebuilder" | tee "$T/log.txt"
@@ -102,13 +103,13 @@ jobs:
           Copy-Item ../LICENSE "$R/LICENSE.txt"
           New-Item -ItemType Directory -Force dist | Out-Null
           Rename-Item $R $N
-          Compress-Archive -Path "build/windows/x64/runner/$N" -DestinationPath "dist/$N.zip"
+          Compress-Archive -Path "build/windows/x64/runner/$N" -DestinationPath "dist/N8-Image-Builder-Windows-x64.zip"
       - name: Packen (macOS)
         if: matrix.target == 'macos'
         run: |
           N="N8-Image-Builder-${{ steps.v.outputs.version }}-macos"
           mkdir -p dist
-          ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/N8 Image-Builder.app" "dist/$N.zip"
+          ditto -c -k --sequesterRsrc --keepParent "build/macos/Build/Products/Release/N8 Image-Builder.app" "dist/N8-Image-Builder-macOS.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: imagebuilder-${{ matrix.target }}

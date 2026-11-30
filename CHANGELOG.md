@@ -4,6 +4,18 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.7.3] – 2026-11-30
+
+### 💿 N8 Image-Builder besser zu finden
+
+- **Eigener Kasten ganz oben auf jeder Release-Seite:** Logo, kurze Beschreibung und drei Knöpfe „Windows / macOS / Linux
+  herunterladen“, dazu Anleitung und Prüfsummen. Die Hotspot-Änderungen stehen darunter.
+- **Klare Dateinamen:** `N8-Image-Builder-Windows-x64.zip`, `N8-Image-Builder-macOS.zip` und
+  `N8-Image-Builder-Linux-x64.tar.gz`. Weil die Namen gleich bleiben, laden die Knöpfe im README und in der Anleitung immer
+  die neueste Version.
+- **README:** Der Image-Builder steht mit Logo und Download-Knöpfen direkt unter dem Menü, im Schnellstart gibt es direkte
+  Links je System.
+
 ## [2.7.2] – 2026-11-29
 
 ### 🛠️ Image-Builder: „Image bauen“ bricht nicht mehr sofort ab

@@ -29,6 +29,38 @@ def section(version):
     return next((s for s in sections() if s["version"] == version), None)
 
 
+REPO = "https://github.com/dhartmann1979/N8-HotSpot"
+RAW = "https://raw.githubusercontent.com/dhartmann1979/N8-HotSpot/main"
+
+
+def imagebuilder_block(version):
+    """Kasten mit Logo und Download-Knöpfen für die Image-Builder-App (ab 2.7.0 an jedem Release)."""
+    if vtuple(version) < vtuple("2.7.0"):
+        return ""
+    dl = f"{REPO}/releases/download/v{version}"
+    def btn(label, color, logo, name):
+        logo = f"&logo={logo}&logoColor=white" if logo else ""
+        return (f'<a href="{dl}/{name}"><img alt="{label} herunterladen" '
+                f'src="https://img.shields.io/badge/{label.replace(" ", "%20")}-herunterladen-{color}?style=for-the-badge{logo}"></a>')
+    return f"""<p align="center"><a href="{REPO}/blob/main/docs/de/imagebuilder.md"><img src="{RAW}/docs/images/imagebuilder/logo.png" alt="N8 Image-Builder" width="560"></a></p>
+
+<h3 align="center">💿 N8 Image-Builder {version} – fertiges Hotspot-Image mit wenigen Klicks</h3>
+
+<p align="center">Board und Modem wählen, WLAN und Rufzeichen eintragen, <b>Image bauen</b>, flashen. Für Raspberry Pi und gut 80 weitere DietPi-Boards, ohne Root-Rechte.</p>
+
+<p align="center">
+{btn("Windows", "0a84ff", "", "N8-Image-Builder-Windows-x64.zip")}
+{btn("macOS", "5e5ce6", "apple", "N8-Image-Builder-macOS.zip")}
+{btn("Linux", "30d158", "linux", "N8-Image-Builder-Linux-x64.tar.gz")}
+</p>
+
+<p align="center"><a href="{REPO}/blob/main/docs/de/imagebuilder.md">📖 Anleitung mit Bildern</a> · <a href="{dl}/N8-Image-Builder-SHA256SUMS.txt">Prüfsummen</a></p>
+
+---
+
+"""
+
+
 def die(msg):
     print(f"✗ {msg}", file=sys.stderr)
     sys.exit(1)
@@ -39,7 +71,7 @@ def main(argv):
         print(__doc__.strip()); return
     if argv[0] == "--notes":
         s = section(argv[1]) or die(f"no entry for {argv[1]} in CHANGELOG.md")
-        print(s["body"]); return
+        print(imagebuilder_block(argv[1]) + s["body"]); return
     if argv[0] == "--date":
         s = section(argv[1]) or die(f"no entry for {argv[1]} in CHANGELOG.md")
         print(s["date"]); return

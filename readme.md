@@ -27,6 +27,20 @@
 
 ---
 
+<table align="center"><tr><td align="center">
+<a href="docs/de/imagebuilder.md"><img src="docs/images/imagebuilder/logo.png" alt="N8 Image-Builder" width="520"></a><br>
+<b>💿 N8 Image-Builder – die App für dein Hotspot-Image</b><br>
+Board und Modem wählen, WLAN und Rufzeichen eintragen, <b>Image bauen</b>, flashen. Raspberry Pi und gut 80 weitere DietPi-Boards.<br><br>
+<p align="center">
+  <a href="https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-Windows-x64.zip"><img alt="Windows herunterladen" src="https://img.shields.io/badge/Windows-herunterladen-0a84ff?style=for-the-badge"></a>
+  <a href="https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-macOS.zip"><img alt="macOS herunterladen" src="https://img.shields.io/badge/macOS-herunterladen-5e5ce6?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-Linux-x64.tar.gz"><img alt="Linux herunterladen" src="https://img.shields.io/badge/Linux-herunterladen-30d158?style=for-the-badge&logo=linux&logoColor=white"></a>
+</p>
+<a href="docs/de/imagebuilder.md">📖 Anleitung mit Bildern</a>
+</td></tr></table>
+
+---
+
 ## Was ist das?
 
 **N8-Hotspot** macht aus einem Raspberry Pi mit MMDVM-Board einen DMR-Hotspot, ähnlich wie Pi-Star oder WPSD, aber schlanker und im Look des [N8schicht-Dashboards](https://github.com/dhartmann1979/HBlink4-FreeRadioID). Ab Werk verbindet er sich mit **dmr.die-n8schicht.de**.
@@ -68,8 +82,8 @@
 
 ## Schnellstart
 
-**Variante A – N8 Image-Builder (am einfachsten).** Die App für Linux, Windows oder macOS von der
-[Release-Seite](https://github.com/dhartmann1979/N8-HotSpot/releases/latest) laden, Board und Modem wählen, **Image bauen**,
+**Variante A – N8 Image-Builder (am einfachsten).** Die App laden
+([Windows](https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-Windows-x64.zip) · [macOS](https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-macOS.zip) · [Linux](https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-Linux-x64.tar.gz)), Board und Modem wählen, **Image bauen**,
 mit Raspberry Pi Imager oder balenaEtcher flashen. ➡️ **[Anleitung mit Bildern](docs/de/imagebuilder.md)**
 
 <p align="center"><img src="docs/images/imagebuilder/01-board.png" alt="N8 Image-Builder" width="72%"></p>

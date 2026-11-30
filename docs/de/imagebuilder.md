@@ -29,13 +29,20 @@ Für Linux gibt es weiterhin das Kommandozeilen-Skript [`scripts/build-image.sh`
 
 ## Herunterladen
 
-Auf der [Release-Seite](https://github.com/dhartmann1979/N8-HotSpot/releases/latest) liegen bei jeder Version drei Dateien:
+<p align="center">
+  <a href="https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-Windows-x64.zip"><img alt="Windows herunterladen" src="https://img.shields.io/badge/Windows-herunterladen-0a84ff?style=for-the-badge"></a>
+  <a href="https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-macOS.zip"><img alt="macOS herunterladen" src="https://img.shields.io/badge/macOS-herunterladen-5e5ce6?style=for-the-badge&logo=apple&logoColor=white"></a>
+  <a href="https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-Linux-x64.tar.gz"><img alt="Linux herunterladen" src="https://img.shields.io/badge/Linux-herunterladen-30d158?style=for-the-badge&logo=linux&logoColor=white"></a>
+</p>
+
+Ein Klick lädt immer die neueste Version. Alle Versionen stehen auf der
+[Release-Seite](https://github.com/dhartmann1979/N8-HotSpot/releases/latest), dort ganz oben im Kasten **N8 Image-Builder**:
 
 | System | Datei | Voraussetzung |
 |---|---|---|
-| 🐧 Linux (x86_64) | `N8-Image-Builder-<version>-linux-x64.tar.gz` | Ubuntu 22.04 / Debian 12 oder neuer, GTK 3 |
-| 🪟 Windows | `N8-Image-Builder-<version>-windows-x64.zip` | Windows 10 oder 11, 64 Bit |
-| 🍎 macOS | `N8-Image-Builder-<version>-macos.zip` | macOS 12 oder neuer (Intel und Apple Silicon) |
+| 🐧 Linux (x86_64) | `N8-Image-Builder-Linux-x64.tar.gz` | Ubuntu 22.04 / Debian 12 oder neuer, GTK 3 |
+| 🪟 Windows | `N8-Image-Builder-Windows-x64.zip` | Windows 10 oder 11, 64 Bit |
+| 🍎 macOS | `N8-Image-Builder-macOS.zip` | macOS 12 oder neuer (Intel und Apple Silicon) |
 
 Prüfsummen stehen in `N8-Image-Builder-SHA256SUMS.txt`. Für das fertige Image brauchst du etwa **4 GB freien Platz**
 (Download 200–400 MB plus entpacktes Image 1–3 GB).
@@ -43,7 +50,7 @@ Prüfsummen stehen in `N8-Image-Builder-SHA256SUMS.txt`. Für das fertige Image 
 ## 🐧 Linux
 
 ```bash
-tar xzf N8-Image-Builder-*-linux-x64.tar.gz
+tar xzf N8-Image-Builder-Linux-x64.tar.gz
 cd N8-Image-Builder-*-linux-x64
 ./n8_imagebuilder            # sofort starten
 ./install.sh                 # optional: Eintrag im Startmenü (nur für dich, ohne sudo)
