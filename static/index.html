@@ -12,11 +12,11 @@
     <link rel="stylesheet" href="/static/n8-theme.css?v=1">
     <link rel="stylesheet" href="/static/n8-light.css?v=1">
     <script src="/static/n8-theme.js?v=1"></script>
-    <link rel="stylesheet" href="/static/n8-header.css?v=1">
+    <link rel="stylesheet" href="/static/n8-header.css?v=2">
     <link rel="stylesheet" href="/static/n8-look.css?v=1">
-    <link rel="stylesheet" href="/static/n8-kit.css?v=2.1.1">
-    <script src="/static/n8-kit.js?v=2.1.1"></script>
-    <script src="/static/n8-legal.js?v=1"></script>
+    <link rel="stylesheet" href="/static/n8-kit.css?v=2.9.0">
+    <script src="/static/n8-kit.js?v=2.9.0"></script>
+    <script src="/static/n8-legal.js?v=2"></script>
     <script src="/static/i18n-app.js?v=2.1.1"></script>
 </head>
 <body>
@@ -209,6 +209,7 @@
 <script>
     // N8 Kit: DE | EN next to Links and the login (the same switch in all N8schicht pages)
     (function () { const u = document.getElementById('userArea'); if (u) N8Kit.langSwitch(u.parentNode, { before: u }); })();
+    N8Kit.ticker({ src: '/api/n8/ticker' });   // 📰 N8 Kit 1.7: Schlagzeilen des N8-Portals unter der Kopfzeile (über diesen Server geholt)
 </script>
 </body>
 </html>

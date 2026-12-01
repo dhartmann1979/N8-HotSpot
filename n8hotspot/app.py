@@ -303,19 +303,94 @@ async def index():
 from . import n8_legal as _n8legal  # noqa: E402
 
 
-def _legal_load():
+def _kv_load(key):
     ctx.db.x("CREATE TABLE IF NOT EXISTS n8_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
-    rows = ctx.db.q("SELECT value FROM n8_kv WHERE key = ?", ("n8.legal",))
+    rows = ctx.db.q("SELECT value FROM n8_kv WHERE key = ?", (key,))
     return json.loads(rows[0]["value"]) if rows else None
 
 
-def _legal_save(d):
+def _kv_save(key, d):
     ctx.db.x("CREATE TABLE IF NOT EXISTS n8_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
     ctx.db.x("INSERT INTO n8_kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-             ("n8.legal", json.dumps(d, ensure_ascii=False)))
+             (key, json.dumps(d, ensure_ascii=False)))
 
 
-LEGAL = _n8legal.N8Legal(_legal_load, _legal_save, system="N8-HotSpot", features={"accounts", "radio", "avatars", "stats"})
+def _legal_load():
+    return _kv_load("n8.legal")
+
+
+def _legal_save(d):
+    _kv_save("n8.legal", d)
+
+
+# N8 Legal 1.1 (2.9): Angaben standardmäßig vom N8-Portal übernehmen (abschaltbar mit „Eigene Angaben“), Zustand in n8_kv
+LEGAL = _n8legal.N8Legal(_legal_load, _legal_save, system="N8-HotSpot", features={"accounts", "radio", "avatars", "stats"},
+                         sync_load=lambda: _kv_load("n8.legal.sync"), sync_save=lambda d: _kv_save("n8.legal.sync", d))
+
+# 📰 N8 Ticker (2.9): Schlagzeilen des N8-Portals (gleiche Adresse wie die Quelle von Impressum & Datenschutz) über diesen Server
+from . import n8_ticker as _n8ticker  # noqa: E402
+TICKER = _n8ticker.N8Ticker(lambda: LEGAL.sync_state().get("url") or _n8legal.DEFAULT_SOURCE)
+
+
+@app.get("/api/n8/ticker")
+async def n8_ticker_get():
+    return JSONResponse(await asyncio.to_thread(TICKER.get), headers={"Cache-Control": "public, max-age=60"})
+
+
+@app.get("/api/legal/export")
+async def legal_export(request: Request):
+    """N8 Legal 1.1: Angaben für andere N8-Systeme – mit ETag; unverändert → 304 ohne Inhalt."""
+    exp = LEGAL.export()
+    tag = LEGAL.etag(exp)
+    hdr = {"ETag": tag, "Cache-Control": "no-cache"}
+    if tag in [x.strip() for x in (request.headers.get("if-none-match") or "").split(",")]:
+        return Response(status_code=304, headers=hdr)
+    return Response(json.dumps(exp, ensure_ascii=False), media_type="application/json", headers=hdr)
+
+
+@app.post("/api/admin/legal/source")
+async def admin_legal_source(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        r = LEGAL.sync_set(b.get("mode"), b.get("url"))
+    except _n8legal.LegalError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("legal_changed", u["username"], "Impressum & Datenschutz: " + (
+        "vom Portal übernehmen" if r["sync"]["mode"] == "portal" else "eigene Angaben") + f" ({r['sync']['url']})", ip_of(request))
+    if r["sync"]["mode"] == "portal":
+        res = await asyncio.to_thread(LEGAL.sync)
+        r = dict(LEGAL.admin_get(), last=res)
+    return r
+
+
+@app.post("/api/admin/legal/sync")
+async def admin_legal_sync(request: Request):
+    need_admin(request)
+    res = await asyncio.to_thread(LEGAL.sync)
+    return dict(LEGAL.admin_get(), last=res)
+
+
+async def _legal_sync_loop():
+    """Stündlich beim Portal nachsehen – bedingter Abruf, ohne Änderung wird nichts übertragen (304)."""
+    import random
+    await asyncio.sleep(90 + random.randint(0, 240))
+    while True:
+        try:
+            res = await asyncio.to_thread(LEGAL.sync)
+            if res.get("result") in ("updated", "kept_local"):
+                log.info("Impressum & Datenschutz vom Portal: %s", res["result"])
+            elif res.get("result") == "error":
+                log.warning("Impressum & Datenschutz: %s", res.get("error"))
+        except Exception as e:  # noqa: BLE001
+            log.warning("Impressum & Datenschutz: Abgleich fehlgeschlagen: %s", e)
+        await asyncio.sleep(3600 + random.randint(0, 300))
+
+
+@app.on_event("startup")
+async def _start_legal_sync():
+    if not DEMO and "pytest" not in sys.modules:
+        asyncio.create_task(_legal_sync_loop())     # ⚖️ Impressum & Datenschutz vom Portal (stündlich)
 
 
 def _legal_page(kind: str) -> Response:
@@ -613,6 +688,18 @@ async def midnight_site_icon_refresh() -> None:
 _feed_replay = n8feed.Replay()
 
 
+_today_cache: Dict[str, Any] = {"t": 0.0, "v": None}
+
+
+def _today_row():
+    """Numbers of today – from the database at most every 10 s (the push asks for the summary every second)."""
+    if _today_cache["v"] is None or time.monotonic() - _today_cache["t"] > 10:
+        r = ctx.db.q("SELECT COUNT(*) n, COALESCE(SUM(duration),0) d, COUNT(DISTINCT src_id) s FROM calls WHERE ts >= ? AND is_data = 0",
+                     (n8feed.midnight(),))[0]
+        _today_cache.update(t=time.monotonic(), v={"n": r["n"], "d": r["d"], "s": r["s"]})
+    return _today_cache["v"]
+
+
 def _feed_summary() -> Dict[str, Any]:
     """Status, who is talking and last heard – what the portal page shows as a widget. Only the public data, no IPs."""
     s = ctx.settings.all()
@@ -624,14 +711,29 @@ def _feed_summary() -> Dict[str, Any]:
             + (" · RF" if c.get("source") == "rf" else " · Netz")} for c in (snap.get("slots") or {}).values() if c and not c.get("is_data")]
     lh = [{"call": d.get("callsign") or d.get("src_id"), "name": d.get("name", ""), "where": f"{tg(d)} · TS{d.get('slot')}",
            "ts": d.get("ts"), "duration": d.get("duration")} for d in snap.get("last_heard", []) if not d.get("is_data")][:8]
-    row = ctx.db.q("SELECT COUNT(*) n, COALESCE(SUM(duration),0) d, COUNT(DISTINCT src_id) s FROM calls WHERE ts >= ? AND is_data = 0",
-                   (n8feed.midnight(),))[0]
+    row = _today_row()
     linked = link.get("state") == "connected"
     status = "ok" if linked and snap.get("mqtt") else "warn" if snap.get("mqtt") else "down"
     text = "" if status == "ok" else (link.get("message") or link.get("state") or ("MMDVMHost not running" if ctx.legacy else "n8radio not running"))
     return n8feed.summary("hotspot", s["dashboard.title"] or "N8 Hotspot", __version__, status, text,
                           [("Network", link.get("network") or s["network.name"] or "–"), ("Calls today", row["n"]),
                            ("Airtime today", n8feed.fmt_dur(row["d"])), ("Stations today", row["s"])], air, lh)
+
+
+def _feed_key() -> str:
+    return str(ctx.settings.get("dashboard.portal_key") or "") if ctx and ctx.settings.get("dashboard.portal_feed") else ""
+
+
+# ⚡ 2.9: push – when something changes, the hotspot sends the summary to the portal itself (at most once a second, else a
+# heartbeat every 5 min); the portal then asks only every 15 min. Target and pace come with every request (only in the LAN).
+_feed_pusher = n8feed.Pusher(_feed_key, _feed_summary, agent=f"N8-HotSpot/{__version__}")
+
+
+def _feed_data(d: Dict[str, Any]) -> None:
+    _netlinks.store(d)
+    _feed_pusher.note(d)
+    if _feed_pusher.target:
+        _feed_pusher.start()                       # the small push thread runs only once a portal asked
 
 
 @app.post(n8feed.PATH)
@@ -644,7 +746,7 @@ async def portal_feed(request: Request):
         return JSONResponse({"error": "The portal feed of a hotspot answers only in the local network."}, status_code=403)
     raw = await request.body()
     try:
-        blob = await asyncio.to_thread(n8feed.answer_request, raw, key, _feed_replay, _feed_summary, _netlinks.store)
+        blob = await asyncio.to_thread(n8feed.answer_request, raw, key, _feed_replay, _feed_summary, _feed_data)
     except n8feed.FeedError as e:
         await asyncio.sleep(1.0)
         return JSONResponse({"error": str(e)}, status_code=403 if key else 404)

@@ -177,4 +177,21 @@ Fährst du mit der Maus über Säulen oder Balken, erscheinen die genauen Werte.
 
 ---
 
+## 📰 News-Ticker des Portals (seit 2.9.0)
+
+<img src="../images/n8-ticker.png" alt="News-Ticker unter der Kopfzeile" width="100%">
+
+Unter der Kopfzeile läuft eine schmale Leiste über die ganze Breite mit den **neuesten Schlagzeilen des N8-Portals** (N8 Kit 1.7.0,
+`N8Kit.ticker`). Angeheftete News stehen vorn, wichtige sind orange. Ein Klick öffnet die News im Portal, **„Alle News →“** die
+News-Übersicht. Unter der Maus oder mit der Tastatur hält der Ticker an; bei „Bewegung reduzieren“ steht er still.
+
+<img src="../images/n8-ticker-mobil.png" alt="News-Ticker auf dem Handy" width="320">
+
+- **Datenschutz und wenig Verkehr:** Der Browser der Besucher fragt **nicht** beim Portal an. N8-HotSpot holt die Schlagzeilen selbst
+  (`GET /api/n8/ticker`, Baustein `n8_ticker.py`) – **höchstens alle 2 Minuten**, egal wie viele Besucher zusehen, und bedingt
+  (`If-None-Match`, ohne Änderung 304). Ist das Portal nicht erreichbar, bleibt die letzte Liste bis zu einer Stunde stehen.
+- **Adresse:** dieselbe wie die Quelle von Impressum & Datenschutz (Standard `https://www.auf-der-nachtschicht.de`).
+- **Aus:** Schaltet das Portal den Ticker ab (📰 Portal → Einstellungen → *News-Ticker unter der Kopfzeile*) oder gibt es keine News,
+  verschwindet die Leiste.
+
 Weiter: [⚙️ Adminbereich](adminbereich.md)

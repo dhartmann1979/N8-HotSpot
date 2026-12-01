@@ -76,6 +76,20 @@ Netz, wer gerade spricht (TG, Zeitschlitz, RF oder Netz), Durchgänge, Sprechzei
   Ansicht aus ist. Es geht nur hinaus, was die Live-Seite zeigt – keine IP-Adressen, keine Konten. Standard: aus.
 
 
+#### ⚡ Live per Push – das Widget im Portal ohne Verzögerung (seit 2.9.0)
+
+Bisher hat das Portal alle 30 Sekunden gefragt. Jetzt **meldet sich N8-HotSpot selbst**, sobald sich etwas ändert (jemand spricht, hört auf,
+ein Netz fällt aus):
+
+- Das Portal schickt bei jeder Feed-Anfrage sein **Push-Ziel** mit (`…/api/n8/feed/push`, Widget-Nummer, Takt). N8-HotSpot prüft jede
+  Sekunde die Zusammenfassung und schickt sie **nur bei einer echten Änderung** (höchstens 1× je Sekunde), sonst alle **5 Minuten ein
+  Lebenszeichen**. Das Portal fragt dann nur noch **alle 15 Minuten** – unterm Strich deutlich weniger Verkehr und trotzdem live.
+- Verschlüsselt wie der Abruf (**N8PF1** mit dem Sync-Schlüssel, jede Nachricht nur einmal, höchstens 5 min alt).
+- Nichts einzustellen: Der Push startet, sobald ein Portal (adn-frn-server ab 2.66.0) fragt, und endet 30 Minuten nach der letzten
+  Anfrage. Ist das Portal nicht erreichbar, wartet N8-HotSpot länger (5 s bis 5 min); ältere Portale fragen einfach wie bisher.
+- Die Zahlen von heute kommen höchstens alle 10 Sekunden aus der Datenbank – der Push belastet N8-HotSpot kaum.
+- **Nur im lokalen Netz:** Das Portal nimmt den Push eines Hotspots nur von einer LAN-Adresse an – wie beim Abruf.
+
 #### 🔗 Die anderen N8-Systeme in der Link-Liste (seit 1.14.0)
 
 Wie Master und Backup beim FRN-Server stehen die verbundenen Systeme **über Kreuz oben in der Link-Liste**, jeweils mit dem Logo aus dem
