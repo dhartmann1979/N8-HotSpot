@@ -79,10 +79,30 @@ def clean_update(value: Any) -> Dict[str, Any]:
             "auto": bool(v["auto"]), "auto_hour": hour, "restart_radio": bool(v["restart_radio"])}
 
 
+DASH_SKINS = ("n8", "amber", "green", "oled", "field", "arctic", "nixie")
+DASH_VIZ = ("ber", "smeter", "fall", "scope")
+DASH_LAYOUTS = ("std", "cockpit", "desk")
+DASH_DEFAULT: Dict[str, Any] = {"skin": "n8", "viz": "ber", "layout": "std"}
+
+
+def clean_dash(value: Any) -> Dict[str, Any]:
+    """Defaults of the live dashboard (3.0, after the N8 Client): radio design, display, layout. Each browser may choose its own."""
+    if not isinstance(value, dict):
+        raise SettingsError("Dashboard: an object is expected.")
+    out = dict(DASH_DEFAULT)
+    for key, allowed in (("skin", DASH_SKINS), ("viz", DASH_VIZ), ("layout", DASH_LAYOUTS)):
+        v = str(value.get(key) or out[key])
+        if v not in allowed:
+            raise SettingsError(f"Dashboard: unknown value for {key}.")
+        out[key] = v
+    return out
+
+
 CLEANERS = {
     "theme": (lambda v: n8theme.normalize(v, strict=True), n8theme.DEFAULT),
     "links": (clean_links, LINK_DEFAULT),
     "update": (clean_update, UPDATE_DEFAULT),
+    "dash": (clean_dash, DASH_DEFAULT),
 }
 
 

@@ -467,7 +467,7 @@ def ui_public(viewer_local: bool = False) -> Dict[str, Any]:
         items = net + [i for i in items if i["url"].rstrip("/") not in have]
         links = {**links, "enabled": True}
     v = updater.local_version()
-    return {"theme": ctx.ui.get("theme"), "links": {**links, "items": items},
+    return {"theme": ctx.ui.get("theme"), "links": {**links, "items": items}, "dash": ctx.ui.get("dash"),
             "build": {"version": v["version"] or __version__, "commit": v["short"], "date": v["date"]}}
 
 
@@ -507,7 +507,7 @@ async def link_icon(key: str):
 async def get_ui(request: Request):
     need_admin(request)
     links = ctx.ui.get("links")
-    return {"theme": ctx.ui.get("theme"), "links": links, "update": ctx.ui.get("update"),
+    return {"theme": ctx.ui.get("theme"), "links": links, "update": ctx.ui.get("update"), "dash": ctx.ui.get("dash"),
             "icons": {i["url"]: ctx.icons.status(siteicons.key_for(i["url"]) or "") for i in links["items"]
                       if i.get("site_icon")}}
 
@@ -515,7 +515,7 @@ async def get_ui(request: Request):
 @app.post("/api/admin/ui/{name}")
 async def set_ui(name: str, request: Request):
     u = need_admin(request)
-    if name not in ("theme", "links", "update"):
+    if name not in ("theme", "links", "update", "dash"):
         raise HTTPError(404, "unknown")
     v = ctx.ui.set(name, await body(request), u["username"])
     ctx.auth.audit("ui_changed", u["username"], name, ip_of(request))

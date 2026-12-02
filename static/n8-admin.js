@@ -48,6 +48,18 @@ async function loadAppearance() {
                 <button type="button" class="btn" onclick="N8Theme.setEditor($('apTheme'), S.admin.ui.theme); N8Theme.apply(S.admin.ui.theme)">Undo</button>
                 <button class="btn primary">Save</button></div>
         </form>
+        <form class="tile" onsubmit="event.preventDefault(); saveDash()">
+            <h3>📻 Live dashboard</h3>
+            <div class="subt">Default for everybody who opens the live view: design of the radio, display and layout. Every visitor can pick
+                their own with 🎨 and 🧩 under the radio – that stays in their browser.</div>
+            <div class="ap-dash" id="apDash">
+                <label>Design of the radio<select name="skin">${DASH.SKINS.map(([v, n]) => `<option value="${v}" ${d.dash.skin === v ? 'selected' : ''}>${esc(T(n))}</option>`).join('')}</select></label>
+                <label>Display<select name="viz">${DASH.VIZ.map(([v, n]) => `<option value="${v}" ${d.dash.viz === v ? 'selected' : ''}>${esc(T(n))}</option>`).join('')}</select></label>
+                <label>Layout<select name="layout">${DASH.LAYOUTS.map(([v, n]) => `<option value="${v}" ${d.dash.layout === v ? 'selected' : ''}>${esc(T(n))}</option>`).join('')}</select></label>
+            </div>
+            <div class="ap-dash-prev" id="apDashPrev">${skinPreview(d.dash.skin)}</div>
+            <div class="actions"><button class="btn primary">Save</button></div>
+        </form>
         <div class="tile"><h3>🧾 Export / import</h3>
             <div class="subt">Copy the scheme to another N8 dashboard (HBlink4-FreeRadioID → Appearance, FRN → Theme) or paste one from there.</div>
             <textarea id="apJson" spellcheck="false" style="min-height:190px">${esc(JSON.stringify(d.theme, null, 2))}</textarea>
@@ -56,6 +68,15 @@ async function loadAppearance() {
         </div>
     </div>`;
     N8Theme.bindEditor($('apTheme'), t => { $('apJson').value = JSON.stringify(t, null, 2); });
+    $('apDash').addEventListener('change', () => { $('apDashPrev').innerHTML = skinPreview($('apDash').querySelector('[name=skin]').value); });
+}
+async function saveDash() {
+    const f = $('apDash'), v = n => f.querySelector(`[name=${n}]`).value;
+    try {
+        const r = await api('POST', '/api/admin/ui/dash', { skin: v('skin'), viz: v('viz'), layout: v('layout') });
+        S.admin.ui.dash = r.dash; S.info.dash = r.dash; dashApply();
+        toast('Dashboard defaults saved');
+    } catch (e) { toast(e.message, true); }
 }
 async function saveTheme() {
     try {

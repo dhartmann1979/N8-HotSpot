@@ -514,3 +514,38 @@ N8Kit.i18n.add({
         'No previous offset saved yet.': 'Noch kein vorheriger Offset gespeichert.',
     },
 });
+
+// 3.0.0: live dashboard after the N8 Client
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'Radio': 'Funkgerät', 'Stations': 'Stationen', 'Events': 'Ereignisse', 'Clear the list': 'Liste leeren', 'on air': 'spricht',
+        'No events yet.': 'Noch keine Ereignisse.', 'Nothing heard yet.': 'Noch nichts gehört.', 'Position': 'Position', 'loss': 'Verlust',
+        'LAST': 'ZULETZT', 'Today': 'Heute', 'now': 'jetzt', 'last RF call': 'letzter Funk-Durchgang', '2 min': '2 min',
+        'Design of the radio': 'Design des Funkgeräts', 'Layout': 'Anordnung', 'Display': 'Anzeige', 'Choose the display': 'Anzeige wählen',
+        'Saved in this browser. The admin sets the default under Admin → Appearance.': 'Gilt für diesen Browser. Die Vorgabe für alle stellt der Admin unter Admin → Darstellung ein.',
+        'N8 Night': 'N8 Nacht', 'Glass look of the N8 portals, cyan display': 'Glas-Optik der N8-Portale, cyanfarbenes Display',
+        'Amber LCD': 'Bernstein-LCD', 'Classic radio with an orange lit display and segment digits': 'Klassisches Funkgerät mit orange beleuchtetem Display und Segment-Ziffern',
+        'Green LCD': 'Grün-LCD', 'Handheld with a green backlit display – like in the 90s': 'Handfunkgerät mit grün hinterleuchtetem Display – wie aus den 90ern',
+        'OLED black': 'OLED Schwarz', 'Modern digital radio: deep black display, razor-sharp text': 'Modernes Digitalfunkgerät: tiefschwarzes Display, gestochen scharfe Schrift',
+        'Field olive': 'Feldfunk Oliv', 'Rugged field radio: olive housing, phosphor display with scan lines': 'Robustes Feldfunkgerät: olivgrünes Gehäuse, Phosphor-Display mit Rasterzeilen',
+        'Arctic white': 'Arktis Weiß', 'Light housing and blue-grey display': 'Helles Gehäuse und blau-graues Display',
+        'Tube & wood': 'Röhre & Holz', 'Nostalgia: walnut housing and orange glowing display': 'Nostalgie: Nussbaum-Gehäuse und orange glühende Anzeige',
+        'BER live': 'BER live', 'Bit error rate of the running RF call, second by second': 'Bitfehlerrate des laufenden Funk-Durchgangs, Sekunde für Sekunde',
+        'S-meter': 'S-Meter', 'Pointer instrument: signal strength (RSSI) and BER of the running RF call': 'Zeigerinstrument: Signalstärke (RSSI) und BER des laufenden Funk-Durchgangs',
+        'Waterfall': 'Wasserfall', 'Activity of both time slots over the last two minutes – RX (RF) magenta, TX (network) red': 'Belegung beider Zeitschlitze der letzten zwei Minuten – RX (Funk) magenta, TX (Netz) rot',
+        'RSSI scope': 'RSSI-Oszilloskop', 'Signal strength of the running RF call as an oscilloscope trace': 'Signalstärke des laufenden Funk-Durchgangs als Oszilloskop-Spur',
+        'Standard': 'Standard', 'Stations · radio · events – like the N8 Client': 'Stationen · Funkgerät · Ereignisse – wie im N8 Client',
+        'Cockpit': 'Cockpit', 'Only the radio, wide, with instruments and last heard': 'Nur das Funkgerät, breit, mit Instrumenten und „Zuletzt gehört“',
+        'Control room': 'Leitstelle', 'Wide station and event lists, radio without instruments': 'Breite Stations- und Ereignislisten, Funkgerät ohne Instrumente',
+        'Network call – RSSI is measured on RF only': 'Netz-Durchgang – RSSI wird nur über Funk gemessen',
+        'Connected to the DMR server': 'Mit dem DMR-Server verbunden', 'Connection to the DMR server failed': 'Verbindung zum DMR-Server fehlgeschlagen',
+        'Connection to the DMR server lost – reconnecting': 'Verbindung zum DMR-Server verloren – verbinde neu', 'Modem found again': 'Modem wieder gefunden',
+        'Modem not found': 'Modem nicht gefunden', 'Modem in lockout': 'Modem gesperrt (Lockout)', 'Modem error': 'Modem-Fehler',
+        'Live data connected again': 'Live-Daten wieder verbunden', 'Live data offline – reconnecting': 'Live-Daten getrennt – verbinde neu',
+        'A new version is available': 'Eine neue Version ist verfügbar', 'RF calls today: clean / audible / bad': 'Funk-Durchgänge heute: sauber / hörbar / gestört',
+        'Live dashboard': 'Live-Dashboard', 'Dashboard defaults saved': 'Vorgaben des Dashboards gespeichert',
+        'Default for everybody who opens the live view: design of the radio, display and layout. Every visitor can pick their own with 🎨 and 🧩 under the radio – that stays in their browser.':
+            'Vorgabe für alle, die die Live-Ansicht öffnen: Design des Funkgeräts, Anzeige und Anordnung. Jeder Besucher kann mit 🎨 und 🧩 am Funkgerät selbst wählen – das bleibt in seinem Browser.',
+    },
+});

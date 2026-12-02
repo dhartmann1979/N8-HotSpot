@@ -222,7 +222,7 @@ function onEvent(ev) {
             clearTimeout(todayTimer); todayTimer = setTimeout(() => { loadToday(); loadSignal(); if (S.tab === 'stats') loadStats(); }, 1500);
             break;
         case 'info': S.info = { ...S.info, ...ev.info }; renderHeader(); renderInfo(); break;
-        case 'ui': S.info = { ...S.info, theme: ev.theme, links: ev.links, build: ev.build };
+        case 'ui': S.info = { ...S.info, theme: ev.theme, links: ev.links, build: ev.build, dash: ev.dash || (S.info && S.info.dash) };
             if (!(S.tab === 'admin' && S.admin.tab === 'appearance')) applyUI(S.info); else { renderLinks(ev.links); renderFooter(ev.build); } break;
         case 'update': checkUpdateQuiet(); break;
         case 'log': S.admin.logs.push(ev.entry); if (S.admin.logs.length > 600) S.admin.logs.shift(); appendLog(ev.entry); break;
