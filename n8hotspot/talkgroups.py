@@ -83,6 +83,8 @@ class Talkgroups:
 
     def refresh(self, url: str = URL) -> int:
         try:
+            if url and not url.lower().startswith("https://"):
+                raise ValueError("the talkgroup list must come over https://")   # 🔒 3.0 – no http://, no file://
             req = urllib.request.Request(url or URL, headers={"User-Agent": UA})
             with urllib.request.urlopen(req, timeout=30) as r:
                 names = parse(r.read(8 * 1024 * 1024))

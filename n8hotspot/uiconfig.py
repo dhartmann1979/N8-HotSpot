@@ -98,11 +98,21 @@ def clean_dash(value: Any) -> Dict[str, Any]:
     return out
 
 
+TLS_DEFAULT: Dict[str, Any] = {"https_only": False}
+
+
+def clean_tls(value: Any) -> Dict[str, Any]:
+    if not isinstance(value, dict):
+        raise SettingsError("HTTPS: an object is expected.")
+    return {"https_only": bool(value.get("https_only", False))}
+
+
 CLEANERS = {
     "theme": (lambda v: n8theme.normalize(v, strict=True), n8theme.DEFAULT),
     "links": (clean_links, LINK_DEFAULT),
     "update": (clean_update, UPDATE_DEFAULT),
     "dash": (clean_dash, DASH_DEFAULT),
+    "tls": (clean_tls, TLS_DEFAULT),
 }
 
 

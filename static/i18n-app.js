@@ -549,3 +549,31 @@ N8Kit.i18n.add({
             'Vorgabe für alle, die die Live-Ansicht öffnen: Design des Funkgeräts, Anzeige und Anordnung. Jeder Besucher kann mit 🎨 und 🧩 am Funkgerät selbst wählen – das bleibt in seinem Browser.',
     },
 });
+
+// 3.0.0: 🔒 HTTPS
+N8Kit.i18n.add({
+    base: 'en',
+    de: {
+        'HTTPS': 'HTTPS', 'Own certificate': 'Eigenes Zertifikat', 'This page': 'Diese Seite', 'Certificate': 'Zertifikat', 'Valid until': 'Gültig bis', 'Names': 'Namen',
+        'self-signed by the hotspot': 'vom Hotspot selbst ausgestellt', 'own certificate': 'eigenes Zertifikat', 'encrypted': 'verschlüsselt', 'unencrypted (http)': 'unverschlüsselt (http)',
+        'Open with HTTPS': 'Mit HTTPS öffnen', 'HTTPS off': 'HTTPS aus', 'HTTPS only': 'Nur HTTPS', 'New certificate': 'Neues Zertifikat', 'New certificate?': 'Neues Zertifikat?',
+        'Restart web interface': 'Weboberfläche neu starten', 'Install certificate': 'Zertifikat einspielen', 'Certificate (PEM)': 'Zertifikat (PEM)', 'Private key (PEM)': 'Privater Schlüssel (PEM)',
+        'the port could not be opened or the certificate is missing': 'der Port ließ sich nicht öffnen oder das Zertifikat fehlt', 'N8HS_TLS_PORT is 0': 'N8HS_TLS_PORT ist 0',
+        'HTTPS only is on': 'Nur HTTPS ist an', 'HTTPS only is off': 'Nur HTTPS ist aus', 'The web interface restarts – the page reloads in a few seconds': 'Die Weboberfläche startet neu – die Seite lädt in ein paar Sekunden neu',
+        'The browser will ask again whether to trust it. The web interface restarts afterwards.': 'Der Browser fragt dann noch einmal, ob er ihm vertrauen soll. Die Weboberfläche startet danach neu.',
+        'The web interface is also reachable encrypted. Logins, passwords and settings then travel encrypted through your network, live data runs over a secure WebSocket (wss). The hotspot makes its own certificate – the browser asks once whether to trust it. Compare the fingerprint below with the one your browser shows.':
+            'Die Weboberfläche ist auch verschlüsselt erreichbar. Anmeldung, Passwörter und Einstellungen gehen dann verschlüsselt durch dein Netz, die Live-Daten laufen über einen sicheren WebSocket (wss). Der Hotspot stellt sein Zertifikat selbst aus – der Browser fragt einmal, ob er ihm vertrauen soll. Vergleiche den Fingerabdruck unten mit dem, den dein Browser anzeigt.',
+        'Plain http:// is redirected to https:// (not for this machine itself and not for the portal feed, which is end-to-end encrypted anyway).':
+            'Unverschlüsseltes http:// wird auf https:// umgeleitet (nicht für diesen Rechner selbst und nicht für den Portal-Feed, der ohnehin Ende-zu-Ende verschlüsselt ist).',
+        'Do you have a domain and a certificate for it (e.g. Let’s Encrypt)? Paste certificate (with chain) and private key as PEM. The key is stored readable only for the hotspot service.':
+            'Du hast eine Domain und ein Zertifikat dafür (z. B. Let’s Encrypt)? Zertifikat (mit Kette) und privaten Schlüssel als PEM einfügen. Der Schlüssel ist nur für den Hotspot-Dienst lesbar.',
+        'Encryption between the N8 systems': 'Verschlüsselung zwischen den N8-Systemen', 'Browser ↔ hotspot': 'Browser ↔ Hotspot', 'Hotspot ↔ N8 portal': 'Hotspot ↔ N8-Portal',
+        'News ticker, Impressum': 'News-Ticker, Impressum', 'Updates, ID lists, FreeRadioID': 'Updates, ID-Listen, FreeRadioID', 'DMR server (HomeBrew)': 'DMR-Server (HomeBrew)',
+        'HTTPS / WSS (TLS 1.2+) with this certificate': 'HTTPS / WSS (TLS 1.2+) mit diesem Zertifikat',
+        'Portal feed: end-to-end encrypted with the sync key (scrypt, SHAKE-256, HMAC-SHA-256) and HTTPS; push only to https:// addresses': 'Portal-Feed: Ende-zu-Ende verschlüsselt mit dem Sync-Schlüssel (scrypt, SHAKE-256, HMAC-SHA-256) und HTTPS; Push nur an https://-Adressen',
+        'only https:// (certificate checked)': 'nur https:// (Zertifikat geprüft)',
+        'UDP with password challenge (SHA-256) – the DMR protocol itself has no encryption': 'UDP mit Passwort-Challenge (SHA-256) – das DMR-Protokoll selbst kennt keine Verschlüsselung',
+        'TCP as the APRS network demands – positions are public anyway': 'TCP, wie es das APRS-Netz vorgibt – Positionen sind ohnehin öffentlich',
+        'Switch on “HTTPS only” from an HTTPS page – open the hotspot with https:// first, so you do not lock yourself out.': '„Nur HTTPS“ bitte von einer HTTPS-Seite aus einschalten – erst den Hotspot mit https:// öffnen, damit du dich nicht aussperrst.',
+    },
+});

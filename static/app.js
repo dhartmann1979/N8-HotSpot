@@ -610,7 +610,7 @@ bindSeg('tgFilter', v => { TGV.filter = v; TGV.limit = 150; renderTalkgroups(); 
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'cal', 'firmware', 'users', 'appearance', 'links', 'system', 'logs', 'files', 'audit', 'sys', 'legal'];
+const ADMIN_PANES = ['settings', 'cal', 'firmware', 'users', 'appearance', 'links', 'system', 'logs', 'files', 'audit', 'sys', 'legal', 'tls'];
 const ADMIN_OLD = { updates: 'sys-update' };
 function adminGroups() {
     const G = N8Kit.nav.GROUPS;
@@ -621,7 +621,7 @@ function adminGroups() {
         { id: 'zugang', label: G.zugang, items: [{ id: 'users', label: '👥 Benutzer' }, { id: 'sessions', label: '🔑 Sitzungen' }, { id: 'audit', label: '📜 Protokoll' }] },
         { id: 'darstellung', label: G.darstellung, items: [{ id: 'appearance', label: '🎨 Appearance' }, { id: 'links', label: '🔗 Links' },
             { id: 'legal', label: '⚖️ Impressum & Datenschutz', ...(S.legalWarn ? { badge: '!', badgeClass: 'warn' } : {}) }] },
-        { id: 'netz', label: G.netz, items: [{ id: 'ports', label: '🔌 Ports' }] },
+        { id: 'netz', label: G.netz, items: [{ id: 'ports', label: '🔌 Ports' }, { id: 'tls', label: '🔒 HTTPS' }] },
         { id: 'system', label: G.system, items: [{ id: 'system', label: '🖥️ Hardware & data' }, ...N8Kit.nav.SYS_ITEMS.map(([id, label]) => ({ id, label, ...(id === 'sys-crashes' && S.crashNew ? { badge: String(S.crashNew), badgeClass: 'bad' } : {}) }))] },
     ];
 }
@@ -646,7 +646,7 @@ function showAdmin(a) {
         N8Kit.net.view(el, base, { req: api, toast: (m, bad) => toast(m, bad) });
     } else if (pane === 'sys') loadSysView(base.slice(4));
     else Promise.resolve(({ settings: loadSettings, cal: loadCal, firmware: loadFirmware, users: loadUsers, appearance: loadAppearance, links: loadLinksAdmin,
-       system: loadSystem, logs: loadLogs, files: loadFiles, audit: loadAudit, legal: loadLegalAdmin })[base]()).then(() => {
+       system: loadSystem, logs: loadLogs, files: loadFiles, audit: loadAudit, legal: loadLegalAdmin, tls: loadTls })[base]()).then(() => {
         if (base !== 'settings') return;
         nav();                                   // the sections of the settings are the children in the menu
         const box = document.querySelector('#admin-settings .tiles');

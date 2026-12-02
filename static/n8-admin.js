@@ -247,3 +247,66 @@ async function checkUpdateQuiet() {
     if (!isAdmin()) return;
     try { S.admin.update = await api('GET', '/api/admin/update'); renderUpdateBanner(); } catch (e) { }
 }
+
+// ---------------------------------------------------------------- 🔒 HTTPS (3.0): certificate of the web interface
+async function loadTls() {
+    const el = $('admin-tls');
+    let d; try { d = await api('GET', '/api/admin/tls'); } catch (e) { el.innerHTML = `<div class="tile">⚠️ ${esc(e.message)}</div>`; return; }
+    const here = location.protocol === 'https:';
+    const httpsUrl = `https://${location.hostname}${d.active_port && d.active_port !== 443 ? ':' + d.active_port : ''}/`;
+    const until = d.not_after ? new Date(d.not_after * 1000).toLocaleDateString(N8Kit.locale()) : '–';
+    el.innerHTML = `<div class="grid g2 tls-grid">
+        <div class="tile"><h3>🔒 HTTPS</h3>
+            <div class="subt">The web interface is also reachable encrypted. Logins, passwords and settings then travel encrypted through your network,
+                live data runs over a secure WebSocket (wss). The hotspot makes its own certificate – the browser asks once whether to trust it.
+                Compare the fingerprint below with the one your browser shows.</div>
+            <div class="kv tls-kv">
+                <div class="k">Status</div><div class="v">${d.active ? `<span class="pill ok">HTTPS on port ${d.active_port}</span>` : `<span class="pill bad">HTTPS off</span> <span class="dim">${esc(T(d.port ? 'the port could not be opened or the certificate is missing' : 'N8HS_TLS_PORT is 0'))}</span>`}</div>
+                <div class="k">This page</div><div class="v">${here ? '<span class="pill ok">🔒 encrypted</span>' : `<span class="pill warn">unencrypted (http)</span> ${d.active ? `<a class="btn small" href="${esc(httpsUrl)}">🔒 Open with HTTPS</a>` : ''}`}</div>
+                <div class="k">Certificate</div><div class="v">${d.present ? (d.self_signed ? 'self-signed by the hotspot' : 'own certificate') : '–'}</div>
+                <div class="k">Valid until</div><div class="v">${esc(until)}</div>
+                <div class="k">Names</div><div class="v mono">${esc((d.names || []).join(', ') || '–')}</div>
+                <div class="k">SHA-256</div><div class="v mono tls-fp">${esc(d.fingerprint || '–')}</div>
+            </div>
+            <label class="switch-row"><input type="checkbox" id="tlsOnly" ${d.https_only ? 'checked' : ''} ${!d.active ? 'disabled' : ''}>
+                <span><b>HTTPS only</b><br><small class="dim">Plain http:// is redirected to https:// (not for this machine itself and not for the portal feed, which is end-to-end encrypted anyway).</small></span></label>
+            <div class="actions"><button class="btn" id="tlsGen">🔄 New certificate</button><button class="btn" id="tlsRestart">♻️ Restart web interface</button></div>
+        </div>
+        <form class="tile" id="tlsUp" onsubmit="event.preventDefault()"><h3>📄 Own certificate</h3>
+            <div class="subt">Do you have a domain and a certificate for it (e.g. Let’s Encrypt)? Paste certificate (with chain) and private key as PEM.
+                The key is stored readable only for the hotspot service.</div>
+            <label>Certificate (PEM)<textarea name="cert" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>
+            <label>Private key (PEM)<textarea name="key" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----"></textarea></label>
+            <div class="actions"><button class="btn primary" id="tlsUpBtn">📄 Install certificate</button></div>
+        </form>
+        <div class="tile tls-net"><h3>🔐 Encryption between the N8 systems</h3>
+            <div class="kv">
+                <div class="k">Browser ↔ hotspot</div><div class="v">HTTPS / WSS (TLS 1.2+) with this certificate</div>
+                <div class="k">Hotspot ↔ N8 portal</div><div class="v">Portal feed: end-to-end encrypted with the sync key (scrypt, SHAKE-256, HMAC-SHA-256) and HTTPS; push only to https:// addresses</div>
+                <div class="k">News ticker, Impressum</div><div class="v">only https:// (certificate checked)</div>
+                <div class="k">Updates, ID lists, FreeRadioID</div><div class="v">only https:// (certificate checked)</div>
+                <div class="k">DMR server (HomeBrew)</div><div class="v">UDP with password challenge (SHA-256) – the DMR protocol itself has no encryption</div>
+                <div class="k">APRS-IS</div><div class="v">TCP as the APRS network demands – positions are public anyway</div>
+            </div>
+        </div>
+    </div>`;
+    $('tlsOnly').addEventListener('change', async e => {
+        try { await api('POST', '/api/admin/tls', { https_only: e.target.checked }); toast(e.target.checked ? 'HTTPS only is on' : 'HTTPS only is off'); }
+        catch (x) { e.target.checked = !e.target.checked; toast(x.message, true); }
+    });
+    $('tlsGen').addEventListener('click', async () => {
+        if (!await confirmBox({ title: T('New certificate?'), body: esc(T('The browser will ask again whether to trust it. The web interface restarts afterwards.')) }, T('New certificate'))) return;
+        try { await api('POST', '/api/admin/tls/generate', {}); await tlsRestart(); } catch (x) { toast(x.message, true); }
+    });
+    $('tlsRestart').addEventListener('click', () => tlsRestart());
+    $('tlsUpBtn').addEventListener('click', async () => {
+        const f = $('tlsUp');
+        try { await api('POST', '/api/admin/tls/upload', { cert: f.cert.value, key: f.key.value }); f.key.value = ''; await tlsRestart(); }
+        catch (x) { toast(x.message, true); }
+    });
+    async function tlsRestart() {
+        try { await api('POST', '/api/admin/tls/restart', {}); } catch (x) { }
+        toast('The web interface restarts – the page reloads in a few seconds');
+        setTimeout(() => location.reload(), 6000);
+    }
+}

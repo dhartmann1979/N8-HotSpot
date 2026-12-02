@@ -68,6 +68,80 @@ def lookup_id(rid: int) -> int:
     return 0
 
 
+def serve() -> int:
+    """Web interface: HTTP on N8HS_PORT and – 🔒 since 3.0 – HTTPS on N8HS_TLS_PORT (own certificate, see n8_tls)."""
+    import asyncio
+    import contextlib
+    from pathlib import Path
+
+    import uvicorn
+
+    from . import n8_tls
+    from .n8_security import UVICORN_KWARGS
+    host = os.environ.get("N8HS_BIND", "0.0.0.0")
+    common = dict(log_level="warning", proxy_headers=False, **UVICORN_KWARGS)          # no "server: uvicorn" header
+    configs = [uvicorn.Config("n8hotspot.app:app", host=host, port=int(os.environ.get("N8HS_PORT", "80")), **common)]
+    port = n8_tls.tls_port()
+    if port:
+        files = n8_tls.ensure(Path(os.environ.get("N8HS_DATA", "data")))
+        if files:
+            # the same app a second time – without lifespan, so the background tasks start only once
+            configs.append(uvicorn.Config("n8hotspot.app:app", host=host, port=port, lifespan="off", **files, **common))
+    if len(configs) == 1:
+        uvicorn.Server(configs[0]).run()
+        return 0
+
+    class _Server(uvicorn.Server):          # signals are handled once for both servers below
+        def install_signal_handlers(self):  # uvicorn < 0.29
+            pass
+
+        @contextlib.contextmanager
+        def capture_signals(self):          # uvicorn >= 0.29
+            yield
+
+    servers = [_Server(c) for c in configs]
+    asyncio.run(_both(servers))
+    return 0
+
+
+async def _both(servers) -> None:
+    import asyncio
+
+    from . import n8_tls
+    import contextlib
+    import signal
+    loop = asyncio.get_running_loop()
+
+    def stop():
+        for s in servers:
+            s.should_exit = True
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        with contextlib.suppress(NotImplementedError):
+            loop.add_signal_handler(sig, stop)
+    first = asyncio.ensure_future(servers[0].serve())     # HTTP with the app's startup (background tasks)
+    while not servers[0].started and not first.done():
+        await asyncio.sleep(0.05)
+
+    async def mark(s):
+        while not s.started:
+            await asyncio.sleep(0.1)
+        n8_tls.ACTIVE["port"] = s.config.port
+
+    async def extra(s):
+        watch = asyncio.ensure_future(mark(s))
+        try:
+            await s.serve()
+        except SystemExit:                                 # e.g. port 443 taken by another web server: HTTP keeps running
+            logging.getLogger("n8hotspot.tls").warning("🔒 HTTPS port %s could not be opened – only HTTP", s.config.port)
+        finally:
+            watch.cancel()
+            n8_tls.ACTIVE["port"] = 0
+    rest = [asyncio.ensure_future(extra(s)) for s in servers[1:]]
+    await first
+    stop()
+    await asyncio.gather(*rest, return_exceptions=True)
+
+
 def main(argv):
     logging.basicConfig(level=logging.WARNING if len(argv) > 1 else logging.INFO,
                         format="%(levelname)s %(name)s: %(message)s")
@@ -96,11 +170,7 @@ def main(argv):
         return 0
     if cmd == "lookup-id":
         return lookup_id(int(argv[2]))
-    import uvicorn
-    from .n8_security import UVICORN_KWARGS
-    uvicorn.run("n8hotspot.app:app", host=os.environ.get("N8HS_BIND", "0.0.0.0"),
-                port=int(os.environ.get("N8HS_PORT", "80")), log_level="warning", proxy_headers=False,
-                **UVICORN_KWARGS)          # no "server: uvicorn" header
+    return serve()
     return 0
 
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import logging
 import json
 import os
@@ -23,7 +24,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import n8_security as _sec
@@ -169,8 +170,41 @@ app.add_middleware(Guard, api_per_min=1200, page_per_min=600, auth_per_min=30, m
 LOGIN_GUARD = LoginGuard()
 
 
+from . import n8_tls  # noqa: E402
+_TLS_ONLY = {"on": None}          # cache of ui.tls.https_only (None = not read yet)
+_HOST_RE = re.compile(r"^[A-Za-z0-9.\-]{1,253}$|^\[[0-9A-Fa-f:.]{2,45}\]$")
+
+
+def _is_loopback(ip: str) -> bool:
+    try:
+        return ipaddress.ip_address(ip).is_loopback
+    except ValueError:
+        return False
+
+
+def _https_redirect(request: Request) -> Optional[Response]:
+    """🔒 “HTTPS only”: plain HTTP is redirected to the HTTPS port – except from this machine and for the portal feed
+    (end-to-end encrypted with the sync key; the portal must not trip over the self-signed certificate)."""
+    if request.url.scheme != "http" or not n8_tls.ACTIVE["port"] or ctx is None:
+        return None
+    if _TLS_ONLY["on"] is None:
+        _TLS_ONLY["on"] = bool(ctx.ui.get("tls")["https_only"])
+    if not _TLS_ONLY["on"] or request.url.path.startswith("/api/n8/feed") or _is_loopback(ip_of(request)):
+        return None
+    host = (request.url.hostname or "").strip()
+    host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+    if not _HOST_RE.match(host):
+        return None
+    port = n8_tls.ACTIVE["port"]
+    url = f"https://{host}{'' if port == 443 else ':' + str(port)}{request.url.path}" + (f"?{request.url.query}" if request.url.query else "")
+    return RedirectResponse(url, status_code=308)
+
+
 @app.middleware("http")
 async def _mw(request: Request, call_next):
+    redirect = _https_redirect(request)
+    if redirect is not None:
+        return redirect
     if request.url.path.startswith("/api/") and request.method in ("POST", "PUT", "PATCH", "DELETE") \
             and request.headers.get("x-n8") != "1":
         return JSONResponse({"error": "Missing X-N8 header."}, status_code=403)
@@ -731,6 +765,9 @@ _feed_pusher = n8feed.Pusher(_feed_key, _feed_summary, agent=f"N8-HotSpot/{__ver
 
 def _feed_data(d: Dict[str, Any]) -> None:
     _netlinks.store(d)
+    t = d.get("push") if isinstance(d, dict) else None
+    if isinstance(t, dict) and not str(t.get("url") or "").lower().startswith("https://"):
+        d = {k: v for k, v in d.items() if k != "push"}   # 🔒 3.0: push only over HTTPS (the content is sealed anyway)
     _feed_pusher.note(d)
     if _feed_pusher.target:
         _feed_pusher.start()                       # the small push thread runs only once a portal asked
@@ -877,9 +914,12 @@ async def admin_ports(request: Request):
     return {"intro": "Alle Ports des N8 Hotspot an einer Stelle. Der Hotspot braucht keine Portfreigabe im Router: er verbindet sich nur "
                      "nach draußen (DMR-Server); die Weboberfläche ist für das Heimnetz.",
             "groups": [
-                {"title": "🌐 Weboberfläche", "help": "Im Heimnetz unter http://IP:Port.", "rows": [
+                {"title": "🌐 Weboberfläche", "help": "Im Heimnetz unter http://IP:Port – verschlüsselt unter https://IP (🔒 HTTPS).", "rows": [
                     {"key": "web.port", "label": "Web-Port", "dir": "in", "proto": "TCP", "readonly": True,
-                     "value": int(os.environ.get("N8HS_PORT", "80") or 80), "help": "steht im systemd-Dienst (N8HS_PORT)"}]},
+                     "value": int(os.environ.get("N8HS_PORT", "80") or 80), "help": "steht im systemd-Dienst (N8HS_PORT)"},
+                    {"key": "web.tls_port", "label": "HTTPS-Port", "dir": "in", "proto": "TCP", "readonly": True,
+                     "value": n8_tls.ACTIVE["port"] or "aus",
+                     "help": "verschlüsselte Weboberfläche mit eigenem Zertifikat (N8HS_TLS_PORT, Standard 443) – Admin → 🔒 HTTPS"}]},
                 {"title": "🛰️ DMR-Netz", "help": "Server und Passwort unter Betrieb → Einstellungen → DMR-Netz.", "rows": [
                     {"key": "network.port", "label": "DMR-Server-Port", "dir": "out", "proto": "UDP", "value": v.get("network.port"),
                      "help": f"zu {v.get('network.host') or '–'} (HomeBrew, Standard 62031)"}]},
@@ -911,6 +951,66 @@ async def admin_ports_save(request: Request):
         ctx.auth.audit("settings_changed", u["username"], ", ".join(f.key for f in changed), ip_of(request))
     return {"ok": True, "changed": [f.key for f in changed],
             "message": ("Gespeichert – „Jetzt übernehmen“ oben lädt die Einstellungen in den Funkdienst." if changed else "Nichts geändert.")}
+
+
+# ---------------------------------------------------------------- 🔒 HTTPS (3.0): own certificate, fingerprint, “HTTPS only”
+def _tls_view() -> Dict[str, Any]:
+    st = n8_tls.status(DATA)
+    return {**st, "active": bool(n8_tls.ACTIVE["port"]), "active_port": n8_tls.ACTIVE["port"],
+            "https_only": bool(ctx.ui.get("tls")["https_only"])}
+
+
+@app.get("/api/admin/tls")
+async def admin_tls(request: Request):
+    need_admin(request)
+    return _tls_view()
+
+
+@app.post("/api/admin/tls")
+async def admin_tls_save(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    on = bool(b.get("https_only"))
+    if on and not (n8_tls.ACTIVE["port"] and _sec.is_https(request)):
+        raise HTTPError(400, "Switch on “HTTPS only” from an HTTPS page – open the hotspot with https:// first, so you do not lock yourself out.")
+    ctx.ui.set("tls", {"https_only": on}, u["username"])
+    _TLS_ONLY["on"] = on
+    ctx.auth.audit("tls_changed", u["username"], "HTTPS only " + ("on" if on else "off"), ip_of(request))
+    return _tls_view()
+
+
+@app.post("/api/admin/tls/generate")
+async def admin_tls_generate(request: Request):
+    u = need_admin(request)
+    try:
+        await asyncio.to_thread(n8_tls.generate, DATA)
+    except n8_tls.TLSError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("tls_changed", u["username"], "new self-signed certificate", ip_of(request))
+    return {**_tls_view(), "restart": True}
+
+
+@app.post("/api/admin/tls/upload")
+async def admin_tls_upload(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    try:
+        await asyncio.to_thread(n8_tls.install, DATA, str(b.get("cert") or ""), str(b.get("key") or ""))
+    except n8_tls.TLSError as e:
+        raise HTTPError(400, str(e))
+    ctx.auth.audit("tls_changed", u["username"], "own certificate installed", ip_of(request))
+    return {**_tls_view(), "restart": True}
+
+
+@app.post("/api/admin/tls/restart")
+async def admin_tls_restart(request: Request):
+    """The web interface ends itself; systemd (Restart=always) starts it again with the new certificate."""
+    u = need_admin(request)
+    ctx.auth.audit("services_restarted", u["username"], "web interface (certificate)", ip_of(request))
+    if DEMO:
+        return {"ok": True, "demo": True}
+    asyncio.get_running_loop().call_later(1.0, os._exit, 0)
+    return {"ok": True}
 
 
 @app.post("/api/admin/apply")

@@ -174,7 +174,7 @@ FIELDS: List[Field] = [
           restart=False),
     Field("dashboard.tg_url", "dashboard", "Talkgroup list URL", "text",
           "https://raw.githubusercontent.com/dhartmann1979/n8schicht/main/talkgroup_ids.json",
-          "JSON in the format of talkgroup_ids.json", restart=False),
+          "JSON in the format of talkgroup_ids.json (https:// only)", restart=False, pattern=r"https://[^\s\"'<>]{4,490}"),
     Field("dashboard.tg_names", "dashboard", "Own talkgroup names", "longtext", "",
           "One per line: 26500 = N8schicht Ortsrunde. Override the list or add missing talkgroups", restart=False),
 
