@@ -17,6 +17,8 @@ Der N8-Hotspot macht aus einem Raspberry Pi mit Modem-Hat einen DMR-Hotspot: eig
 7. [Mit dem DMR-Server verbinden](#7-mit-dem-dmr-server-verbinden)
 8. [Frequenz kalibrieren](#8-frequenz-kalibrieren)
 9. [Aktualisieren](#9-aktualisieren)
+10. [Das Live-Dashboard](#10-das-live-dashboard)
+11. [HTTPS einschalten](#11-https-einschalten)
 
 ## 1. Installieren
 
@@ -77,6 +79,18 @@ Unter **🎛️ Kalibrierung** ① findest du den Frequenz-Offset deines Modems 
 <p align="center"><img src="../img/de/update.webp" alt="Aktualisieren" width="100%"></p>
 
 Unter **🖥️ System → ⬆️ Update** ① siehst du die installierte Version und ob GitHub eine neuere hat ②. **⬆️ Update jetzt installieren** lädt sie, prüft danach die Weboberfläche und stellt bei einem Fehler automatisch die vorherige Version wieder her. Ein Passwort ist dafür nicht nötig.
+
+## 10. Das Live-Dashboard
+
+<p align="center"><img src="../img/de/dash.webp" alt="Live-Dashboard" width="100%"></p>
+
+Die Live-Ansicht ist aufgebaut wie im N8 Client: links die **Stationen** ④, in der Mitte das **Funkgerät**, rechts die **Ereignisse** ⑤ wie im Chat. **🎨** ① wählt eines von sieben Designs des Funkgeräts, **🧩** ② die Anordnung (Standard, Cockpit, Leitstelle), ein Klick auf den Titel der Anzeige ③ schaltet zwischen BER live, S-Meter, Wasserfall und RSSI-Oszilloskop um. Deine Wahl bleibt in deinem Browser; die Vorgabe für alle stellt der Admin unter **🎨 Darstellung → Aussehen** ein. Auf dem Handy wechselst du oben zwischen Funkgerät, Stationen und Ereignissen.
+
+## 11. HTTPS einschalten
+
+<p align="center"><img src="../img/de/https.webp" alt="HTTPS" width="100%"></p>
+
+Unter **🌐 Netz, Ports & Domains → 🔒 HTTPS** ① siehst du, ob die verschlüsselte Weboberfläche läuft ② – auf einer normalen Installation unter `https://n8-hotspot.local`. Der Hotspot macht sein eigenes Zertifikat; der Browser fragt einmal, ob du ihm vertraust. Vergleiche dazu den **SHA-256**-Fingerabdruck ② mit dem im Browser. Öffne die Seite dann mit `https://` und schalte **Nur HTTPS** ③ ein – danach geht alles verschlüsselt. Wer eine Domain hat, spielt rechts ein eigenes Zertifikat ein.
 
 ---
 

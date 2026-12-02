@@ -17,6 +17,8 @@ The N8 Hotspot turns a Raspberry Pi with a modem hat into a DMR hotspot: its own
 7. [Connect to the DMR server](#7-connect-to-the-dmr-server)
 8. [Calibrate the frequency](#8-calibrate-the-frequency)
 9. [Update](#9-update)
+10. [The live dashboard](#10-the-live-dashboard)
+11. [Switch on HTTPS](#11-switch-on-https)
 
 ## 1. Install
 
@@ -77,6 +79,18 @@ Under **🎛️ Calibration** ① you find the frequency offset of your modem �
 <p align="center"><img src="../img/en/update.webp" alt="Update" width="100%"></p>
 
 Under **🖥️ System → ⬆️ Update** ① you see the installed version and whether GitHub has a newer one ②. **⬆️ Install update now** downloads it, then checks the web interface and restores the previous version automatically if something goes wrong. No password is needed for this.
+
+## 10. The live dashboard
+
+<p align="center"><img src="../img/en/dash.webp" alt="Live dashboard" width="100%"></p>
+
+The live view is laid out like the N8 Client: **stations** ④ on the left, the **radio** in the middle, **events** ⑤ like a chat on the right. **🎨** ① picks one of seven radio designs, **🧩** ② the layout (standard, cockpit, control room), and a click on the display title ③ switches between BER live, S-meter, waterfall and RSSI scope. Your choice stays in your browser; the admin sets the default for everybody under **🎨 Appearance**. On a phone you switch between radio, stations and events at the top.
+
+## 11. Switch on HTTPS
+
+<p align="center"><img src="../img/en/https.webp" alt="HTTPS" width="100%"></p>
+
+Under **🌐 Network, ports & domains → 🔒 HTTPS** ① you see whether the encrypted web interface is running ② – on a normal install at `https://n8-hotspot.local`. The hotspot makes its own certificate; the browser asks once whether you trust it. Compare the **SHA-256** fingerprint ② with the one in your browser. Then open the page with `https://` and switch on **HTTPS only** ③ – from then on everything is encrypted. If you have a domain, install your own certificate on the right.
 
 ---
 

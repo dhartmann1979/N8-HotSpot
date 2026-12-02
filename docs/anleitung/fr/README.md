@@ -17,6 +17,8 @@ Le N8 Hotspot transforme un Raspberry Pi équipé d’une carte modem en hotspot
 7. [Se connecter au serveur DMR](#7-se-connecter-au-serveur-dmr)
 8. [Étalonner la fréquence](#8-étalonner-la-fréquence)
 9. [Mettre à jour](#9-mettre-à-jour)
+10. [Le tableau de bord en direct](#10-le-tableau-de-bord-en-direct)
+11. [Activer HTTPS](#11-activer-https)
 
 ## 1. Installer
 
@@ -77,6 +79,18 @@ Sous **🎛️ Étalonnage** ①, déterminez le décalage de fréquence de votr
 <p align="center"><img src="../img/fr/update.webp" alt="Mettre à jour" width="100%"></p>
 
 Sous **🖥️ Système → ⬆️ Mise à jour** ①, vous voyez la version installée et si GitHub en propose une plus récente ②. **⬆️ Installer la mise à jour maintenant** la télécharge, vérifie ensuite l’interface web et restaure automatiquement la version précédente en cas de problème. Aucun mot de passe n’est nécessaire.
+
+## 10. Le tableau de bord en direct
+
+<p align="center"><img src="../img/fr/dash.webp" alt="Tableau de bord en direct" width="100%"></p>
+
+La vue en direct est organisée comme dans le N8 Client : les **stations** ④ à gauche, la **radio** au milieu, les **événements** ⑤ comme un chat à droite. **🎨** ① choisit l’un des sept designs de la radio, **🧩** ② la disposition (standard, cockpit, salle de contrôle), et un clic sur le titre de l’affichage ③ passe de BER en direct au S-mètre, à la cascade et à l’oscilloscope RSSI. Votre choix reste dans votre navigateur ; l’admin fixe la valeur par défaut sous **🎨 Apparence**. Sur téléphone, on passe en haut de la radio aux stations et aux événements.
+
+## 11. Activer HTTPS
+
+<p align="center"><img src="../img/fr/https.webp" alt="HTTPS" width="100%"></p>
+
+Sous **🌐 Réseau, ports et domaines → 🔒 HTTPS** ① vous voyez si l’interface web chiffrée fonctionne ② – sur une installation normale à `https://n8-hotspot.local`. Le hotspot crée son propre certificat ; le navigateur demande une fois si vous lui faites confiance. Comparez l’empreinte **SHA-256** ② avec celle du navigateur. Ouvrez ensuite la page avec `https://` et activez **HTTPS uniquement** ③ – tout est alors chiffré. Avec un domaine, installez votre propre certificat à droite.
 
 ---
 

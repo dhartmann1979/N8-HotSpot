@@ -17,6 +17,8 @@ N8 Hotspot gör en Raspberry Pi med modemkort till en DMR-hotspot: egen radiotj�
 7. [Anslut till DMR-servern](#7-anslut-till-dmr-servern)
 8. [Kalibrera frekvensen](#8-kalibrera-frekvensen)
 9. [Uppdatera](#9-uppdatera)
+10. [Live-dashboarden](#10-live-dashboarden)
+11. [Slå på HTTPS](#11-slå-på-https)
 
 ## 1. Installera
 
@@ -77,6 +79,18 @@ Under **🎛️ Kalibrering** ① hittar du modemets frekvensoffset ②: tryck p
 <p align="center"><img src="../img/sv/update.webp" alt="Uppdatera" width="100%"></p>
 
 Under **🖥️ System → ⬆️ Uppdatering** ① ser du den installerade versionen och om GitHub har en nyare ②. **⬆️ Installera uppdateringen nu** laddar ner den, kontrollerar sedan webbgränssnittet och återställer automatiskt den tidigare versionen om något går fel. Inget lösenord behövs för detta.
+
+## 10. Live-dashboarden
+
+<p align="center"><img src="../img/sv/dash.webp" alt="Live-dashboard" width="100%"></p>
+
+Livevyn är uppbyggd som i N8 Client: **stationer** ④ till vänster, **radion** i mitten, **händelser** ⑤ som en chatt till höger. **🎨** ① väljer en av sju radiodesigner, **🧩** ② layouten (standard, cockpit, ledningscentral), och ett klick på displayens rubrik ③ växlar mellan BER live, S-meter, vattenfall och RSSI-oscilloskop. Ditt val stannar i din webbläsare; admin ställer in standard för alla under **🎨 Utseende**. På mobilen växlar du överst mellan radio, stationer och händelser.
+
+## 11. Slå på HTTPS
+
+<p align="center"><img src="../img/sv/https.webp" alt="HTTPS" width="100%"></p>
+
+Under **🌐 Nätverk, portar och domäner → 🔒 HTTPS** ① ser du om det krypterade webbgränssnittet körs ② – vid en vanlig installation på `https://n8-hotspot.local`. Hotspoten skapar ett eget certifikat; webbläsaren frågar en gång om du litar på det. Jämför **SHA-256**-fingeravtrycket ② med det i webbläsaren. Öppna sedan sidan med `https://` och slå på **Endast HTTPS** ③ – därefter går allt krypterat. Har du en domän installerar du ett eget certifikat till höger.
 
 ---
 

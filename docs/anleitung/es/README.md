@@ -17,6 +17,8 @@ N8 Hotspot convierte una Raspberry Pi con placa módem en un hotspot DMR: servic
 7. [Conectar con el servidor DMR](#7-conectar-con-el-servidor-dmr)
 8. [Calibrar la frecuencia](#8-calibrar-la-frecuencia)
 9. [Actualizar](#9-actualizar)
+10. [El panel en vivo](#10-el-panel-en-vivo)
+11. [Activar HTTPS](#11-activar-https)
 
 ## 1. Instalar
 
@@ -77,6 +79,18 @@ En **🎛️ Calibración** ① encuentra el desplazamiento de frecuencia de su 
 <p align="center"><img src="../img/es/update.webp" alt="Actualizar" width="100%"></p>
 
 En **🖥️ Sistema → ⬆️ Actualización** ① ve la versión instalada y si GitHub tiene una más reciente ②. **⬆️ Instalar la actualización ahora** la descarga, comprueba después la interfaz web y, si algo falla, restaura automáticamente la versión anterior. No hace falta contraseña.
+
+## 10. El panel en vivo
+
+<p align="center"><img src="../img/es/dash.webp" alt="Panel en vivo" width="100%"></p>
+
+La vista en vivo está organizada como en el N8 Client: a la izquierda las **estaciones** ④, en el centro la **radio**, a la derecha los **eventos** ⑤ como un chat. **🎨** ① elige uno de los siete diseños de la radio, **🧩** ② la disposición (estándar, cabina, sala de control), y un clic en el título de la pantalla ③ cambia entre BER en vivo, S-meter, cascada y osciloscopio RSSI. Tu elección queda en tu navegador; el admin fija el valor por defecto para todos en **🎨 Apariencia**. En el móvil cambias arriba entre radio, estaciones y eventos.
+
+## 11. Activar HTTPS
+
+<p align="center"><img src="../img/es/https.webp" alt="HTTPS" width="100%"></p>
+
+En **🌐 Red, puertos y dominios → 🔒 HTTPS** ① ves si la interfaz web cifrada está en marcha ② – en una instalación normal en `https://n8-hotspot.local`. El hotspot crea su propio certificado; el navegador pregunta una vez si confías en él. Compara la huella **SHA-256** ② con la del navegador. Después abre la página con `https://` y activa **Solo HTTPS** ③ – a partir de ahí todo va cifrado. Si tienes un dominio, instala a la derecha tu propio certificado.
 
 ---
 

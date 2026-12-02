@@ -17,6 +17,8 @@ Az N8 Hotspot egy modem-hattal felszerelt Raspberry Pi-ből DMR hotspotot kész�
 7. [Csatlakozás a DMR-szerverhez](#7-csatlakozás-a-dmr-szerverhez)
 8. [A frekvencia kalibrálása](#8-a-frekvencia-kalibrálása)
 9. [Frissítés](#9-frissítés)
+10. [Az élő dashboard](#10-az-élő-dashboard)
+11. [HTTPS bekapcsolása](#11-https-bekapcsolása)
 
 ## 1. Telepítés
 
@@ -77,6 +79,18 @@ A **🎛️ Kalibrálás** alatt ① megtalálja a modem frekvenciaeltolását �
 <p align="center"><img src="../img/hu/update.webp" alt="Frissítés" width="100%"></p>
 
 A **🖥️ Rendszer → ⬆️ Frissítés** alatt ① látja a telepített verziót, és hogy van-e újabb a GitHubon ②. A **⬆️ Frissítés telepítése most** letölti, majd ellenőrzi a webes felületet, és hiba esetén automatikusan visszaállítja az előző verziót. Ehhez nem kell jelszó.
+
+## 10. Az élő dashboard
+
+<p align="center"><img src="../img/hu/dash.webp" alt="Élő dashboard" width="100%"></p>
+
+Az élő nézet olyan, mint az N8 Clientben: balra az **állomások** ④, középen a **rádió**, jobbra az **események** ⑤ csevegésként. A **🎨** ① a rádió hét kinézetének egyikét választja, a **🧩** ② az elrendezést (standard, pilótafülke, irányítóterem), a kijelző címére ③ kattintva válthatsz BER live, S-mérő, vízesés és RSSI-oszcilloszkóp között. A választásod a böngésződben marad; az alapértéket az admin állítja be a **🎨 Megjelenés** alatt. Telefonon felül váltasz rádió, állomások és események között.
+
+## 11. HTTPS bekapcsolása
+
+<p align="center"><img src="../img/hu/https.webp" alt="HTTPS" width="100%"></p>
+
+A **🌐 Hálózat, portok és domainek → 🔒 HTTPS** ① alatt látod, fut-e a titkosított webes felület ② – normál telepítésnél a `https://n8-hotspot.local` címen. A hotspot saját tanúsítványt készít; a böngésző egyszer megkérdezi, megbízol-e benne. Hasonlítsd össze a **SHA-256** ujjlenyomatot ② a böngészőben láthatóval. Ezután nyisd meg az oldalt `https://`-sel és kapcsold be a **Csak HTTPS** ③ opciót – onnantól minden titkosítva megy. Ha van domained, jobbra saját tanúsítványt is telepíthetsz.
 
 ---
 

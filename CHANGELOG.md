@@ -4,6 +4,66 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.0.0] – 2026-12-02
+
+### 📻 Live-Dashboard nach Vorbild des N8 Client · 🔒 HTTPS für die Weboberfläche · 🛡️ Prüfung auf Fehler, Sicherheitslücken und Optimierung
+
+**📻 Das neue Live-Dashboard**
+- Die Live-Ansicht ist neu aufgebaut – wie die Funk-Ansicht im **N8 Client**: drei Spalten **👥 Stationen · 📻 Funkgerät · 💬 Ereignisse**.
+- **👥 Stationen:** alle Stationen von heute, wer spricht ganz oben (lila, „spricht“). Filter Alle · 📻 Funk · 🌐 Netz und die gehörten
+  **Talkgroups als Chips** mit Anzahl – ein Klick zeigt nur diese TG. Avatar, Rufzeichen mit FRID, Name, TG, Ort, Uhrzeit, Anzahl heute.
+- **💬 Ereignisse wie im Chat:** jeder Durchgang als Nachricht (Funk/Netz, Zeitschlitz, TG, Dauer, BER bzw. Paketverlust, RSSI), das laufende
+  Gespräch oben mit „● spricht“, dazu Systemmeldungen (DMR-Server verbunden/getrennt, Modem, Live-Daten, neue Version). Filter Alle · Funk · Netz · System.
+- **🎨 Sieben Designs des Funkgeräts:** N8 Nacht, Bernstein-LCD, Grün-LCD, OLED Schwarz, Feldfunk Oliv, Arktis Weiß, Röhre & Holz – mit Vorschau im Menü.
+- **📈 Vier Anzeigen im Display:** BER live, **S-Meter** (Zeigerinstrument S1 … S9+40 mit Spitzenwert), **Wasserfall** beider Zeitschlitze
+  (zwei Minuten, RX magenta, TX rot) und **RSSI-Oszilloskop**. Alles aus echten Modem-Werten – kein erfundenes Audio-Spektrum.
+- **🧩 Drei Anordnungen:** Standard, Cockpit (nur das Funkgerät, breit) und Leitstelle (breite Listen).
+- **📱 Tablet und Handy:** auf dem Tablet Stationen und Funkgerät nebeneinander, Ereignisse darunter; auf dem Handy Reiter
+  📻 Funkgerät · 👥 Stationen · 💬 Ereignisse mit Zähler für ungelesene Ereignisse.
+- Jeder Besucher wählt Design, Anzeige und Anordnung selbst (bleibt im Browser). Die **Vorgabe für alle** stellt der Admin unter
+  🎨 Darstellung → Aussehen → **📻 Live-Dashboard** ein (`ui.dash`, `POST /api/admin/ui/dash`).
+- Neu: `static/dash.js`, `static/dash.css`; Texte in allen neun Sprachen.
+
+**🔒 HTTPS – Kommunikation verschlüsselt**
+- Die Weboberfläche ist jetzt auch über **`https://`** erreichbar, die Live-Daten über **`wss://`**. Standard: Port **443**, wenn die
+  Weboberfläche auf Port 80 läuft (normale Installation); `N8HS_TLS_PORT` ändert ihn, `0` schaltet HTTPS ab.
+- **Eigenes Zertifikat beim ersten Start** (EC P-256, SHA-256, 10 Jahre, für Hostname, *Hostname*.local, localhost und die IP-Adressen),
+  30 Tage vor Ablauf erneuert. Der **SHA-256-Fingerabdruck** steht im Adminbereich zum Vergleich mit dem Browser.
+- Neue Seite **🌐 Netz, Ports & Domains → 🔒 HTTPS:** Status, Fingerabdruck, Namen, Gültigkeit, **🔄 Neues Zertifikat**,
+  **📄 Eigenes Zertifikat** (PEM mit Kette + Schlüssel, geprüft, kein passwortgeschützter Schlüssel; Schlüssel 0600, Ordner 0700) und **♻️ Neustart**.
+- **Nur HTTPS:** leitet `http://` mit 308 auf `https://` um – einschaltbar nur über eine HTTPS-Seite (kein Aussperren); ausgenommen der
+  Rechner selbst und der Portal-Feed. Läuft HTTPS nicht, wird nie umgeleitet.
+- Übersicht **🔐 Verschlüsselung zwischen den N8-Systemen**: Browser ↔ Hotspot (TLS), Hotspot ↔ Portal (Feed Ende-zu-Ende mit dem
+  Sync-Schlüssel), Ticker/Impressum/Updates/ID-Listen (nur https), DMR-Server und APRS-IS (Protokoll ohne Verschlüsselung – ehrlich ausgewiesen).
+- **Portal-Push nur noch an `https://`-Adressen**, die **Talkgroup-Liste nur noch über `https://`** (Einstellung und Abruf).
+- Installer installiert `openssl` mit; Ports-Seite zeigt den HTTPS-Port.
+
+**🛡️ Sicherheit (Prüfung)**
+- **WebSocket nur von der eigenen Seite** (Origin muss zum Host passen, sonst 4403) – keine fremde Seite kann Live-Daten im Browser eines
+  angemeldeten Besuchers mitlesen.
+- Wird die **öffentliche Ansicht abgeschaltet**, trennt der Hotspot sofort alle nicht angemeldeten Live-Verbindungen.
+- **Größe einer Anfrage** von 64 MB auf **4 MB** gesenkt; JSON wird beim Lesen auf **2 MB** begrenzt (auch ohne Längenangabe),
+  der Portal-Feed auf **256 KB**.
+- Portal-Feed: Anfragen werden **nacheinander** entschlüsselt (jede kostet ein scrypt mit 16 MB) – viele gleichzeitige Anfragen können den
+  Speicher nicht mehr füllen.
+
+**⚡ Optimierung**
+- Live-Nachrichten werden **einmal** serialisiert und **parallel** an alle Browser geschickt; wer 5 Sekunden nicht abnimmt, wird getrennt
+  und bremst die anderen nicht mehr.
+- Datenbank: neuer Index `calls(src_id, ts)` für Stationsansicht und Stationsliste, `synchronous = NORMAL` (mit WAL sicher, weniger Schreiblast auf der SD-Karte).
+- Stationsliste und Ereignisse zeichnen nur neu, wenn sich sichtbar etwas geändert hat; Wasserfall auf einem Canvas.
+
+**🐞 Fehler behoben**
+- Kopfzeile zwischen 901 und 1180 px Breite: Menü überlappte die Statusleiste – jetzt einzeilig mit kurzen Beschriftungen.
+- Fußzeile: „ImpressumDatenschutz“ stand ohne Abstand.
+- Adminbereich → Aussehen: Kacheln wurden auf die Höhe des Farbschemas gestreckt.
+- Funkgeräte-Leiste: in langen Sprachen (fr, hu …) rutschten die LEDs in eine zweite Zeile.
+
+**🧪 Tests & Doku**
+- `tests/test_dash_tls.py`: Dashboard-Vorgaben, HTTPS-Port, Zertifikat erzeugen/einspielen/prüfen, „Nur HTTPS“ samt Umleitungsregeln, Talkgroup-Liste nur https.
+- Doku: [Live & Statistik](docs/de/bedienung.md) (neues Dashboard), [Adminbereich](docs/de/adminbereich.md) (Live-Dashboard, 🔒 HTTPS),
+  [Sicherheit](docs/de/sicherheit.md), Anleitung in neun Sprachen um die Schritte **10. Live-Dashboard** und **11. HTTPS** ergänzt – alles mit neuen Screenshots (erfundene Demo-Daten).
+
 ## [2.11.0] – 2026-12-02
 
 ### 🆘 Notzugang vom Portal

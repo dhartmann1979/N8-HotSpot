@@ -17,6 +17,8 @@ De N8 Hotspot maakt van een Raspberry Pi met modem-hat een DMR-hotspot: eigen ra
 7. [Verbinden met de DMR-server](#7-verbinden-met-de-dmr-server)
 8. [De frequentie kalibreren](#8-de-frequentie-kalibreren)
 9. [Bijwerken](#9-bijwerken)
+10. [Het live-dashboard](#10-het-live-dashboard)
+11. [HTTPS inschakelen](#11-https-inschakelen)
 
 ## 1. Installeren
 
@@ -77,6 +79,18 @@ Onder **🎛️ Kalibratie** ① vindt u de frequentie-offset van uw modem ②: 
 <p align="center"><img src="../img/nl/update.webp" alt="Bijwerken" width="100%"></p>
 
 Onder **🖥️ Systeem → ⬆️ Update** ① ziet u de geïnstalleerde versie en of GitHub een nieuwere heeft ②. **⬆️ Update nu installeren** downloadt hem, controleert daarna de webinterface en zet bij een fout automatisch de vorige versie terug. Hiervoor is geen wachtwoord nodig.
+
+## 10. Het live-dashboard
+
+<p align="center"><img src="../img/nl/dash.webp" alt="Live-dashboard" width="100%"></p>
+
+De live-weergave is opgebouwd zoals in de N8 Client: links de **stations** ④, in het midden de **radio**, rechts de **gebeurtenissen** ⑤ als een chat. **🎨** ① kiest een van zeven radio-ontwerpen, **🧩** ② de indeling (standaard, cockpit, meldkamer), en een klik op de titel van de weergave ③ wisselt tussen BER live, S-meter, waterval en RSSI-oscilloscoop. Je keuze blijft in je browser; de beheerder stelt de standaard voor iedereen in onder **🎨 Weergave**. Op de telefoon wissel je bovenaan tussen radio, stations en gebeurtenissen.
+
+## 11. HTTPS inschakelen
+
+<p align="center"><img src="../img/nl/https.webp" alt="HTTPS" width="100%"></p>
+
+Onder **🌐 Netwerk, poorten en domeinen → 🔒 HTTPS** ① zie je of de versleutelde webinterface draait ② – bij een normale installatie op `https://n8-hotspot.local`. De hotspot maakt zijn eigen certificaat; de browser vraagt één keer of je het vertrouwt. Vergelijk de **SHA-256**-vingerafdruk ② met die in je browser. Open de pagina daarna met `https://` en zet **Alleen HTTPS** ③ aan – vanaf dan gaat alles versleuteld. Heb je een domein, installeer dan rechts een eigen certificaat.
 
 ---
 
