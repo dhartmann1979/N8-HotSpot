@@ -105,6 +105,17 @@ class Auth:
         self.audit("login", row["username"], "", ip)
         return {"token": token, "user": self.public(row), "max_age": int(hours * 3600)}
 
+    def session_for(self, username: str, ip: str = "", ua: str = "", hours: float = 12) -> Dict[str, Any]:
+        """🆘 2.10: Sitzung für das Konto des Notzugangs (das Passwort hat n8_emergency geprüft)."""
+        row = self.db.q("SELECT * FROM users WHERE username = ? AND disabled = 0", (username,))[0]
+        token = secrets.token_urlsafe(32)
+        now = time.time()
+        self.db.x("INSERT INTO sessions (token_hash, user_id, created_at, expires_at, ip, user_agent) VALUES (?,?,?,?,?,?)",
+                  (_th(token), row["id"], now, now + hours * 3600, ip, ua[:200]))
+        self.db.x("UPDATE users SET last_login = ? WHERE id = ?", (now, row["id"]))
+        self.audit("login", row["username"], "🆘 Notzugang des Portals", ip)
+        return {"token": token, "user": self.public(row), "max_age": int(hours * 3600)}
+
     def confirm_password(self, user: Dict[str, Any], password: str, ip: str = "") -> None:
         """Ask for the own password again before a risky action (update). Shares the login throttle."""
         key = f"{ip}|{(user.get('username') or '').lower()}"

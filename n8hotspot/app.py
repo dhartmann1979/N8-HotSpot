@@ -16,6 +16,7 @@ import logging
 import json
 import os
 import re
+import secrets
 import sys
 import time
 from datetime import datetime, timedelta
@@ -28,7 +29,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import n8_security as _sec
 from . import __version__, configgen, demo, n8feed, permcheck, siteicons, stats, updater
-from .auth import Auth, AuthError, DEFAULT_PASSWORD, DEFAULT_USER
+from .auth import Auth, AuthError, DEFAULT_PASSWORD, DEFAULT_USER, hash_password
 from .db import DB
 from .freeradioid import FreeRadioID
 from .idlist import IdList
@@ -414,6 +415,49 @@ async def legal_public():
     return LEGAL.public()
 
 
+# ---------------------------------------------------------------- 🆘 N8 Notzugang 1.0 (2.10, gleich in allen N8-Systemen)
+# Admin-Zugang für den Notfall, festgelegt im N8-Portal und mit dem Portal-Feed verteilt (verschlüsselt und signiert mit dem
+# Sync-Schlüssel, nur der Hash). Beim ersten Gebrauch entsteht ein Admin-Konto mit seinem Namen; der Widerruf löscht es.
+from . import n8_emergency as _n8em  # noqa: E402
+
+
+def _em_ensure(name: str) -> bool:
+    rows = ctx.db.q("SELECT id FROM users WHERE username = ?", (name,))
+    if rows:
+        ctx.db.x("UPDATE users SET role = 'admin', disabled = 0 WHERE id = ?", (rows[0]["id"],))
+        return False
+    ctx.db.x("INSERT INTO users (username, password_hash, role, display_name, created_at) VALUES (?,?,?,?,?)",
+             (name, hash_password(secrets.token_urlsafe(24)), "admin", "🆘 Notzugang", time.time()))
+    return True
+
+
+def _em_drop(name: str) -> None:
+    rows = ctx.db.q("SELECT id FROM users WHERE username = ?", (name,))
+    if rows:
+        ctx.db.x("DELETE FROM sessions WHERE user_id = ?", (rows[0]["id"],))
+        ctx.db.x("DELETE FROM users WHERE id = ?", (rows[0]["id"],))
+
+
+EMERGENCY = _n8em.N8Emergency(lambda: _kv_load("n8.emergency"), lambda d: _kv_save("n8.emergency", d), system="N8-HotSpot",
+                              ensure_user=_em_ensure, drop_user=_em_drop,
+                              log=lambda lv, t: ctx.auth.audit("emergency", "", t[:400], ""))
+
+
+@app.get("/api/admin/emergency")
+async def admin_emergency(request: Request):
+    need_admin(request)
+    return EMERGENCY.status()
+
+
+@app.post("/api/admin/emergency")
+async def admin_emergency_set(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    out = await asyncio.to_thread(EMERGENCY.set_accept, bool(b.get("accept", True)))
+    ctx.auth.audit("emergency_accept" if out["accept"] else "emergency_refused", u["username"], "", ip_of(request))
+    return out
+
+
 @app.get("/api/admin/legal")
 async def admin_legal_get(request: Request):
     need_admin(request)
@@ -720,17 +764,27 @@ def _feed_summary() -> Dict[str, Any]:
                            ("Airtime today", n8feed.fmt_dur(row["d"])), ("Stations today", row["s"])], air, lh)
 
 
+def _feed_summary_with_emergency() -> Dict[str, Any]:
+    """Zusammenfassung + 🆘 Rückmeldung zum Notzugang (das Portal nimmt sie heraus, sie wird nie öffentlich gezeigt)."""
+    s = _feed_summary()
+    rep = EMERGENCY.report()
+    if rep:
+        s["emergency"] = rep
+    return s
+
+
 def _feed_key() -> str:
     return str(ctx.settings.get("dashboard.portal_key") or "") if ctx and ctx.settings.get("dashboard.portal_feed") else ""
 
 
 # ⚡ 2.9: push – when something changes, the hotspot sends the summary to the portal itself (at most once a second, else a
 # heartbeat every 5 min); the portal then asks only every 15 min. Target and pace come with every request (only in the LAN).
-_feed_pusher = n8feed.Pusher(_feed_key, _feed_summary, agent=f"N8-HotSpot/{__version__}")
+_feed_pusher = n8feed.Pusher(_feed_key, _feed_summary_with_emergency, agent=f"N8-HotSpot/{__version__}")
 
 
 def _feed_data(d: Dict[str, Any]) -> None:
     _netlinks.store(d)
+    EMERGENCY.from_feed(d)                         # 🆘 Notzugang: nur aus einer gültigen (entschlüsselten, signierten) Anfrage
     _feed_pusher.note(d)
     if _feed_pusher.target:
         _feed_pusher.start()                       # the small push thread runs only once a portal asked
@@ -746,7 +800,7 @@ async def portal_feed(request: Request):
         return JSONResponse({"error": "The portal feed of a hotspot answers only in the local network."}, status_code=403)
     raw = await request.body()
     try:
-        blob = await asyncio.to_thread(n8feed.answer_request, raw, key, _feed_replay, _feed_summary, _feed_data)
+        blob = await asyncio.to_thread(n8feed.answer_request, raw, key, _feed_replay, _feed_summary_with_emergency, _feed_data)
     except n8feed.FeedError as e:
         await asyncio.sleep(1.0)
         return JSONResponse({"error": str(e)}, status_code=403 if key else 404)
@@ -814,9 +868,12 @@ async def login(request: Request):
     try:
         r = ctx.auth.login(name, str(b.get("password", "")), ip, request.headers.get("user-agent", ""), hours)
     except AuthError:
-        LOGIN_GUARD.failed(ip, name)
-        await asyncio.sleep(0.4)
-        raise
+        em_user = await asyncio.to_thread(EMERGENCY.login, name, str(b.get("password", "")), ip)   # 🆘 Notzugang des Portals?
+        if not em_user:
+            LOGIN_GUARD.failed(ip, name)
+            await asyncio.sleep(0.4)
+            raise
+        r = ctx.auth.session_for(em_user, ip, request.headers.get("user-agent", ""), min(hours, 12))
     LOGIN_GUARD.ok(ip, name)
     resp = JSONResponse({"user": r["user"], "default_login": r["user"]["default_pw"]})
     resp.set_cookie(COOKIE, r["token"], max_age=r["max_age"] if b.get("remember") else None, httponly=True,
