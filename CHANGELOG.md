@@ -4,6 +4,25 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.10.0] – 2026-12-02
+
+### 🔒 Sicherheit verbessert · 🧹 wöchentliche Datenbank-Pflege
+
+- **🧹 Datenbank einmal pro Woche pflegen** (N8 DB-Wartung 1.1, neu in diesem System): Prüfen, Verkleinern (`VACUUM` beim ersten Mal,
+  danach `incremental_vacuum`), `ANALYZE`/`PRAGMA optimize`, `-wal` leeren – in der Nacht von Samstag auf Sonntag um 04:00, verpasst
+  spätestens nach 8 Tagen. Ergebnis in `dbmaint.json` im Datenordner und im Dienstprotokoll.
+- **N8 Guard 1.1:** Auch Anfragen ohne Längenangabe (`Transfer-Encoding: chunked`) werden beim Eintreffen gezählt und über der
+  Grenze mit `413` abgewiesen – sie können den Speicher nicht mehr füllen.
+- **N8 Admin-Kit angeglichen:** `scripts/n8-admin.sh` und `n8_admin.py` sind wieder in allen N8-Systemen gleich. Die Root-Helfer
+  (Keep-Alive, Absturz-Wächter, Rechte) fassen den Datenordner nur noch mit den Rechten des Dienstes an und folgen keinem Symlink (aus
+  N8 Gateway 0.10.1). Dazu (Keep-Alive fragt
+  Ports nur beim Kernel ab, harmlose Journal-Zeilen werden im Absturzbericht nur gezählt, längere Zeit für „Berechtigungen korrigieren“,
+  Demo-Absturzprotokolle).
+- Doku: *Sicherheit* um „Datenbank-Pflege einmal pro Woche“ ergänzt.
+- Tests: `tests/test_n8_hardening.py` (DB-Pflege), `tests/test_n8_guard.py` (Anfragen ohne Längenangabe).
+- Gepflegt wird `n8hotspot.db` (mit der DMR-ID-Liste); im Demo-Modus nicht.
+- `tests/test_security.py`: Der Test „Admin-Kit in allen Projekten gleich“ ist wieder grün.
+
 ## [2.9.0] – 2026-12-01
 
 ### 📰 News-Ticker des Portals · ⚖️ Impressum & Datenschutz vom Portal übernehmen · ⚡ Widget im Portal live per Push

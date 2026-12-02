@@ -2165,6 +2165,10 @@ async def startup():
     _keep(asyncio.ensure_future(update_task()))
     _keep(asyncio.ensure_future(refresh_link_icons()))
     _keep(asyncio.ensure_future(midnight_site_icon_refresh()))
+    if not DEMO:                         # 🧹 2.10: Datenbank 1× pro Woche prüfen, verkleinern, optimieren (So 04:00)
+        from . import n8_dbmaint
+        ctx.dbmaint = n8_dbmaint.Weekly(lambda: [(ctx.db.path, ctx.db.conn, ctx.db.lock)], DATA / "dbmaint.json", log=log.warning)
+        ctx.dbmaint.start()
     log.info(f"🌙 N8-Hotspot {__version__} started{' (demo mode)' if DEMO else ''}; data in {DATA}")
 
 
