@@ -52,6 +52,10 @@ Rolle, Konto bzw. Passwort, den Adminbereich und **Abmelden**.
 
 
 
+### 🆘 Notzugang vom Portal
+
+Ein Admin-Zugang für den Notfall, festgelegt im N8-Portal und verschlüsselt mit dem Portal-Feed verteilt (nur der Hash): siehe [Notzugang](notzugang.md).
+
 ### Schutz vor Flooding und Brute-Force (N8 Guard)
 
 Seit dem Sicherheits-Update im November 2026 läuft in allen N8-Systemen derselbe Wächter **N8 Guard** vor dem Dashboard:
@@ -83,6 +87,21 @@ Seit 3.0.0 nimmt der Hotspot WebSocket-Verbindungen nur noch von **seiner eigene
 fremde Webseite kann die Live-Daten nicht im Browser eines angemeldeten Besuchers mitlesen (Cross-Site WebSocket Hijacking).
 Wird die öffentliche Ansicht abgeschaltet, trennt der Hotspot sofort alle nicht angemeldeten Live-Verbindungen. Langsame Empfänger
 bremsen die anderen nicht mehr aus: Nachrichten gehen parallel raus, wer 5 Sekunden nicht abnimmt, wird getrennt.
+
+## 🧹 Datenbank-Pflege einmal pro Woche (N8 DB-Wartung 1.1)
+
+Jedes N8-System mit SQLite pflegt seine Datenbank **jede Woche automatisch** – in der Nacht von Samstag auf Sonntag um 04:00:
+
+1. **Prüfen** (`PRAGMA quick_check`) – eine beschädigte Datenbank wird nie verkleinert, der Befund steht im Protokoll.
+2. **Verkleinern** – beim ersten Mal ein vollständiges `VACUUM` (nur mit genug freiem Platz) und Umstellung auf `auto_vacuum = INCREMENTAL`,
+   danach gibt `incremental_vacuum` jede Woche den freien Platz zurück.
+3. **Optimieren** – `ANALYZE` und `PRAGMA optimize`.
+4. **Aufräumen** – die `-wal`-Datei wird geleert (`wal_checkpoint(TRUNCATE)`).
+
+War das Gerät zur geplanten Zeit aus, holt es die Pflege nach spätestens 8 Tagen nach. Das Ergebnis (Größe vorher/nachher, Dauer, Fehler)
+steht in `dbmaint.json` im Datenordner und im Dienstprotokoll (`journalctl -u <Dienst> | grep "database maintenance"`).
+
+N8 Hotspot: gepflegt wird `n8hotspot.db` (auch die große DMR-ID-Liste).
 
 ## Reverse-Proxy davor (empfohlen)
 

@@ -4,6 +4,51 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [2.11.0] – 2026-12-02
+
+### 🆘 Notzugang vom Portal
+
+**Was neu ist**
+- N8 Hotspot nimmt den **Notzugang des N8-Portals** an: einen Admin-Zugang für den Notfall, wenn die eigenen Konten kaputt, vergessen
+  oder gesperrt sind. Festgelegt wird er im Portal (adn-frn-server ab 2.71: 🔐 Admin → 👥 Benutzer & Zugang → 🆘 Notzugang).
+- Er kommt mit dem **Portal-Feed** – verschlüsselt und signiert mit dem Sync-Schlüssel, nur aus einer gültigen Anfrage des Portals,
+  **nur als scrypt-Hash**, nie als Passwort. Jeder Stand trägt eine Revision; nur eine neuere wird übernommen, ein alter Stand hebt
+  keinen Widerruf auf. Unvernünftige scrypt-Werte werden abgelehnt.
+- **Anmelden** im normalen Anmeldefenster: Scheitert die normale Anmeldung und passen Name und Passwort zum Notzugang, entsteht beim
+  ersten Gebrauch ein Admin-Konto mit seinem Namen (Anzeigename „🆘 Notzugang“, ohne nutzbares eigenes Passwort).
+- **5 falsche Passwörter in 15 Minuten** sperren den Notzugang 15 Minuten.
+- **Widerruf im Portal** löscht das angelegte Konto samt Sitzungen, sobald der neue Stand ankommt.
+- Jede Anmeldung und jede Sperre meldet N8 Hotspot mit der nächsten Zusammenfassung (mit Push sofort) ans Portal – dort Protokoll und
+  🔔 Sicherheits-Mail an die Admins. Die Rückmeldung erscheint nie öffentlich.
+
+**Neuer Punkt im Adminbereich: 👥 Benutzer & Zugang → 🆘 Notzugang**
+- Zeigt, ob ein Notzugang da ist (Konto, wer ihn wann festgelegt hat, wann er ankam), ob er gerade gesperrt ist, und die letzten
+  Ereignisse. **„Notzugang vom Portal auf diesem System annehmen“** (Standard: an) lehnt ihn ab; ein angelegtes Konto wird dann gelöscht.
+
+**Technik**
+- Neu: `n8hotspot/n8_emergency.py` und `static/n8-emergency.js` (**N8 Notzugang 1.0**, in allen N8-Repositorys gleich); Zustand unter `n8.emergency` in der Datenbank;
+  API `GET/POST /api/admin/emergency`.
+- Tests: `tests/test_emergency.py`. Doku: [docs/de/notzugang.md](docs/de/notzugang.md).
+
+## [2.10.0] – 2026-12-02
+
+### 🔒 Sicherheit verbessert · 🧹 wöchentliche Datenbank-Pflege
+
+- **🧹 Datenbank einmal pro Woche pflegen** (N8 DB-Wartung 1.1, neu in diesem System): Prüfen, Verkleinern (`VACUUM` beim ersten Mal,
+  danach `incremental_vacuum`), `ANALYZE`/`PRAGMA optimize`, `-wal` leeren – in der Nacht von Samstag auf Sonntag um 04:00, verpasst
+  spätestens nach 8 Tagen. Ergebnis in `dbmaint.json` im Datenordner und im Dienstprotokoll.
+- **N8 Guard 1.1:** Auch Anfragen ohne Längenangabe (`Transfer-Encoding: chunked`) werden beim Eintreffen gezählt und über der
+  Grenze mit `413` abgewiesen – sie können den Speicher nicht mehr füllen.
+- **N8 Admin-Kit angeglichen:** `scripts/n8-admin.sh` und `n8_admin.py` sind wieder in allen N8-Systemen gleich. Die Root-Helfer
+  (Keep-Alive, Absturz-Wächter, Rechte) fassen den Datenordner nur noch mit den Rechten des Dienstes an und folgen keinem Symlink (aus
+  N8 Gateway 0.10.1). Dazu (Keep-Alive fragt
+  Ports nur beim Kernel ab, harmlose Journal-Zeilen werden im Absturzbericht nur gezählt, längere Zeit für „Berechtigungen korrigieren“,
+  Demo-Absturzprotokolle).
+- Doku: *Sicherheit* um „Datenbank-Pflege einmal pro Woche“ ergänzt.
+- Tests: `tests/test_n8_hardening.py` (DB-Pflege), `tests/test_n8_guard.py` (Anfragen ohne Längenangabe).
+- Gepflegt wird `n8hotspot.db` (mit der DMR-ID-Liste); im Demo-Modus nicht.
+- `tests/test_security.py`: Der Test „Admin-Kit in allen Projekten gleich“ ist wieder grün.
+
 ## [2.9.0] – 2026-12-01
 
 ### 📰 News-Ticker des Portals · ⚖️ Impressum & Datenschutz vom Portal übernehmen · ⚡ Widget im Portal live per Push
