@@ -48,6 +48,7 @@ async function loadAppearance() {
                 <button type="button" class="btn" onclick="N8Theme.setEditor($('apTheme'), S.admin.ui.theme); N8Theme.apply(S.admin.ui.theme)">Undo</button>
                 <button class="btn primary">Save</button></div>
         </form>
+        <div class="ap-col">
         <form class="tile" onsubmit="event.preventDefault(); saveDash()">
             <h3>📻 Live dashboard</h3>
             <div class="subt">Default for everybody who opens the live view: design of the radio, display and layout. Every visitor can pick
@@ -65,6 +66,7 @@ async function loadAppearance() {
             <textarea id="apJson" spellcheck="false" style="min-height:190px">${esc(JSON.stringify(d.theme, null, 2))}</textarea>
             <div class="actions"><button type="button" class="btn" onclick="copyTheme()">📋 Copy</button>
                 <button type="button" class="btn" onclick="importTheme()">⤵ Take over</button></div>
+        </div>
         </div>
     </div>`;
     N8Theme.bindEditor($('apTheme'), t => { $('apJson').value = JSON.stringify(t, null, 2); });
@@ -261,7 +263,7 @@ async function loadTls() {
                 live data runs over a secure WebSocket (wss). The hotspot makes its own certificate – the browser asks once whether to trust it.
                 Compare the fingerprint below with the one your browser shows.</div>
             <div class="kv tls-kv">
-                <div class="k">Status</div><div class="v">${d.active ? `<span class="pill ok">HTTPS on port ${d.active_port}</span>` : `<span class="pill bad">HTTPS off</span> <span class="dim">${esc(T(d.port ? 'the port could not be opened or the certificate is missing' : 'N8HS_TLS_PORT is 0'))}</span>`}</div>
+                <div class="k">Status</div><div class="v">${d.active ? `<span class="pill ok">🔒 HTTPS · Port ${d.active_port}</span>` : `<span class="pill bad">HTTPS off</span> <span class="dim">${esc(T(d.port ? 'the port could not be opened or the certificate is missing' : 'N8HS_TLS_PORT is 0'))}</span>`}</div>
                 <div class="k">This page</div><div class="v">${here ? '<span class="pill ok">🔒 encrypted</span>' : `<span class="pill warn">unencrypted (http)</span> ${d.active ? `<a class="btn small" href="${esc(httpsUrl)}">🔒 Open with HTTPS</a>` : ''}`}</div>
                 <div class="k">Certificate</div><div class="v">${d.present ? (d.self_signed ? 'self-signed by the hotspot' : 'own certificate') : '–'}</div>
                 <div class="k">Valid until</div><div class="v">${esc(until)}</div>

@@ -16,7 +16,7 @@ mit denselben Gruppen in derselben Reihenfolge:
 | 📡 **Betrieb** | ⚙️ Einstellungen (Zweige: Station, Modem, DMR-Netz, DMR-Betrieb, Dashboard, FreeRadioID.net, Experte) · 🎛️ Kalibrierung · 📟 Modem-Firmware ([Weg in den Bootloader, GPIO-Pins live](firmware.md)) · 📜 Protokolle · 🧾 Konfigurationsdateien |
 | 👥 **Benutzer & Zugang** | 👥 Benutzer · 🔑 Sitzungen · 📜 Protokoll |
 | 🎨 **Darstellung** | 🎨 Aussehen · 🔗 Links |
-| 🌐 **Netz, Ports & Domains** | 🔌 Ports |
+| 🌐 **Netz, Ports & Domains** | 🔌 Ports · 🔒 HTTPS (seit 3.0.0) |
 | 🖥️ **System** | 🖥️ Hardware & Daten · ⬆️ Update · 🧩 Dienste · 🔐 Berechtigungen & sudo · 💓 Keep-Alive · 💥 Abstürze |
 
 Alle Gruppen sind **anfangs zugeklappt** – offen ist nur die Gruppe der gerade gewählten Seite; ein Klick auf eine Gruppe klappt sie auf (gemerkt bis zum Schließen des Browser-Tabs). Seit 1.6.2 hängen die Abschnitte der Einstellungen als Zweige darunter – ein Zweig zeigt nur diesen Abschnitt in voller Breite. Auf dem Handy wird das Menü zu einer Leiste
@@ -186,6 +186,15 @@ Alles wirkt sofort als Vorschau auf der ganzen Seite, gespeichert wird erst mit 
 </p>
 <p align="center"><img src="../images/appearance-mobile.png" alt="Aussehen am Smartphone" width="28%"></p>
 
+### 📻 Live-Dashboard (seit 3.0.0)
+
+<p align="center"><img src="../images/admin-dash.png" alt="Vorgabe für das Live-Dashboard" width="55%"></p>
+
+Rechts neben dem Farbschema legst du fest, wie das [Live-Dashboard](bedienung.md#-das-live-dashboard-seit-300) für alle aussieht, die
+es zum ersten Mal öffnen: **Design des Funkgeräts** (sieben Designs, mit Vorschau), **Anzeige** (BER live, S-Meter, Wasserfall,
+RSSI-Oszilloskop) und **Anordnung** (Standard, Cockpit, Leitstelle). Jeder Besucher kann mit 🎨 und 🧩 am Funkgerät selbst wählen –
+das bleibt nur in seinem Browser und geht vor. Gespeichert unter `ui.dash`, API: `POST /api/admin/ui/dash`.
+
 ## 🔗 Links
 
 <p align="center"><img src="../images/admin-links.png" alt="Link-Menü bearbeiten" width="95%"></p>
@@ -276,9 +285,39 @@ Anmeldungen, Fehlversuche, Einstellungen, Neustarts, Kalibrierungen und Benutzer
 
 <p align="center"><img src="../images/admin-ports.png" alt="Ports" width="70%"></p>
 
-Seit **1.8.0** wie in allen N8-Systemen. Der Hotspot läuft im Heimnetz und braucht **keine Portfreigabe** und kein eigenes HTTPS –
-darum gibt es hier nur **🔌 Ports**: Web-Port (aus dem systemd-Dienst), DMR-Server-Port (ausgehend, UDP – änderbar, gleiches Feld wie
-unter *Einstellungen → DMR-Netz*) APRS-IS und gpsd (ausgehend, nur wenn eingeschaltet) und den Unix-Socket zum Funkdienst (intern, kein Netzwerk-Port).
+Seit **1.8.0** wie in allen N8-Systemen. Der Hotspot läuft im Heimnetz und braucht **keine Portfreigabe**. **🔌 Ports** zeigt
+Web-Port (aus dem systemd-Dienst), seit 3.0.0 den **HTTPS-Port**, DMR-Server-Port (ausgehend, UDP – änderbar, gleiches Feld wie
+unter *Einstellungen → DMR-Netz*), APRS-IS und gpsd (ausgehend, nur wenn eingeschaltet) und den Unix-Socket zum Funkdienst (intern, kein Netzwerk-Port).
+
+### 🔒 HTTPS (seit 3.0.0)
+
+<p align="center"><img src="../images/admin-tls.png" alt="HTTPS im Adminbereich" width="95%"></p>
+
+Die Weboberfläche ist zusätzlich **verschlüsselt** erreichbar: `https://hotspot.local/` (bzw. die IP-Adresse). Anmeldung, Passwörter
+und Einstellungen gehen dann verschlüsselt durchs Heimnetz, die Live-Daten laufen über `wss://`.
+
+- **Eigenes Zertifikat beim ersten Start:** Der Hotspot hat keine Domain, darum erzeugt er selbst ein Zertifikat (EC P-256, SHA-256,
+  10 Jahre) für Hostname, *Hostname*.local, localhost und seine IP-Adressen. Der Browser fragt **einmal**, ob du ihm vertraust.
+  Vergleiche dazu den **SHA-256-Fingerabdruck** auf dieser Seite mit dem, den der Browser anzeigt (Schloss → Zertifikat) – stimmen sie
+  überein, ist es wirklich dein Hotspot. 30 Tage vor Ablauf erneuert er es selbst.
+- **🔄 Neues Zertifikat** – z. B. nach einem neuen Hostnamen oder einer neuen IP-Adresse. Die Weboberfläche startet danach neu.
+- **📄 Eigenes Zertifikat** – wer eine Domain hat (z. B. Let's Encrypt), fügt Zertifikat (mit Kette) und privaten Schlüssel als PEM ein.
+  Der Hotspot prüft, ob beide zusammenpassen, und lehnt passwortgeschützte Schlüssel ab. Der Schlüssel liegt in `data/tls/key.pem`, nur
+  für den Dienst lesbar (0600, Ordner 0700).
+- **Nur HTTPS** – leitet `http://` mit `308` auf `https://` um. Einschalten geht nur, wenn HTTPS läuft **und** du die Seite gerade über
+  HTTPS geöffnet hast – so kannst du dich nicht aussperren. Ausgenommen: der Rechner selbst (`localhost`) und der Portal-Feed (der ist ohnehin
+  Ende-zu-Ende verschlüsselt, und das Portal soll nicht über ein selbst signiertes Zertifikat stolpern).
+- **Port:** 443, wenn die Weboberfläche auf Port 80 läuft (normale Installation). Anders mit `N8HS_TLS_PORT` im systemd-Dienst
+  (`0` = aus). Ist der Port belegt, läuft der Hotspot nur mit HTTP weiter und meldet das hier.
+- **🔐 Verschlüsselung zwischen den N8-Systemen** – die Kachel unten zeigt, welche Verbindung wie geschützt ist:
+
+| Verbindung | Schutz |
+|---|---|
+| Browser ↔ Hotspot | HTTPS / WSS (TLS 1.2+) mit diesem Zertifikat |
+| Hotspot ↔ N8-Portal | Portal-Feed Ende-zu-Ende verschlüsselt mit dem Sync-Schlüssel (scrypt, SHAKE-256, HMAC-SHA-256); Push **nur noch an `https://`** |
+| News-Ticker, Impressum, Updates, ID-Listen, FreeRadioID, Talkgroup-Liste | nur `https://` mit geprüftem Zertifikat |
+| DMR-Server (HomeBrew) | UDP mit Passwort-Challenge (SHA-256) – das DMR-Protokoll selbst kennt keine Verschlüsselung |
+| APRS-IS | TCP, wie es das APRS-Netz vorgibt – Positionen sind ohnehin öffentlich |
 
 ---
 

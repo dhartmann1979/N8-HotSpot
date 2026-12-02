@@ -166,7 +166,7 @@ async def _settings_error(request: Request, exc: SettingsError):
 
 
 from .n8_guard import Guard, LoginGuard  # noqa: E402
-app.add_middleware(Guard, api_per_min=1200, page_per_min=600, auth_per_min=30, max_body=64 * 1024 * 1024)
+app.add_middleware(Guard, api_per_min=1200, page_per_min=600, auth_per_min=30, max_body=4 * 1024 * 1024)   # 3.0: largest body = firmware (2 MB)
 LOGIN_GUARD = LoginGuard()
 
 
@@ -248,9 +248,18 @@ def need_admin(request: Request) -> Dict[str, Any]:
     return u
 
 
+MAX_JSON = 2 * 1024 * 1024
+
+
 async def body(request: Request) -> Dict[str, Any]:
+    """JSON body of a request – read with a cap (3.0: also chunked requests without Content-Length stay small)."""
+    raw = bytearray()
+    async for chunk in request.stream():
+        raw += chunk
+        if len(raw) > MAX_JSON:
+            raise HTTPError(413, "Request too large.")
     try:
-        b = await request.json()
+        b = json.loads(bytes(raw) or b"null")
     except Exception:
         raise HTTPError(400, "Invalid request.")
     if not isinstance(b, dict):
@@ -259,18 +268,38 @@ async def body(request: Request) -> Dict[str, Any]:
 
 
 async def broadcast(ev: Dict[str, Any], admin_only: bool = False) -> None:
-    dead = []
-    for ws, meta in list(ctx.sockets.items()):
-        if admin_only and not meta.get("admin"):
-            continue
-        if ev.get("type") == "log" and not meta.get("admin"):
-            continue
+    """Send an event to all live sockets – serialised once, sent in parallel; a socket that does not take it within
+    5 s (stuck phone, bad Wi-Fi) is dropped instead of holding up everybody else (3.0)."""
+    is_log = ev.get("type") == "log"
+    targets = [ws for ws, meta in list(ctx.sockets.items()) if not ((admin_only or is_log) and not meta.get("admin"))]
+    if not targets:
+        return
+    text = json.dumps(ev, ensure_ascii=False, default=str)
+
+    async def one(ws):
         try:
-            await ws.send_json(ev)
+            await asyncio.wait_for(ws.send_text(text), 5)
+            return None
         except Exception:
-            dead.append(ws)
-    for ws in dead:
-        ctx.sockets.pop(ws, None)
+            return ws
+    for ws in await asyncio.gather(*(one(w) for w in targets)):
+        if ws is not None:
+            ctx.sockets.pop(ws, None)
+            try:
+                await ws.close()
+            except Exception:
+                pass
+
+
+async def close_anonymous_sockets() -> None:
+    """Dashboard switched to private: visitors without login lose the live feed at once."""
+    for ws, meta in list(ctx.sockets.items()):
+        if not meta.get("user"):
+            ctx.sockets.pop(ws, None)
+            try:
+                await ws.close(code=4401)
+            except Exception:
+                pass
 
 
 def write_config() -> Dict[str, bool]:
@@ -773,6 +802,9 @@ def _feed_data(d: Dict[str, Any]) -> None:
         _feed_pusher.start()                       # the small push thread runs only once a portal asked
 
 
+_FEED_LOCK = asyncio.Lock()
+
+
 @app.post(n8feed.PATH)
 async def portal_feed(request: Request):
     """📰 Live summary for the portal page of the adn-frn-server – only into the local network, encrypted with the sync key."""
@@ -781,9 +813,12 @@ async def portal_feed(request: Request):
         return JSONResponse({"error": "portal feed is off"}, status_code=404)
     if not n8feed.is_local(ip_of(request)):
         return JSONResponse({"error": "The portal feed of a hotspot answers only in the local network."}, status_code=403)
+    if int(request.headers.get("content-length") or 0) > 256 * 1024:
+        return JSONResponse({"error": "too large"}, status_code=413)
     raw = await request.body()
     try:
-        blob = await asyncio.to_thread(n8feed.answer_request, raw, key, _feed_replay, _feed_summary, _feed_data)
+        async with _FEED_LOCK:            # 3.0: one at a time – every request costs a scrypt (16 MB), also a wrong one
+            blob = await asyncio.to_thread(n8feed.answer_request, raw[:256 * 1024], key, _feed_replay, _feed_summary, _feed_data)
     except n8feed.FeedError as e:
         await asyncio.sleep(1.0)
         return JSONResponse({"error": str(e)}, status_code=403 if key else 404)
@@ -814,14 +849,26 @@ async def api_signal(request: Request):
     return await asyncio.to_thread(stats.signal, ctx.db)
 
 
+def _same_origin(ws: WebSocket) -> bool:
+    """3.0: a WebSocket from another web page (cross-site WebSocket hijacking) is refused – the browser always sends Origin."""
+    origin = ws.headers.get("origin")
+    if not origin:
+        return True                                  # not a browser (tools, tests)
+    try:
+        from urllib.parse import urlsplit
+        return urlsplit(origin).netloc.lower() == (ws.headers.get("host") or "").lower()
+    except ValueError:
+        return False
+
+
 @app.websocket("/ws")
 async def ws_endpoint(ws: WebSocket):
     u = user_of(ws)
-    if not u and not public():
-        await ws.close(code=4401)
+    if (not u and not public()) or not _same_origin(ws):
+        await ws.close(code=4401 if not u and not public() else 4403)
         return
     await ws.accept()
-    ctx.sockets[ws] = {"admin": bool(u and u["role"] == "admin")}
+    ctx.sockets[ws] = {"admin": bool(u and u["role"] == "admin"), "user": bool(u)}
     try:
         snap = ctx.live.snapshot()
         snap["services"] = ctx.services
@@ -901,6 +948,8 @@ async def save_settings(request: Request):
         ctx.restart_needed = True
     if changed:
         ctx.auth.audit("settings_changed", u["username"], ", ".join(f.key for f in changed), ip_of(request))
+        if any(f.key == "dashboard.public" for f in changed) and not public():
+            await close_anonymous_sockets()
         await broadcast({"type": "info", "info": station_info()})
     return {"changed": [f.key for f in changed], "restart_needed": ctx.restart_needed}
 

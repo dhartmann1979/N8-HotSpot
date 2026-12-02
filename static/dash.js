@@ -216,7 +216,10 @@ function evSlot(slot, call) {
     if (!call) return;
     const k = evKey(slot, call.start);
     const have = DASH.ev.find(e => e.key === k);
-    if (have) { Object.assign(have, { callsign: call.callsign, name: call.name, talker_alias: call.talker_alias }); renderEvents(); return; }
+    if (have) {      // RSSI/BER updates come several times a second – draw again only when something visible changed
+        if (have.callsign === call.callsign && have.name === call.name && have.talker_alias === call.talker_alias) return;
+        Object.assign(have, { callsign: call.callsign, name: call.name, talker_alias: call.talker_alias }); renderEvents(); return;
+    }
     evAdd({ ...call, kind: 'call', live: true, ts: call.start, slot, key: k });
 }
 function evHeard(entry) {
@@ -346,7 +349,11 @@ setInterval(fallTick, 500);
     const _lh = renderLH;
     renderLH = function (newId) { _lh(newId); renderStations(); renderLastLine(); };
     const _slots = renderSlots;
-    renderSlots = function () { _slots(); renderStations(); };
+    renderSlots = function () {
+        _slots();
+        const sig = Object.values((S.live && S.live.slots) || {}).filter(Boolean).map(c => `${c.src_id}@${c.start}:${c.callsign}`).join('|');
+        if (sig !== DASH.slotSig) { DASH.slotSig = sig; renderStations(); }        // not on every RSSI/BER update
+    };
     const _chips = renderChips;
     renderChips = function () {
         const was = DASH.wsOk; _chips();

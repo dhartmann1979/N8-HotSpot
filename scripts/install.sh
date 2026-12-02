@@ -41,9 +41,9 @@ echo -e "
 step "1/6 Systempakete"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null
-apt-get install -y -q --no-install-recommends git ca-certificates curl python3 python3-venv python3-pip sudo \
+apt-get install -y -q --no-install-recommends git ca-certificates openssl curl python3 python3-venv python3-pip sudo \
     avahi-daemon dfu-util >/dev/null
-ok "git, Python, avahi (Name.local), dfu-util (Firmware-Update über USB)"
+ok "git, Python, avahi (Name.local), dfu-util (Firmware-Update über USB), openssl (HTTPS-Zertifikat)"
 
 # ---------------------------------------------------------------------------
 step "2/6 Dienst-Benutzer ${SVC_USER}"

@@ -51,6 +51,8 @@ Board und Modem wählen, WLAN und Rufzeichen eintragen, <b>Image bauen</b>, flas
 | | |
 |---|---|
 | 📻 **Live wie ein Funkgerät** | Ein Block wie ein digitales Funkgerät: **LEDs** für RX, TX, Modus, Netz und Modem, ein **Display mit beiden Zeitschlitzen** (Rufzeichen, Talkgroup, Sprechzeit, S-Meter, BER-Balken) und die Bilanz des Tages. Dazu schlankes Last Heard. |
+| 🖥️ **Dashboard wie im N8 Client** (3.0) | Drei Spalten: **Stationen** mit TG-Chips · **Funkgerät** · **Ereignisse** wie im Chat. **7 Designs** (N8 Nacht, Bernstein-LCD, Grün-LCD, OLED, Feldfunk, Arktis, Röhre & Holz), **4 Anzeigen** (BER live, S-Meter, Wasserfall, RSSI-Oszilloskop), **3 Anordnungen**, eigene Ansicht für Tablet und Handy ([mehr](docs/de/bedienung.md#-das-live-dashboard-seit-300)) |
+| 🔒 **HTTPS** (3.0) | Weboberfläche verschlüsselt mit eigenem Zertifikat (Fingerabdruck zum Prüfen) oder eigenem PEM-Zertifikat, „Nur HTTPS“ abschaltbar; Live-Daten über `wss://` ([mehr](docs/de/adminbereich.md#-https-seit-300)) |
 | 🎚️ **Vocoder & Signal** | **BER live** des laufenden Funk-Durchgangs, BER/Paketverlust der letzten 40 Durchgänge, RSSI-Verlauf, Sprachqualität des Tages (sauber/hörbar/schlecht) und die AMBE+2-Sprachrahmen über Funk und Netz |
 | 🛡️ **FreeRadioID.net** | **Avatare**, **FRID**-Kennzeichen, Profile und die **DMR-ID-Datenbank** direkt aus der FreeRadioID-API; Stationsansicht per Klick auf ein Rufzeichen |
 | 🗂️ **Talkgroups** | rund 1.400 Talkgroup-Namen aus der [N8schicht-Liste](https://github.com/dhartmann1979/n8schicht/blob/main/talkgroup_ids.json) überall in der Oberfläche, eigener Tab mit Suche und „hier gehört“ |
@@ -118,7 +120,13 @@ Ohne vorher eingetragene Hotspot-Einstellungen geht es im Browser weiter: **Logi
 
 ## So sieht es aus
 
+<p align="center"><img src="docs/images/dash-designs.png" alt="Sieben Designs des Funkgeräts" width="80%"><br><b>🎨 Sieben Designs</b> des Funkgeräts – wie im N8 Client</p>
+
 <table>
+<tr>
+<td width="50%"><img src="docs/images/dash-displays.png" alt="Vier Anzeigen"><br><b>📈 Vier Anzeigen</b>: BER live, S-Meter, Wasserfall beider Zeitschlitze, RSSI-Oszilloskop.</td>
+<td width="50%"><img src="docs/images/admin-tls.png" alt="HTTPS"><br><b>🔒 HTTPS</b>: eigenes Zertifikat, Fingerabdruck, „Nur HTTPS“, Übersicht der Verschlüsselung.</td>
+</tr>
 <tr>
 <td width="50%"><img src="docs/images/stats.png" alt="Statistik"><br><b>📈 Statistik</b>: Top-Talkgroups, Verlauf nach Talkgroup oder RF/Netz, aktivste Stationen.</td>
 <td width="50%"><img src="docs/images/admin-cal.png" alt="Kalibrierung"><br><b>🎛️ Kalibrierung</b>: BER live, automatische Suche, Offset ohne Neustart.</td>
@@ -159,8 +167,8 @@ Ohne vorher eingetragene Hotspot-Einstellungen geht es im Browser weiter: **Logi
 |---|---|
 | 💿 [N8 Image-Builder](docs/de/imagebuilder.md) | Desktop-App für Linux, Windows, macOS: Download, Installation je System, Schritt für Schritt mit Bildern, Board- und Modem-Liste, Flashen, Fehlersuche |
 | 📦 [Installation & Image](docs/de/installation.md) | Hardware, Image bauen und flashen, geführte Einrichtung, Installation ohne Fragen, erster Start, Aktualisieren |
-| 🎙️ [Live & Statistik](docs/de/bedienung.md) | Kopfzeile, das Funkgerät (LEDs, Display, Zeitschlitze), Vocoder & Signal, Last Heard, Talkgroup-Verzeichnis, Statistik-Diagramme |
-| 🔐 [Sicherheit & N8 Kit](docs/de/sicherheit.md) | Sicherheits-Header, API-Doku aus, Reverse-Proxy (Caddy/nginx), neun Sprachen, Anmeldefenster, Updates mit Prüfung und Rollback |
+| 🎙️ [Live & Statistik](docs/de/bedienung.md) | Live-Dashboard (Designs, Anzeigen, Anordnungen), Kopfzeile, das Funkgerät (LEDs, Display, Zeitschlitze), Vocoder & Signal, Last Heard, Talkgroup-Verzeichnis, Statistik-Diagramme |
+| 🔐 [Sicherheit & N8 Kit](docs/de/sicherheit.md) | HTTPS, Sicherheits-Header, API-Doku aus, Reverse-Proxy (Caddy/nginx), neun Sprachen, Anmeldefenster, Updates mit Prüfung und Rollback |
 | ⚙️ [Adminbereich](docs/de/adminbereich.md) | Baum-Menü, Standard-Login, alle Einstellungen, Modem finden, Benutzer, Aussehen, Links, System, Logs, Konfigurationsdateien |
 | ⬆️ [Updates & Versionen](docs/de/updates.md) | Update-Prüfung, Update jetzt (N8 Admin-Kit), Update-Protokoll, automatische Updates, Dienste, Berechtigungen & sudo, Keep-Alive, Versionsnummern, [Änderungen](CHANGELOG.md) |
 | 🚀 [Umstieg auf 2.0](docs/de/update-2.0.md) | Update von 1.x, was sich ändert, Altteile entfernen, Rückweg |

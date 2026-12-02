@@ -62,7 +62,7 @@ Seit dem Sicherheits-Update im November 2026 läuft in allen N8-Systemen derselb
 | Seitenaufrufe | 600 pro Minute | `429` |
 | Anmelde-Versuche (POST an Login/Setup) | 30 pro Minute | `429` |
 | WebSocket-Verbindungen | 60 neue pro Minute, höchstens 24 gleichzeitig | Verbindung wird abgelehnt |
-| Größe einer Anfrage | 64 MB | `413 Payload Too Large` |
+| Größe einer Anfrage | 4 MB (seit 3.0.0; JSON höchstens 2 MB, Portal-Feed 256 KB) | `413 Payload Too Large` |
 
 Dazu kommt die **Login-Sperre**: 5 Fehlversuche für denselben Benutzernamen oder 10 Fehlversuche von derselben IP innerhalb von
 15 Minuten sperren für 15 Minuten (`429`, mit Hinweis in der Anmeldemaske). Eine erfolgreiche Anmeldung setzt den Zähler zurück.
@@ -71,6 +71,18 @@ Die Sperre gilt auch für Anmeldungen, deren Benutzername gar nicht existiert �
 Die IP-Adresse kommt immer aus der Verbindung selbst. Den Header `X-Forwarded-For` nimmt das Dashboard **nur vom eigenen Rechner**
 (`127.0.0.1`, also vom Reverse-Proxy) an – ein Angreifer kann sich damit keine neue Adresse ausdenken, um die Sperren zu umgehen.
 Statische Dateien (`/static/…`) und die Let's-Encrypt-Prüfung zählen nicht mit.
+
+### 🔒 HTTPS ohne Proxy (seit 3.0.0)
+
+Der Hotspot spricht selbst HTTPS – mit einem selbst erzeugten Zertifikat oder einem eigenen. Einrichtung, Fingerabdruck, „Nur HTTPS“
+und die Übersicht, wie die N8-Systeme untereinander verschlüsselt sind: [Adminbereich → 🔒 HTTPS](adminbereich.md#-https-seit-300).
+
+### Live-Daten (WebSocket)
+
+Seit 3.0.0 nimmt der Hotspot WebSocket-Verbindungen nur noch von **seiner eigenen Seite** an (Origin muss zum Host passen) – eine
+fremde Webseite kann die Live-Daten nicht im Browser eines angemeldeten Besuchers mitlesen (Cross-Site WebSocket Hijacking).
+Wird die öffentliche Ansicht abgeschaltet, trennt der Hotspot sofort alle nicht angemeldeten Live-Verbindungen. Langsame Empfänger
+bremsen die anderen nicht mehr aus: Nachrichten gehen parallel raus, wer 5 Sekunden nicht abnimmt, wird getrennt.
 
 ## Reverse-Proxy davor (empfohlen)
 

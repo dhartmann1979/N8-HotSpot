@@ -61,6 +61,7 @@ CREATE TABLE IF NOT EXISTS calls (
     result    TEXT NOT NULL DEFAULT 'end'    -- end | lost | timeout
 );
 CREATE INDEX IF NOT EXISTS calls_ts ON calls(ts);
+CREATE INDEX IF NOT EXISTS calls_src_ts ON calls(src_id, ts);   -- 3.0: station view and stats per station without a full scan
 CREATE TABLE IF NOT EXISTS dmrids (
     id       INTEGER PRIMARY KEY,
     callsign TEXT NOT NULL,
@@ -80,6 +81,7 @@ class DB:
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.execute("PRAGMA journal_mode = WAL")
+        self.conn.execute("PRAGMA synchronous = NORMAL")    # 3.0: with WAL safe and far fewer writes to the SD card
         self.conn.executescript(SCHEMA)
 
     def q(self, sql: str, args: Iterable[Any] = ()) -> List[sqlite3.Row]:

@@ -12,6 +12,81 @@ Dieser Teil ist der **Sichtbereich**: ohne Login sichtbar, solange *Public view*
   <img src="../images/live-mobile.png" alt="Live am Smartphone" width="22%">
 </p>
 
+## 📻 Das Live-Dashboard (seit 3.0.0)
+
+Die Live-Ansicht ist seit 3.0.0 nach dem Vorbild des **N8 Client** aufgebaut: drei Spalten, in der Mitte das Funkgerät.
+
+| Spalte | Inhalt |
+|---|---|
+| **👥 Stationen** (links) | alle Stationen von heute, wer gerade spricht ganz oben (lila, mit „spricht“). Filter **Alle · 📻 Funk · 🌐 Netz**, darunter die gehörten **Talkgroups als Chips** mit Anzahl – ein Klick zeigt nur die Stationen dieser TG. Je Station Avatar, Rufzeichen mit **FRID**, Name, TG, Ort, Uhrzeit und wie oft heute. Ein Klick öffnet die Stationsansicht. |
+| **📻 Funkgerät** (Mitte) | LEDs, Display mit TS1/TS2, „Zuletzt“-Zeile, die gewählte **Anzeige** (siehe unten) und die Bilanz **Heute**. Darunter RSSI und Sprachqualität. |
+| **💬 Ereignisse** (rechts) | jeder Durchgang als **Nachricht wie im Chat**: Rufzeichen, Name, Funk/Netz, Zeitschlitz, TG, Dauer, BER bzw. Paketverlust, RSSI. Ein laufendes Gespräch steht oben mit „● spricht“. Dazu Systemmeldungen (Netz verbunden/getrennt, Modem, Betriebsart). Filter **Alle · Funk · Netz · System**, 🗑 leert die Liste (nur in diesem Browser). |
+
+<p align="center">
+  <img src="../images/dash-stations.png" alt="Stationen mit TG-Chips" width="30%">
+  &nbsp;
+  <img src="../images/dash-events.png" alt="Ereignisse wie im Chat" width="30%">
+</p>
+
+### 🎨 Sieben Designs des Funkgeräts
+
+Mit **🎨** oben rechts im Funkgerät wählst du das Aussehen – wie im N8 Client: **N8 Nacht**, **Bernstein-LCD**, **Grün-LCD**,
+**OLED Schwarz**, **Feldfunk Oliv**, **Arktis Weiß** und **Röhre & Holz**. Jedes Design färbt Gehäuse, Display, LEDs und Anzeigen.
+
+<p align="center"><img src="../images/dash-designs.png" alt="Die sieben Designs des Funkgeräts" width="90%"></p>
+
+<p align="center">
+  <img src="../images/dash-menu-design.png" alt="Menü Design" width="32%">
+  &nbsp;
+  <img src="../images/dash-menu-display.png" alt="Menü Anzeige" width="32%">
+  &nbsp;
+  <img src="../images/dash-menu-layout.png" alt="Menü Anordnung" width="32%">
+</p>
+
+### 📈 Vier Anzeigen im Display
+
+Ein Klick auf den Titel der Anzeige (z. B. **BER LIVE ▾**) schaltet um:
+
+| Anzeige | zeigt |
+|---|---|
+| **BER live** | die Bitfehlerrate des laufenden Funk-Durchgangs Sekunde für Sekunde (grün < 1 %, gelb bis 3 %, rot darüber) |
+| **S-Meter** | ein Zeigerinstrument mit der Signalstärke (RSSI) von S1 bis S9+40, dazu dBm und BER |
+| **Wasserfall** | die Belegung **beider Zeitschlitze der letzten zwei Minuten** – RX (Funk) magenta (heller = stärkeres Signal), TX (Netz) rot |
+| **RSSI-Oszilloskop** | die Signalstärke des laufenden Funk-Durchgangs als Oszilloskop-Spur |
+
+<p align="center"><img src="../images/dash-displays.png" alt="Die vier Anzeigen" width="90%"></p>
+
+Alle Anzeigen arbeiten mit dem, was das Modem wirklich meldet (RSSI, BER, Zeitschlitz) – es gibt kein erfundenes Audio-Spektrum.
+Netz-Durchgänge haben weder RSSI noch BER; dort sagen S-Meter und Oszilloskop „Netz-Durchgang – RSSI wird nur über Funk gemessen“.
+
+### 🧩 Drei Anordnungen
+
+Mit **🧩** neben 🎨:
+
+- **Standard** – Stationen · Funkgerät · Ereignisse, wie im N8 Client.
+- **Cockpit** – nur das Funkgerät, breit, mit Instrumenten und „Zuletzt gehört“.
+- **Leitstelle** – breite Stationen- und Ereignisliste, das Funkgerät ohne Instrumente.
+
+<p align="center">
+  <img src="../images/dash-layout-cockpit.png" alt="Anordnung Cockpit" width="48%">
+  &nbsp;
+  <img src="../images/dash-layout-desk.png" alt="Anordnung Leitstelle" width="48%">
+</p>
+
+Design, Anzeige und Anordnung merkt sich **dein Browser**. Die Vorgabe für alle anderen stellt der Admin unter
+🎨 Darstellung → Aussehen → **📻 Live-Dashboard** ein (siehe [Adminbereich](adminbereich.md)).
+
+### 📱 Tablet und Handy
+
+Auf dem **Tablet** stehen Stationen und Funkgerät nebeneinander, die Ereignisse darunter über die ganze Breite. Auf dem **Handy**
+wechselt eine Leiste oben zwischen **📻 Funkgerät**, **👥 Stationen** und **💬 Ereignisse**; ungelesene Ereignisse zählt eine Zahl am Reiter.
+
+<p align="center">
+  <img src="../images/dash-tablet.png" alt="Dashboard auf dem Tablet" width="34%">
+  &nbsp;
+  <img src="../images/dash-mobile.png" alt="Dashboard auf dem Handy: Funkgerät, Stationen, Ereignisse" width="60%">
+</p>
+
 ## 🎨 Eine Designsprache mit allen N8-Systemen
 
 Der N8 Hotspot bleibt eigenständig, sieht aber aus wie die übrigen N8-Systeme ([ADN-FRN-Server](https://github.com/dhartmann1979/adn-frn-server), N8 Crosslink, HBlink4-FreeRadioID):
@@ -106,7 +181,8 @@ Zeitschlitzen und der Bilanz des Tages darunter.
 
 ## 🎚️ Vocoder & Signal
 
-Rechts neben dem Funkgerät, gleich hoch und im selben Gehäuse-Stil (RSSI und Sprachqualität stehen links unter dem Funkgerät).
+Seit 3.0.0 steckt **BER live** als eine der vier Anzeigen im Funkgerät; RSSI, Sprachqualität und die letzten Durchgänge stehen als
+Instrumente darunter (in der Anordnung *Leitstelle* ausgeblendet).
 
 <p align="center"><img src="../images/signal.png" alt="Vocoder & Signal: BER live, letzte Durchgänge, RSSI, Sprachqualität" width="90%"></p>
 
