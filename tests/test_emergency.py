@@ -1,4 +1,4 @@
-"""🆘 N8 Notzugang 1.0 (2.10): Admin-Zugang für den Notfall vom Portal – kommt im verschlüsselten Portal-Feed, nur als Hash."""
+"""🆘 N8 Notzugang 1.0 (2.11): Admin-Zugang für den Notfall vom Portal – kommt im verschlüsselten Portal-Feed, nur als Hash."""
 import secrets
 import sys
 import time

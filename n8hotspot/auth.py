@@ -106,7 +106,7 @@ class Auth:
         return {"token": token, "user": self.public(row), "max_age": int(hours * 3600)}
 
     def session_for(self, username: str, ip: str = "", ua: str = "", hours: float = 12) -> Dict[str, Any]:
-        """🆘 2.10: Sitzung für das Konto des Notzugangs (das Passwort hat n8_emergency geprüft)."""
+        """🆘 2.11: Sitzung für das Konto des Notzugangs (das Passwort hat n8_emergency geprüft)."""
         row = self.db.q("SELECT * FROM users WHERE username = ? AND disabled = 0", (username,))[0]
         token = secrets.token_urlsafe(32)
         now = time.time()

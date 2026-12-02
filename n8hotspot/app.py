@@ -415,7 +415,7 @@ async def legal_public():
     return LEGAL.public()
 
 
-# ---------------------------------------------------------------- 🆘 N8 Notzugang 1.0 (2.10, gleich in allen N8-Systemen)
+# ---------------------------------------------------------------- 🆘 N8 Notzugang 1.0 (2.11, gleich in allen N8-Systemen)
 # Admin-Zugang für den Notfall, festgelegt im N8-Portal und mit dem Portal-Feed verteilt (verschlüsselt und signiert mit dem
 # Sync-Schlüssel, nur der Hash). Beim ersten Gebrauch entsteht ein Admin-Konto mit seinem Namen; der Widerruf löscht es.
 from . import n8_emergency as _n8em  # noqa: E402
@@ -2222,6 +2222,10 @@ async def startup():
     _keep(asyncio.ensure_future(update_task()))
     _keep(asyncio.ensure_future(refresh_link_icons()))
     _keep(asyncio.ensure_future(midnight_site_icon_refresh()))
+    if not DEMO:                         # 🧹 2.10: Datenbank 1× pro Woche prüfen, verkleinern, optimieren (So 04:00)
+        from . import n8_dbmaint
+        ctx.dbmaint = n8_dbmaint.Weekly(lambda: [(ctx.db.path, ctx.db.conn, ctx.db.lock)], DATA / "dbmaint.json", log=log.warning)
+        ctx.dbmaint.start()
     log.info(f"🌙 N8-Hotspot {__version__} started{' (demo mode)' if DEMO else ''}; data in {DATA}")
 
 

@@ -1441,7 +1441,7 @@ boot();
 async function loadLegalAdmin() {
     await N8Legal.view($('admin-legal'), { req: api, toast: (m, bad) => toast(m, bad), onChange: checkLegal });
 }
-// 🆘 N8 Notzugang (2.10): Stand des Notzugangs vom Portal, hier ablehnbar
+// 🆘 N8 Notzugang (2.11): Stand des Notzugangs vom Portal, hier ablehnbar
 async function loadEmergencyAdmin() {
     await N8Emergency.view($('admin-emergency'), { req: api, toast: (m, bad) => toast(m, bad) });
 }
