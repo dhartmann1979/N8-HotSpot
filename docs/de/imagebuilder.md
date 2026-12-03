@@ -41,6 +41,8 @@ Ein Klick lädt immer die neueste Version. Alle Versionen stehen auf der
 | System | Datei | Voraussetzung |
 |---|---|---|
 | 🐧 Linux DEB / RPM / Arch | `n8-hotspot-imagebuilder_…_amd64.deb`, `n8-hotspot-imagebuilder-….x86_64.rpm`, `n8-hotspot-imagebuilder-…-x86_64.pkg.tar.zst` | Debian 12 / Ubuntu 22.04 / Mint 21 oder neuer, Fedora, openSUSE, Arch, CachyOS |
+| 🍓 Linux ARM64 (Raspberry Pi 4/5 mit 64-Bit-System, ARM-Notebooks) | `n8-hotspot-imagebuilder_…_arm64.deb`, `….aarch64.rpm`, `…-aarch64.pkg.tar.zst`, `N8-Image-Builder-Linux-arm64.tar.gz` | Raspberry Pi OS 64 Bit, Debian, Ubuntu, Fedora, Arch Linux ARM |
+| 🪟 Windows ARM64 | `N8-Image-Builder-Windows-arm64.zip` | Windows 11 auf ARM (Snapdragon) |
 | 🐧 Linux (x86_64, alle anderen) | `N8-Image-Builder-Linux-x64.tar.gz` | Ubuntu 22.04 / Debian 12 oder neuer, GTK 3 |
 | 🪟 Windows | `N8-Image-Builder-Windows-x64.zip` | Windows 10 oder 11, 64 Bit |
 | 🍎 macOS | `N8-Image-Builder-macOS.zip` | macOS 12 oder neuer (Intel und Apple Silicon) |
@@ -53,9 +55,9 @@ Prüfsummen stehen in `N8-Image-Builder-SHA256SUMS.txt`. Für das fertige Image 
 ### Mit Paket (Debian, Ubuntu, Mint, Fedora, openSUSE, Arch, CachyOS)
 
 ```bash
-sudo apt install ./n8-hotspot-imagebuilder_*_amd64.deb          # Debian, Ubuntu, Mint
-sudo dnf install ./n8-hotspot-imagebuilder-*.x86_64.rpm         # Fedora (openSUSE: sudo zypper install …)
-sudo pacman -U n8-hotspot-imagebuilder-*-x86_64.pkg.tar.zst     # Arch, CachyOS, Manjaro
+sudo apt install ./n8-hotspot-imagebuilder_*_$(dpkg --print-architecture).deb   # Debian, Ubuntu, Mint, Raspberry Pi OS
+sudo dnf install ./n8-hotspot-imagebuilder-*.$(uname -m).rpm         # Fedora (openSUSE: sudo zypper install …)
+sudo pacman -U n8-hotspot-imagebuilder-*-$(uname -m).pkg.tar.zst     # Arch, CachyOS, Manjaro, Arch Linux ARM
 ```
 
 Danach im Startmenü **N8 Image-Builder** oder `n8-hotspot-imagebuilder` im Terminal. Entfernen: `sudo apt remove` bzw.

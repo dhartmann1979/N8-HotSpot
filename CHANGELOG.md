@@ -4,6 +4,32 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.2.0] – 2026-12-03
+
+### 🍓 N8 Image-Builder für ARM64: Raspberry Pi 4/5, Snapdragon- und andere ARM-Notebooks
+
+**Was neu ist**
+- Den **N8 Image-Builder** gibt es für Linux und Windows jetzt auch für **ARM64** – man kann das Hotspot-Image also direkt auf
+  einem Raspberry Pi 4/5 (64-Bit-System) oder einem ARM-Notebook bauen:
+
+  | Datei | Für |
+  |---|---|
+  | `n8-hotspot-imagebuilder_3.2.0-1_arm64.deb` | Raspberry Pi OS (64 Bit), Debian, Ubuntu auf ARM64 |
+  | `n8-hotspot-imagebuilder-3.2.0-1.aarch64.rpm` | Fedora, openSUSE auf ARM64 |
+  | `n8-hotspot-imagebuilder-3.2.0-1-aarch64.pkg.tar.zst` | Arch Linux ARM, Manjaro ARM |
+  | `N8-Image-Builder-Linux-arm64.tar.gz` | alle anderen ARM64-Distributionen |
+  | `N8-Image-Builder-Windows-arm64.zip` | Windows 11 auf ARM |
+
+- Die **N8-Paketquelle** führt die ARM64-Pakete mit – apt, dnf und pacman nehmen die passende Architektur selbst.
+  Anleitung: **[N8-Software → N8-Hotspot](https://www.auf-der-nachtschicht.de/software/hotspot)**.
+- Auch auf ARM64 läuft im Workflow der **echte Selbsttest** (Image bauen mit einem Test-Image), bevor die Pakete ans Release gehen.
+- 32-Bit-Systeme (armhf) gibt es nicht – Flutter baut Desktop-Programme nur für 64 Bit.
+
+**Technik**
+- Workflow-Matrix um `ubuntu-22.04-arm` und `windows-11-arm` erweitert; Flutter kommt dort aus dem Git-Repository.
+- `linux/packaging/build-packages.sh` nimmt die Architektur als 4. Wert (`amd64`/`arm64`), `nfpm.yaml` hat `arch: ${N8_ARCH}`.
+- Prüfung im Workflow: Architektur des DEB-Pakets passt zur Matrix.
+
 ## [3.1.0] – 2026-12-03
 
 ### 📦 Image-Builder als DEB, RPM und Arch-Paket · Paketquelle · hochauflösende Icons für GNOME und KDE
