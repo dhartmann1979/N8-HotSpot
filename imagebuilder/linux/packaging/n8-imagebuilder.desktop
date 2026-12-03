@@ -1,9 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=N8 Image-Builder
-GenericName=Hotspot-Image bauen
-Comment=N8-Hotspot-Image auf DietPi-Basis für Raspberry Pi und andere Boards bauen
-Exec=n8_imagebuilder
-Icon=n8-imagebuilder
-Terminal=false
-Categories=Utility;HamRadio;

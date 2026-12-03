@@ -40,7 +40,8 @@ Ein Klick lädt immer die neueste Version. Alle Versionen stehen auf der
 
 | System | Datei | Voraussetzung |
 |---|---|---|
-| 🐧 Linux (x86_64) | `N8-Image-Builder-Linux-x64.tar.gz` | Ubuntu 22.04 / Debian 12 oder neuer, GTK 3 |
+| 🐧 Linux DEB / RPM / Arch | `n8-hotspot-imagebuilder_…_amd64.deb`, `n8-hotspot-imagebuilder-….x86_64.rpm`, `n8-hotspot-imagebuilder-…-x86_64.pkg.tar.zst` | Debian 12 / Ubuntu 22.04 / Mint 21 oder neuer, Fedora, openSUSE, Arch, CachyOS |
+| 🐧 Linux (x86_64, alle anderen) | `N8-Image-Builder-Linux-x64.tar.gz` | Ubuntu 22.04 / Debian 12 oder neuer, GTK 3 |
 | 🪟 Windows | `N8-Image-Builder-Windows-x64.zip` | Windows 10 oder 11, 64 Bit |
 | 🍎 macOS | `N8-Image-Builder-macOS.zip` | macOS 12 oder neuer (Intel und Apple Silicon) |
 
@@ -49,11 +50,48 @@ Prüfsummen stehen in `N8-Image-Builder-SHA256SUMS.txt`. Für das fertige Image 
 
 ## 🐧 Linux
 
+### Mit Paket (Debian, Ubuntu, Mint, Fedora, openSUSE, Arch, CachyOS)
+
+```bash
+sudo apt install ./n8-hotspot-imagebuilder_*_amd64.deb          # Debian, Ubuntu, Mint
+sudo dnf install ./n8-hotspot-imagebuilder-*.x86_64.rpm         # Fedora (openSUSE: sudo zypper install …)
+sudo pacman -U n8-hotspot-imagebuilder-*-x86_64.pkg.tar.zst     # Arch, CachyOS, Manjaro
+```
+
+Danach im Startmenü **N8 Image-Builder** oder `n8-hotspot-imagebuilder` im Terminal. Entfernen: `sudo apt remove` bzw.
+`sudo dnf remove` / `sudo pacman -R n8-hotspot-imagebuilder`.
+
+**Paketquelle einbinden** (Updates kommen dann mit den normalen System-Updates):
+
+```bash
+# Debian, Ubuntu, Mint
+curl -fsSL https://dhartmann1979.github.io/adn-frn-server/n8schicht.gpg | sudo tee /usr/share/keyrings/n8schicht.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/n8schicht.gpg] https://dhartmann1979.github.io/adn-frn-server/deb stable main" | sudo tee /etc/apt/sources.list.d/n8schicht.list
+sudo apt update && sudo apt install n8-hotspot-imagebuilder
+
+# Fedora, openSUSE
+sudo curl -fsSL -o /etc/yum.repos.d/n8schicht.repo https://dhartmann1979.github.io/adn-frn-server/n8schicht.repo
+sudo dnf install n8-hotspot-imagebuilder            # openSUSE: sudo zypper addrepo https://dhartmann1979.github.io/adn-frn-server/n8schicht.repo && sudo zypper install n8-hotspot-imagebuilder
+
+# Arch, CachyOS, Manjaro – Schlüssel holen, Fingerabdruck mit der Seite N8-Software vergleichen, dann:
+curl -fsSL https://dhartmann1979.github.io/adn-frn-server/n8schicht.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key <Fingerabdruck>
+printf '\n[n8schicht]\nServer = https://dhartmann1979.github.io/adn-frn-server/arch/$arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Sy n8-hotspot-imagebuilder
+```
+
+Alle Schritte mit Bildern und Kopier-Knöpfen: **[N8-Software im Portal](https://www.auf-der-nachtschicht.de/software)**.
+
+**Icons:** Der Image-Builder bringt ein hochauflösendes Icon-Set (16–512 px, HiDPI) für **GNOME und KDE** mit. Dock, Taskleiste
+und Alt+Tab zeigen beim Ausführen das N8-Logo.
+
+### Mit tar.gz (alle anderen)
+
 ```bash
 tar xzf N8-Image-Builder-Linux-x64.tar.gz
 cd N8-Image-Builder-*-linux-x64
 ./n8_imagebuilder            # sofort starten
-./install.sh                 # optional: Eintrag im Startmenü (nur für dich, ohne sudo)
+./install.sh                 # optional: Startmenü-Eintrag, Icons für GNOME/KDE, Befehl n8-hotspot-imagebuilder (nur für dich, ohne sudo)
 ```
 
 Fehlt GTK (sehr schlanke Systeme): `sudo apt install libgtk-3-0`. Das fertige Image landet im Ordner **Downloads**.

@@ -55,7 +55,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: linux }
+          - { os: ubuntu-22.04, target: linux }      # glibc 2.35: Pakete laufen auch auf Debian 12, Ubuntu 22.04, Mint 21
           - { os: windows-latest, target: windows }
           - { os: macos-latest, target: macos }
     runs-on: ${{ matrix.os }}
@@ -82,10 +82,16 @@ jobs:
         if: matrix.target == 'linux'
         run: |
           B=build/linux/x64/release/bundle
-          cp linux/packaging/n8-imagebuilder.desktop linux/packaging/install.sh "$B/"
+          cp linux/packaging/de.die_n8schicht.n8_imagebuilder.desktop linux/packaging/install.sh "$B/"
+          mkdir -p "$B/icons" && cp -r linux/packaging/icons/hicolor "$B/icons/"
           cp ../LICENSE "$B/LICENSE.txt"
           N="N8-Image-Builder-${{ steps.v.outputs.version }}-linux-x64"
           mkdir -p dist && mv "$B" "dist/$N" && tar -C dist -czf "dist/N8-Image-Builder-Linux-x64.tar.gz" "$N"
+          # DEB, RPM und Arch-Paket (nfpm) – für die N8-Paketquelle und zum direkten Installieren
+          curl -sSfL -o /tmp/nfpm.deb "https://github.com/goreleaser/nfpm/releases/download/v2.43.0/nfpm_2.43.0_amd64.deb"
+          sudo dpkg -i /tmp/nfpm.deb
+          linux/packaging/build-packages.sh "dist/$N" "${{ steps.v.outputs.version }}" dist
+          grep -q 'hicolor/512x512/apps/de.die_n8schicht.n8_imagebuilder.png' <(dpkg-deb -c dist/*.deb)
           # Selbsttest: echter Bau in der fertigen App mit einem kleinen Test-Image
           T="$(mktemp -d)" && ./tool/make_test_image.sh "$T/DietPi_RPi234-ARMv8-Trixie.img.xz"
           N8IB_SELFTEST="$T/DietPi_RPi234-ARMv8-Trixie.img.xz" xvfb-run -a -s "-screen 0 1400x900x24" "dist/$N/n8_imagebuilder" | tee "$T/log.txt"
@@ -116,6 +122,9 @@ jobs:
           path: |
             imagebuilder/dist/*.tar.gz
             imagebuilder/dist/*.zip
+            imagebuilder/dist/*.deb
+            imagebuilder/dist/*.rpm
+            imagebuilder/dist/*.pkg.tar.zst
             imagebuilder/dist/screenshots/*.png
           if-no-files-found: error
 
@@ -138,5 +147,5 @@ jobs:
           # release.yml legt das Release an – kurz darauf warten
           for i in $(seq 1 40); do gh release view "$TAG" >/dev/null 2>&1 && break; sleep 15; done
           gh release view "$TAG" >/dev/null || { echo "Release $TAG fehlt"; exit 1; }
-          (cd dist && sha256sum *.tar.gz *.zip > N8-Image-Builder-SHA256SUMS.txt)
-          gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/N8-Image-Builder-SHA256SUMS.txt --clobber
+          (cd dist && sha256sum *.tar.gz *.zip *.deb *.rpm *.pkg.tar.zst > N8-Image-Builder-SHA256SUMS.txt)
+          gh release upload "$TAG" dist/*.tar.gz dist/*.zip dist/*.deb dist/*.rpm dist/*.pkg.tar.zst dist/N8-Image-Builder-SHA256SUMS.txt --clobber

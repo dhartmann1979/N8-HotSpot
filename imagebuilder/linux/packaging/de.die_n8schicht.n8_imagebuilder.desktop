@@ -1,0 +1,18 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=N8 Image-Builder
+GenericName=Hotspot-Image bauen
+GenericName[en]=Build hotspot image
+Comment=N8-Hotspot-Image auf DietPi-Basis für Raspberry Pi und andere Boards bauen
+Comment[en]=Build an N8 Hotspot image (DietPi) for Raspberry Pi and other boards
+Exec=n8-hotspot-imagebuilder
+TryExec=n8-hotspot-imagebuilder
+Icon=de.die_n8schicht.n8_imagebuilder
+Terminal=false
+SingleMainWindow=true
+Categories=Utility;HamRadio;
+Keywords=N8;Hotspot;DietPi;Image;SD;MMDVM;DMR;Raspberry;
+StartupNotify=true
+StartupWMClass=de.die_n8schicht.n8_imagebuilder
+X-KDE-StartupNotify=true
