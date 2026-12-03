@@ -91,7 +91,7 @@ jobs:
           curl -sSfL -o /tmp/nfpm.deb "https://github.com/goreleaser/nfpm/releases/download/v2.43.0/nfpm_2.43.0_amd64.deb"
           sudo dpkg -i /tmp/nfpm.deb
           linux/packaging/build-packages.sh "dist/$N" "${{ steps.v.outputs.version }}" dist
-          dpkg-deb -c dist/*.deb | grep -q 'hicolor/512x512/apps/de.die_n8schicht.n8_imagebuilder.png'
+          grep -q 'hicolor/512x512/apps/de.die_n8schicht.n8_imagebuilder.png' <(dpkg-deb -c dist/*.deb)
           # Selbsttest: echter Bau in der fertigen App mit einem kleinen Test-Image
           T="$(mktemp -d)" && ./tool/make_test_image.sh "$T/DietPi_RPi234-ARMv8-Trixie.img.xz"
           N8IB_SELFTEST="$T/DietPi_RPi234-ARMv8-Trixie.img.xz" xvfb-run -a -s "-screen 0 1400x900x24" "dist/$N/n8_imagebuilder" | tee "$T/log.txt"
