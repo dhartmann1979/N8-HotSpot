@@ -4,6 +4,40 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.1.0] – 2026-12-03
+
+### 📦 Image-Builder als DEB, RPM und Arch-Paket · Paketquelle · hochauflösende Icons für GNOME und KDE
+
+**Was neu ist**
+- Den **N8 Image-Builder** gibt es für Linux jetzt zusätzlich als Paket **`n8-hotspot-imagebuilder`**:
+
+  | Paket | Für |
+  |---|---|
+  | `n8-hotspot-imagebuilder_3.1.0-1_amd64.deb` | Debian 12+, Ubuntu 22.04+, Linux Mint 21+ |
+  | `n8-hotspot-imagebuilder-3.1.0-1.x86_64.rpm` | Fedora, openSUSE |
+  | `n8-hotspot-imagebuilder-3.1.0-1-x86_64.pkg.tar.zst` | Arch, CachyOS, Manjaro |
+  | `N8-Image-Builder-Linux-x64.tar.gz` | alle anderen, wie bisher |
+
+- Die Pakete liegen auch in der **signierten Paketquelle der N8schicht** (`https://dhartmann1979.github.io/adn-frn-server`, apt, dnf/zypper, pacman) –
+  zusammen mit dem N8-Client und dem Gateway-Image-Builder. Anleitung je Distribution mit Bildern:
+  **[N8-Software → N8-Hotspot](https://www.auf-der-nachtschicht.de/software/hotspot)**.
+- Nach der Installation: Startmenü → **N8 Image-Builder** oder `n8-hotspot-imagebuilder` im Terminal.
+
+**🖼️ Hochauflösende Icons für GNOME und KDE**
+- Neues Icon-Set im hicolor-Schema: PNG in **16, 22, 24, 32, 48, 64, 96, 128, 256 und 512 px**, jeweils auch in doppelter Auflösung
+  (`@2`) für HiDPI-Bildschirme.
+- Die App meldet sich mit der Kennung `de.die_n8schicht.n8_imagebuilder` (Startmenü-Datei, `StartupWMClass`, Fenster-Icon) –
+  **Dock, Taskleiste, Alt+Tab und die KDE-Fensterleiste zeigen damit beim Ausführen das N8-Logo**, unter X11 und Wayland.
+  Liegt das Icon-Thema nicht im System (tar.gz ohne `install.sh`), setzt die App das Fenster-Icon direkt aus ihren eigenen Dateien.
+- `install.sh` aus dem tar.gz legt das Icon-Set für den eigenen Benutzer an, verlinkt `~/.local/bin/n8-hotspot-imagebuilder`,
+  frischt Menü- und Icon-Caches auf (KDE: `kbuildsycoca`) und räumt den alten Eintrag `n8-imagebuilder.desktop` weg.
+  `./install.sh --remove` entfernt alles wieder.
+
+**Technik**
+- Pakete mit nFPM 2.43 (`imagebuilder/linux/packaging/nfpm.yaml`, `build-packages.sh`), Icon-Set mit `imagebuilder/tool/linux_icons.py`.
+- Der Linux-Build läuft auf **Ubuntu 22.04** (glibc 2.35), damit der Image-Builder auch auf Debian 12 und Mint 21 startet.
+- `N8-Image-Builder-SHA256SUMS.txt` enthält auch die Pakete.
+
 ## [3.0.0] – 2026-12-02
 
 ### 📻 Live-Dashboard nach Vorbild des N8 Client · 🔒 HTTPS für die Weboberfläche · 🛡️ Prüfung auf Fehler, Sicherheitslücken und Optimierung
