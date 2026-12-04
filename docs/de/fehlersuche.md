@@ -59,11 +59,17 @@ Im Browser: **Admin → Logs** (live) und dort **Show system journal**.
 
 ## Installation hängt oder bricht ab
 
+Ab 3.3.0 richtet sich ein frisches Image komplett selbst ein und versucht es nach einem Fehler beim **nächsten Start
+automatisch noch einmal** (bis zu fünfmal) – meist genügt also: Netzwerk prüfen, Strom aus und wieder an. Den Stand zeigt der
+Login-Bildschirm am Pi (Bildschirm anschließen) oder `status.json` (unten).
+
 Ab 3.2.1 meldet `install.sh` jeden Abbruch mit Zeile und Befehl, z. B. `✗ Abbruch in scripts/install.sh Zeile 131 (Exit 2): …`.
 Zum Selbsttesten per SSH auf dem Pi:
 
 ```bash
-cat /var/log/n8hotspot-firstboot.log                  # was der erste Start gemacht hat (endet mit „install.sh finished with 0“?)
+cat /var/log/n8hotspot-firstboot.log                  # was der erste Start gemacht hat (endet mit „✅ Ersteinrichtung fertig“?)
+cat /var/lib/n8hotspot-firstboot/status.json          # Stand: Schritt, Meldung, Versuch (ab 3.3.0)
+sudo N8_FB_FORCE=1 /opt/n8hotspot/scripts/firstboot.sh --no-reboot   # Ersteinrichtung noch einmal von Hand
 tail -50 /var/log/n8hotspot-install.log               # Ausgabe aller Installationsläufe
 sudo bash -x /opt/n8hotspot/scripts/install.sh 2>&1 | tail -40   # jeden Befehl mitschreiben – die letzte Zeile mit + ist der Übeltäter
 systemctl status n8hotspot n8radio --no-pager         # laufen die Dienste?

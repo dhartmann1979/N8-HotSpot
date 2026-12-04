@@ -38,6 +38,8 @@ Daarna is de interface bereikbaar op `http://n8-hotspot.local` (of het IP-adres)
 
 Klik rechtsboven op **🔐 Aanmelden** en meld u in het aanmeldvenster ① aan met de fabrieksaanmelding **n8schicht / n8schicht**. 👁 toont het wachtwoord, „Aangemeld blijven” bespaart de volgende keer het aanmelden.
 
+Op een nieuwe hotspot staat de fabrieksaanmelding in het kader ① in het aanmeldvenster – één klik vult hem in. Hij verdwijnt zodra u een eigen wachtwoord hebt ingesteld.
+
 ## 3. Eigen wachtwoord instellen
 
 <p align="center"><img src="../img/nl/password.webp" alt="Eigen wachtwoord instellen" width="70%"></p>

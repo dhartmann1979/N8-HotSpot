@@ -38,6 +38,8 @@ Därefter nås gränssnittet på `http://n8-hotspot.local` (eller IP-adressen).
 
 Klicka på **🔐 Logga in** uppe till höger och logga in i inloggningsfönstret ① med fabriksinloggningen **n8schicht / n8schicht**. 👁 visar lösenordet, ”Förbli inloggad” sparar inloggningen nästa gång.
 
+På en ny hotspot visas fabriksinloggningen i rutan ① direkt i inloggningsfönstret – ett klick fyller i den. Den försvinner när du har valt ett eget lösenord.
+
 ## 3. Sätt ett eget lösenord
 
 <p align="center"><img src="../img/sv/password.webp" alt="Sätt ett eget lösenord" width="70%"></p>

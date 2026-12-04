@@ -1,8 +1,11 @@
-// Die fünf Schritte des Assistenten.
+// Die sechs Schritte des Assistenten.
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/boards.dart';
+import '../core/flasher.dart';
 import '../main.dart';
 import 'theme.dart';
 
@@ -632,10 +635,17 @@ class BuildPage extends StatelessWidget {
               onPressed: () => openFolder(app.result!)),
         ]),
         const SizedBox(height: 16),
-        step('1', 'Auf eine microSD schreiben',
-            'Raspberry Pi Imager („Eigenes Image“, ohne OS-Anpassung) oder balenaEtcher. Mindestens 8 GB.'),
-        step('2', 'Karte ins Board, Modem dran, Strom an', 'Der erste Start dauert 10–20 Minuten (DietPi, N8-Hotspot, ein Neustart).'),
-        step('3', 'Im Browser öffnen', 'http://${c.hostname}.local – Login n8schicht / n8schicht, dann eigenes Passwort setzen.'),
+        step('1', 'Auf eine microSD schreiben', 'Gleich hier im nächsten Schritt – Karte einstecken, auswählen, schreiben und prüfen. Mindestens 8 GB.'),
+        step('2', 'Karte ins Board, Modem dran, Strom an',
+            'Der erste Start richtet alles selbst ein (DietPi, N8-Hotspot, Rechte, Keep-Alive, ein Neustart) – 10–20 Minuten, ohne SSH.'),
+        step('3', 'Im Browser weiter einrichten', 'http://${c.hostname}.local – Login n8schicht / n8schicht, dann eigenes Passwort setzen.'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: GradientButton(label: 'Weiter: auf SD-Karte schreiben', icon: Icons.sd_card, onPressed: () {
+            app.go(5);
+            app.loadDrives();
+          }),
+        ),
         Row(children: [
           TextButton.icon(
               icon: const Icon(Icons.copy, size: 16),
@@ -653,4 +663,202 @@ class BuildPage extends StatelessWidget {
       ]),
     );
   }
+}
+
+// ── 6. SD-Karte schreiben ─────────────────────────────────────────────────────
+class FlashPage extends StatefulWidget {
+  const FlashPage({super.key, required this.app});
+  final AppState app;
+  static int? demoImageSize; // nur für die Screenshots
+  @override
+  State<FlashPage> createState() => _FlashPageState();
+}
+
+class _FlashPageState extends State<FlashPage> {
+  @override
+  void initState() {
+    super.initState();
+    final app = widget.app;
+    if (app.flashImage.isEmpty && app.result != null) app.flashImage = app.result!;
+    if (app.drives == null) WidgetsBinding.instance.addPostFrameCallback((_) => app.loadDrives());
+  }
+
+  String _mb(int b) => '${(b / 1048576).round()} MB';
+
+  @override
+  Widget build(BuildContext context) {
+    final app = widget.app, c = app.cfg, busy = app.flashing;
+    final demo = FlashPage.demoImageSize;
+    final imgOk = demo != null || (app.flashImage.isNotEmpty && File(app.flashImage).existsSync());
+    final imgSize = demo ?? (imgOk ? File(app.flashImage).lengthSync() : 0);
+    final d = app.selectedDrive;
+    final tooSmall = d != null && imgSize > d.size;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionTitle('Auf SD-Karte schreiben',
+          sub: 'Das Image direkt auf eine microSD-Karte (oder einen USB-Stick) schreiben und danach zurücklesen und prüfen. '
+              'Zum Schreiben fragt das System einmal nach dem Admin-Passwort.'),
+      Glass(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const SizedBox(width: 110, child: Text('Image', style: TextStyle(color: N8.dim))),
+            Expanded(
+                child: Text(app.flashImage.isEmpty ? 'noch keins – erst im Schritt „Image bauen“ bauen oder eine .img-Datei wählen' : app.flashImage,
+                    style: const TextStyle(fontFamily: N8.mono, fontSize: 12.5))),
+            if (imgOk) Text(fmtSize(imgSize), style: const TextStyle(color: N8.dim, fontSize: 12.5)),
+            TextButton.icon(
+              icon: const Icon(Icons.folder_open, size: 18),
+              label: const Text('Andere Datei'),
+              onPressed: busy
+                  ? null
+                  : () async {
+                      final p = await pickRawImage(app.flashImage.isEmpty ? c.outDir : app.flashImage);
+                      if (p != null) {
+                        app.flashImage = p;
+                        app.flashPhase = null;
+                        app.changed();
+                      }
+                    },
+            ),
+          ]),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      Row(children: [
+        const Expanded(child: Text('Laufwerk', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
+        TextButton.icon(
+            icon: const Icon(Icons.refresh, size: 18), label: const Text('Aktualisieren'), onPressed: busy ? null : app.loadDrives),
+      ]),
+      const SizedBox(height: 6),
+      if (app.drives == null)
+        const Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator())
+      else if (app.drives!.isEmpty)
+        Hint(app.driveError ?? 'Keine SD-Karte und kein USB-Stick gefunden. Karte einstecken und „Aktualisieren“ drücken. '
+            'Angeboten werden nur Wechseldatenträger – nie die Festplatte des Rechners.',
+            icon: Icons.sd_card_alert, color: app.driveError == null ? N8.accent : N8.red)
+      else
+        for (final dr in app.drives!) _driveCard(dr, busy),
+      if (tooSmall) Hint('Das Image (${fmtSize(imgSize)}) passt nicht auf ${d.label}.', icon: Icons.error_outline, color: N8.red),
+      if (d != null && d.size > 128e9)
+        Hint('${d.label}: ungewöhnlich groß für eine SD-Karte – bitte genau prüfen, ob es das richtige Laufwerk ist.',
+            icon: Icons.warning_amber, color: N8.orange),
+      const SizedBox(height: 12),
+      Row(children: [
+        Checkbox(value: app.verify, onChanged: busy ? null : (v) => setState(() => app.verify = v ?? true)),
+        const Text('Nach dem Schreiben prüfen (empfohlen – findet defekte und gefälschte Karten)'),
+      ]),
+      const SizedBox(height: 10),
+      if (!busy)
+        GradientButton(
+          label: app.flashPhase == FlashPhase.done ? 'Noch eine Karte schreiben' : 'Auf SD-Karte schreiben',
+          icon: Icons.sd_card,
+          gradient: N8.pill,
+          onPressed: imgOk && d != null && !tooSmall ? () => _confirm(context, d) : null,
+        ),
+      if (busy) _progress(),
+      if (!busy && app.flashPhase == FlashPhase.done) _done(c.hostname),
+      if (!busy && app.flashPhase == FlashPhase.cancelled)
+        const Hint('Abgebrochen – die Karte ist unvollständig beschrieben. Einfach noch einmal schreiben.', icon: Icons.info_outline),
+      if (!busy && app.flashPhase == FlashPhase.failed) Hint(app.flashError ?? 'Fehler', icon: Icons.error_outline, color: N8.red),
+    ]);
+  }
+
+  Widget _driveCard(Drive dr, bool busy) {
+    final app = widget.app, on = app.drive == dr.device;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Glass(
+        selected: on,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        onTap: busy
+            ? null
+            : () {
+                app.drive = dr.device;
+                app.flashPhase = null;
+                app.changed();
+              },
+        child: Row(children: [
+          Icon(dr.bus == 'USB' ? Icons.usb : Icons.sd_card, color: on ? N8.accent : N8.dim),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(dr.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+              Text(
+                  '${Platform.isWindows ? 'Datenträger ${dr.device}' : dr.device}'
+                  '${dr.mounts.isEmpty ? '' : ' · eingehängt: ${dr.mounts.join(', ')}'}',
+                  style: const TextStyle(color: N8.dim, fontSize: 12.5, fontFamily: N8.mono)),
+            ]),
+          ),
+          Badge2(dr.sizeText),
+          if (dr.bus.isNotEmpty) ...[const SizedBox(width: 6), Badge2(dr.bus, color: N8.dim)],
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _confirm(BuildContext context, Drive d) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Laufwerk löschen und beschreiben?'),
+        content: Text('Alle Daten auf\n\n${d.name} · ${d.sizeText} (${Platform.isWindows ? 'Datenträger ${d.device}' : d.device})\n\n'
+            'werden gelöscht und durch das N8-Hotspot-Image ersetzt. Das lässt sich nicht rückgängig machen.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ja, löschen und schreiben')),
+        ],
+      ),
+    );
+    if (ok == true) widget.app.flash();
+  }
+
+  Widget _progress() {
+    final app = widget.app;
+    final total = app.flashTotal == 0 ? 1 : app.flashTotal;
+    final f = (app.flashBytes / total).clamp(0.0, 1.0);
+    final verify = app.flashPhase == FlashPhase.verify;
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2.4)),
+          const SizedBox(width: 12),
+          Expanded(
+              child: Text(verify ? 'Prüfen (zurücklesen und vergleichen)' : 'Schreiben',
+                  style: const TextStyle(fontWeight: FontWeight.w700))),
+          Text('${(f * 100).round()} %',
+              style: const TextStyle(fontFamily: N8.mono, color: N8.accent, fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 10),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: LinearProgressIndicator(
+              value: f, minHeight: 8, backgroundColor: N8.glass, color: verify ? N8.green : null),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+              child: Text('${_mb(app.flashBytes)} von ${_mb(app.flashTotal)}${app.verify && !verify ? ' · danach Prüfen' : ''}',
+                  style: const TextStyle(color: N8.dim, fontSize: 12.5))),
+          TextButton(onPressed: app.cancelFlash, child: const Text('Abbrechen')),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _done(String host) => Glass(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.check_circle, color: N8.green, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.app.verify ? 'Geschrieben und geprüft – die Karte ist fertig.' : 'Geschrieben – die Karte ist fertig.',
+                  style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              const SizedBox(height: 6),
+              Text(
+                  'Karte ins Board, Modem dran, Strom an. Der erste Start richtet alles selbst ein (10–20 Minuten, ein Neustart). '
+                  'Danach im Browser: http://$host.local – Login n8schicht / n8schicht.',
+                  style: const TextStyle(color: N8.dim, fontSize: 13, height: 1.4)),
+            ]),
+          ),
+        ]),
+      );
 }

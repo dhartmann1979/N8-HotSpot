@@ -42,8 +42,8 @@ echo -e "
 # ---------------------------------------------------------------------------
 step "1/6 Systempakete"
 export DEBIAN_FRONTEND=noninteractive
-apt-get update -qq >/dev/null
-apt-get install -y -q --no-install-recommends git ca-certificates openssl curl python3 python3-venv python3-pip sudo \
+apt-get -o DPkg::Lock::Timeout=600 update -qq >/dev/null
+apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends git ca-certificates openssl curl python3 python3-venv python3-pip sudo \
     avahi-daemon dfu-util >/dev/null
 ok "git, Python, avahi (Name.local), dfu-util (Firmware-Update über USB), openssl (HTTPS-Zertifikat)"
 
@@ -136,12 +136,14 @@ done
 install -D -m 644 "$N8_DIR/systemd/99-n8-modem.rules" /etc/udev/rules.d/99-n8-modem.rules
 udevadm control --reload-rules 2>/dev/null || true
 rm -f /etc/sudoers.d/n8hotspot         # bis 1.4: eigene Regel
-chmod 755 "$N8_DIR/scripts/n8-admin.sh" "$N8_DIR/scripts/cleanup-legacy.sh"
+chmod 755 "$N8_DIR/scripts/n8-admin.sh" "$N8_DIR/scripts/cleanup-legacy.sh" "$N8_DIR/scripts/firstboot.sh" "$N8_DIR/scripts/login-hint.sh"
 "$N8_DIR/scripts/n8-admin.sh" fix-perms || warn "Nicht alles ließ sich einrichten – siehe oben (sudo $N8_DIR/scripts/n8-admin.sh check-perms)"
 systemctl daemon-reload
 systemctl enable -q n8radio n8hotspot
 systemctl restart n8radio n8hotspot || warn "Dienste starten nicht sauber – sudo journalctl -u n8hotspot -u n8radio -n 50"
 ok "n8radio und n8hotspot gestartet und beim Booten aktiv"
+# Hinweis auf dem Login-Bildschirm (Konsole und SSH): Adresse der Weboberfläche und Werks-Login n8schicht / n8schicht
+[ "${N8_FIRSTBOOT:-0}" = 1 ] || bash "$N8_DIR/scripts/login-hint.sh" done >/dev/null 2>&1 || true
 
 # ---------------------------------------------------------------------------
 step "6/6 Modem-Firmware"

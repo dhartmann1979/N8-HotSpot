@@ -127,6 +127,20 @@ function openLogin(locked) {
             setTimeout(async () => { await boot(); if (r.default_login) openAccount(true); }, 0);
         },
     });
+    factoryHint();
+}
+// 🔑 fresh hotspot: the factory login is shown in the login window until an own password is set
+function factoryHint() {
+    const f = document.querySelector('.n8-login-ov .n8-login');
+    if (!f || !(S.info && S.info.factory_login) || f.querySelector('.n8-login-factory')) return;
+    const d = document.createElement('div');
+    d.className = 'n8-login-factory';
+    d.innerHTML = `<b>🔑 ${esc(T('First login'))}</b><span>${esc(T('User'))}: <code>n8schicht</code></span><span>${esc(T('Password'))}: <code>n8schicht</code></span>
+        <small>${esc(T('Then set your own password – the factory login stops working.'))}</small>`;
+    d.title = T('Fill in');
+    d.addEventListener('click', () => { f.username.value = 'n8schicht'; f.password.value = 'n8schicht'; f.querySelector('.n8-login-go').focus(); });
+    const sub = f.querySelector('.n8-login-sub') || f.querySelector('h2');
+    sub.after(d);
 }
 async function logout() { await api('POST', '/api/auth/logout', {}); location.hash = ''; location.reload(); }
 function openAccount(force) {

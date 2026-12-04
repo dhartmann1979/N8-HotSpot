@@ -38,6 +38,8 @@ Ensuite, l’interface est accessible sous `http://n8-hotspot.local` (ou l’adr
 
 Cliquez sur **🔐 Se connecter** en haut à droite et connectez-vous dans la fenêtre de connexion ① avec l’identifiant d’usine **n8schicht / n8schicht**. 👁 affiche le mot de passe, « Rester connecté » évite de se reconnecter la prochaine fois.
 
+Sur un hotspot neuf, l’identifiant d’usine est affiché dans l’encadré ① de la fenêtre de connexion – un clic le remplit. Il disparaît dès que vous avez choisi votre propre mot de passe.
+
 ## 3. Définir son propre mot de passe
 
 <p align="center"><img src="../img/fr-BE/password.webp" alt="Définir son propre mot de passe" width="70%"></p>

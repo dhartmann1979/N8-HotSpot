@@ -55,16 +55,16 @@ sudo ./scripts/build-image.sh --image ~/Downloads/DietPi_RPi234-ARMv8-Bookworm.i
 - **`dietpi.txt`**: automatische Einrichtung ohne Rückfragen, mit Rechnername, Passwort, Zeitzone, deutscher Tastatur und abgeschalteter serieller Konsole
 - **`dietpi-wifi.txt`**: WLAN-Name und Passwort
 - **`config.txt` / `cmdline.txt`**: `enable_uart=1` und `dtoverlay=disable-bt`; die Konsole auf `serial0` wird entfernt, damit **/dev/ttyAMA0** frei für das Modem ist
-- **`Automation_Custom_Script.sh`** und **`n8hotspot.tar.gz`**: Installation beim ersten Start
+- **`Automation_Custom_Script.sh`** und **`n8hotspot.tar.gz`**: vollautomatische Ersteinrichtung beim ersten Start (Dienst `n8hotspot-firstboot`, [`scripts/firstboot.sh`](../../scripts/firstboot.sh))
 
 Ergebnis: `build/N8-Hotspot-DietPi-<datum>.img.xz` mit Prüfsumme.
 
 ### Flashen und starten
 
-1. Mit dem **Raspberry Pi Imager** („Eigenes Image verwenden“, *keine* OS-Anpassungen) oder **balenaEtcher** auf die microSD schreiben.
+1. Mit dem **N8 Image-Builder** (Schritt 6 „SD-Karte schreiben“), dem **Raspberry Pi Imager** („Eigenes Image verwenden“, *keine* OS-Anpassungen) oder **balenaEtcher** auf die microSD schreiben.
 2. Modem aufstecken, Karte in den Pi, Strom an.
-3. **10–20 Minuten warten.** DietPi richtet sich ein, dann installiert der Pi den Hotspot und startet einmal neu. Seit 2.0 wird nichts mehr kompiliert. Den Fortschritt siehst du per SSH in `/var/log/n8hotspot-firstboot.log`.
-4. Im Browser **http://n8-hotspot.local** öffnen. Klappt `.local` nicht, findest du die IP im Router.
+3. **10–20 Minuten warten – ohne SSH, ohne Handarbeit.** DietPi richtet sich ein, dann holt der Pi den neuesten Stand von GitHub, installiert den Hotspot, richtet Rechte, sudo-Freigaben und Keep-Alive ein, prüft die Weboberfläche und startet einmal neu ([Ablauf](imagebuilder.md#erster-start--ganz-ohne-ssh-ab-330)). Klappt etwas nicht (z. B. kein Netz), geht es beim nächsten Start automatisch weiter. Den Stand zeigt der Login-Bildschirm am Pi; per SSH: `/var/log/n8hotspot-firstboot.log`.
+4. Im Browser **http://n8-hotspot.local** öffnen und mit dem Werks-Login **n8schicht / n8schicht** anmelden (steht auch im Anmeldefenster). Klappt `.local` nicht, findest du die IP im Router oder auf dem Login-Bildschirm am Pi.
 
 ## Variante B: geführte Einrichtung auf einem vorhandenen System
 

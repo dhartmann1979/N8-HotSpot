@@ -75,7 +75,7 @@ Board und Modem wählen, WLAN und Rufzeichen eintragen, <b>Image bauen</b>, flas
 | 🔐 **Standard-Login** | `n8schicht` / `n8schicht`. Bis zur Änderung im Adminbereich erscheint eine deutliche Warnung. |
 | 🗄️ **SQLite + Python** | Einstellungen, Benutzer, Gespräche und ID-Liste liegen in einer Datenbank; daraus entsteht die Konfiguration des Funkdienstes. Nichts wird mehr kompiliert. |
 | 🧭 **Geführte Einrichtung** | `scripts/setup.sh` fragt Station, Modem, Frequenz, Server, Passwort und FreeRadioID ab, prüft die DMR-ID live bei FreeRadioID und installiert alles |
-| 💿 **N8 Image-Builder** | Desktop-App für **Linux, Windows und macOS**: Board (Raspberry Pi und 80 weitere DietPi-Boards) und Modem wählen, WLAN und Hotspot-Daten eingeben, fertiges Image bauen – ohne Root-Rechte. [Anleitung](docs/de/imagebuilder.md) |
+| 💿 **N8 Image-Builder** | Desktop-App für **Linux, Windows und macOS**: Board (Raspberry Pi und 80 weitere DietPi-Boards) und Modem wählen, WLAN und Hotspot-Daten eingeben, fertiges Image bauen und **direkt auf die SD-Karte schreiben und prüfen**. Der erste Start richtet danach alles selbst ein – ohne SSH. [Anleitung](docs/de/imagebuilder.md) |
 | 🥧 **DietPi-Image** | `scripts/build-image.sh` baut ein Image mit WLAN, Passwort und auf Wunsch fertigen Hotspot-Einstellungen. Der Pi installiert sich beim ersten Start selbst. |
 
 <p align="center">
@@ -88,7 +88,7 @@ Board und Modem wählen, WLAN und Rufzeichen eintragen, <b>Image bauen</b>, flas
 
 **Variante A – N8 Image-Builder (am einfachsten).** Die App laden
 ([Windows](https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-Windows-x64.zip) · [macOS](https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-macOS.zip) · [Linux](https://github.com/dhartmann1979/N8-HotSpot/releases/latest/download/N8-Image-Builder-Linux-x64.tar.gz)), Board und Modem wählen, **Image bauen**,
-mit Raspberry Pi Imager oder balenaEtcher flashen. ➡️ **[Anleitung mit Bildern](docs/de/imagebuilder.md)**
+**auf SD-Karte schreiben** (gleich in der App), Karte in den Pi – der Rest läuft von selbst, dann im Browser mit **n8schicht / n8schicht** weiter. ➡️ **[Anleitung mit Bildern](docs/de/imagebuilder.md)**
 
 <p align="center"><img src="docs/images/imagebuilder/01-board.png" alt="N8 Image-Builder" width="72%"></p>
 

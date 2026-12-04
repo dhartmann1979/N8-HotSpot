@@ -551,9 +551,21 @@ async def admin_legal_reset(request: Request):
 async def api_info(request: Request):
     u = user_of(request)
     info = station_info()
+    # 🔑 factory login n8schicht / n8schicht still active → the login window shows it (fresh image: setup goes on in the browser)
+    factory = factory_login_active()
     if not u and not info["public"]:
-        return {"title": info["title"], "public": False, "user": None, "login_required": True, **ui_public(n8feed.is_local(ip_of(request)))}
-    return {**info, "user": u, "default_login": bool(u and u.get("default_pw")), **ui_public(n8feed.is_local(ip_of(request)))}
+        return {"title": info["title"], "public": False, "user": None, "login_required": True, "factory_login": factory,
+                **ui_public(n8feed.is_local(ip_of(request)))}
+    return {**info, "user": u, "default_login": bool(u and u.get("default_pw")), "factory_login": factory,
+            **ui_public(n8feed.is_local(ip_of(request)))}
+
+
+def factory_login_active() -> bool:
+    """True while the factory user n8schicht still has the factory password (it is shown on the login screen then)."""
+    try:
+        return bool(ctx.db.q("SELECT 1 FROM users WHERE default_pw = 1 AND disabled = 0"))
+    except Exception:
+        return False
 
 
 # ---------------------------------------------------------------- appearance, links, updates

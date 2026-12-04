@@ -4,6 +4,49 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.3.0] – 2026-12-04
+
+### 🚀 Erster Start ganz ohne SSH – und die SD-Karte schreibt der Image-Builder selbst
+
+**Was neu ist**
+- **Ein frisches Image richtet sich komplett selbst ein.** Alles, was bisher noch per SSH nötig war (`git pull`, `install.sh`,
+  `n8-admin.sh fix-perms`, Keep-Alive-Timer, sudo-Freigaben, Neustart), erledigt jetzt der erste Start – in sieben Schritten:
+  Netzwerk und Uhrzeit abwarten → neuesten Stand von GitHub holen → installieren (mit den Einstellungen aus dem Image-Builder) →
+  Rechte und sudo einrichten **und prüfen** → Keep-Alive und Absturz-Wächter → Weboberfläche testen → ein Neustart.
+  Danach geht es **im Browser** weiter.
+- **Klappt etwas nicht** (kein Netz, GitHub nicht erreichbar, Strom weg), macht der neue Dienst `n8hotspot-firstboot` beim
+  **nächsten Start automatisch weiter** – bis zu fünf Versuche. Einfach Strom aus und wieder an.
+- **Login-Hinweis überall:** Das Anmeldefenster der Weboberfläche zeigt auf einem frischen Hotspot
+  **User: n8schicht · Passwort: n8schicht** (ein Klick trägt ihn ein) – bis ein eigenes Passwort gesetzt ist. Auch der
+  Login-Bildschirm am Pi (HDMI) und der SSH-Login zeigen Adresse der Weboberfläche, Werks-Login und den Stand der Einrichtung.
+- 💿 **N8 Image-Builder: neuer Schritt 6 „SD-Karte schreiben“** – für Linux, Windows und macOS. Karte einstecken, auswählen,
+  schreiben; danach liest die App jeden Block zurück und vergleicht (findet defekte und gefälschte Karten). Angeboten werden
+  nur Wechseldatenträger (USB, SD/MMC), nie die Festplatte des Rechners. Raspberry Pi Imager oder balenaEtcher braucht es nicht mehr.
+
+<p align="center"><img src="docs/images/imagebuilder/08-sd-karte.png" alt="SD-Karte schreiben" width="70%"></p>
+
+**So geht es jetzt** ([Anleitung](docs/de/imagebuilder.md))
+1. Image-Builder: Board, Modem, WLAN, Hotspot → **Image bauen** → **Auf SD-Karte schreiben**.
+2. Karte in den Pi, Strom an, 10–20 Minuten warten.
+3. Im Browser **http://n8-hotspot.local**, Login **n8schicht / n8schicht**, eigenes Passwort setzen – fertig.
+
+**Schon gebaute Images** profitieren mit: Der Starter holt `scripts/firstboot.sh` beim ersten Start frisch von GitHub. Ein Image,
+das mit 3.2.x schon gestartet wurde, wird nicht nachträglich umgestellt – dort hilft wie bisher
+`cd /opt/n8hotspot && sudo git pull && sudo ./scripts/install.sh && sudo reboot`.
+
+**Technik**
+- `image/Automation_Custom_Script.sh` legt `/usr/local/sbin/n8hotspot-firstboot` und `n8hotspot-firstboot.service`
+  (`ConditionPathExists=!/var/lib/n8hotspot-firstboot/done`) an; neu `scripts/firstboot.sh` (bewusst ohne `set -e`, jeder Schritt
+  prüft selbst, Stand in `/var/lib/n8hotspot-firstboot/status.json`, `flock` gegen Doppelstart, Neustart über `systemd-run`, wartet
+  auf DietPis `.install_stage` 2) und `scripts/login-hint.sh` (`/etc/issue.d/n8hotspot.issue`, `/etc/profile.d/n8hotspot.sh`).
+- `install.sh`: apt wartet bis zu 10 Minuten auf die Paketsperre (DietPi installiert beim ersten Start parallel).
+- `/api/info` meldet `factory_login`, solange der Werks-Login gilt; Hinweis im Anmeldefenster in allen 9 Sprachen.
+- Image-Builder `lib/core/flasher.dart`: Laufwerke über `lsblk`, `diskutil`, `Get-Disk`; geschrieben wird von einem kleinen
+  Skript mit Admin-Rechten (`pkexec`, `osascript … with administrator privileges`, UAC), Fortschritt über eine Statusdatei,
+  Abbrechen nach dem aktuellen 64-MiB-Block.
+- Neue Tests: `tests/test_firstboot.py`, `imagebuilder/test/flasher_test.dart` (Schreiben und Prüfen echt gegen eine Datei,
+  Fehlererkennung). Die komplette Ersteinrichtung lief im Test-Container mit systemd-Ersatz von Anfang bis Ende durch.
+
 ## [3.2.2] – 2026-12-04
 
 ### 🩹 Frische Images: Keep-Alive und sudo-Freigaben werden jetzt eingerichtet

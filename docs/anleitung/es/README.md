@@ -38,6 +38,8 @@ Después la interfaz está en `http://n8-hotspot.local` (o la dirección IP).
 
 Haga clic en **🔐 Iniciar sesión** arriba a la derecha e inicie sesión en la ventana ① con el acceso de fábrica **n8schicht / n8schicht**. 👁 muestra la contraseña, «Mantener la sesión iniciada» evita iniciar sesión la próxima vez.
 
+En un hotspot nuevo, el acceso de fábrica aparece en el recuadro ① de la ventana de inicio de sesión – un clic lo rellena. Desaparece en cuanto haya elegido su propia contraseña.
+
 ## 3. Establecer una contraseña propia
 
 <p align="center"><img src="../img/es/password.webp" alt="Establecer una contraseña propia" width="70%"></p>

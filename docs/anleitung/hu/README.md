@@ -38,6 +38,8 @@ Utána a felület itt érhető el: `http://n8-hotspot.local` (vagy az IP-cím).
 
 Kattintson jobbra fent a **🔐 Bejelentkezés** gombra, és a bejelentkezési ablakban ① lépjen be a gyári **n8schicht / n8schicht** adatokkal. A 👁 megmutatja a jelszót, a „Bejelentkezve maradok” megspórolja a következő bejelentkezést.
 
+Új hotspoton a gyári belépési adatok a bejelentkezési ablak ① keretében láthatók – egy kattintás kitölti őket. Saját jelszó beállítása után eltűnik.
+
 ## 3. Saját jelszó beállítása
 
 <p align="center"><img src="../img/hu/password.webp" alt="Saját jelszó beállítása" width="70%"></p>

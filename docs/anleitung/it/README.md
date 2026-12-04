@@ -38,6 +38,8 @@ Dopo l’interfaccia è raggiungibile su `http://n8-hotspot.local` (o l’indiri
 
 Fai clic su **🔐 Accedi** in alto a destra e accedi nella finestra di accesso ① con l’accesso di fabbrica **n8schicht / n8schicht**. 👁 mostra la password, «Resta connesso» evita l’accesso la volta successiva.
 
+Su un hotspot nuovo l’accesso di fabbrica è indicato nel riquadro ① della finestra di accesso – un clic lo compila. Scompare non appena hai impostato una password personale.
+
 ## 3. Impostare una password personale
 
 <p align="center"><img src="../img/it/password.webp" alt="Impostare una password personale" width="70%"></p>

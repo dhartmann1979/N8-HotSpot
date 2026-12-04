@@ -189,8 +189,9 @@ ok "$(cut -c1-16 "$OUT_IMG.xz.sha256")…"
 echo -e "
 ${G}━━ ✅ Image fertig:${N} ${B}$OUT_IMG.xz${N}
 
-   1. Mit dem Raspberry Pi Imager (\"Eigenes Image\", ohne OS-Anpassung) oder balenaEtcher auf eine microSD flashen.
+   1. Mit dem N8 Image-Builder (Schritt \"SD-Karte schreiben\"), dem Raspberry Pi Imager (\"Eigenes Image\", ohne
+      OS-Anpassung) oder balenaEtcher auf eine microSD schreiben.
    2. Hotspot-Board aufstecken, microSD in den Pi, Strom an.
-   3. Etwa 10–20 Minuten warten (DietPi-Einrichtung, ein Neustart).
+   3. Etwa 10–20 Minuten warten – der Pi richtet alles selbst ein (DietPi, N8-Hotspot, Rechte, ein Neustart).
    4. Im Browser ${B}http://$HOST.local${N} öffnen, Login ${B}n8schicht${N} / ${B}n8schicht${N}.
 "

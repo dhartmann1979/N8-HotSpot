@@ -546,3 +546,11 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 .fws-switch.on .fws-sw-state { color: #ff9f0a; }
 .cal-prev { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; font-size: 12px; }
 .cal-prev:empty { display: none; }
+
+/* 3.3.0: factory login shown in the login window of a fresh hotspot (click fills it in) */
+.n8-login-factory { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; margin: 2px 0 12px; padding: 10px 12px; border-radius: 12px;
+    border: 1px dashed rgba(255, 200, 80, .55); background: rgba(255, 200, 80, .10); cursor: pointer; font-size: 13.5px; text-align: left; }
+.n8-login-factory b { flex-basis: 100%; }
+.n8-login-factory code { font-weight: 700; font-size: 14px; }
+.n8-login-factory small { flex-basis: 100%; opacity: .75; }
+.n8-login-factory:hover { background: rgba(255, 200, 80, .18); }

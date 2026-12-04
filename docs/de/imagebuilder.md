@@ -175,9 +175,39 @@ Prüfsummenvergleich wiederverwendet), entpackt es und schreibt die Einstellunge
 
 <p align="center"><img src="../images/imagebuilder/06-bauen-laeuft.png" alt="Bauen läuft" width="49%"> <img src="../images/imagebuilder/07-fertig.png" alt="Fertig" width="49%"></p>
 
-Fertig ist die Datei `N8-Hotspot-<Board>-<Datum>.img`.
+Fertig ist die Datei `N8-Hotspot-<Board>-<Datum>.img`. **Weiter: auf SD-Karte schreiben** führt direkt zu Schritt 6.
 
-## Image auf die microSD schreiben
+### 6. SD-Karte schreiben (ab 3.3.0)
+
+<p align="center"><img src="../images/imagebuilder/08-sd-karte.png" alt="Schritt 6: SD-Karte wählen" width="90%"></p>
+
+Die App schreibt das Image selbst auf die microSD-Karte (oder einen USB-Stick) – Raspberry Pi Imager oder balenaEtcher braucht
+es nicht mehr:
+
+1. Karte einstecken. Die App zeigt **nur Wechseldatenträger** (USB, SD/MMC) – nie die Festplatte des Rechners, nie ein
+   eingehängtes System (`/`, `/boot`, Windows-Systemlaufwerk). Steckt die Karte erst später, **Aktualisieren** drücken.
+2. Laufwerk anklicken (Name, Größe, Gerät). Passt das Image nicht darauf, sagt die App es gleich.
+3. **Auf SD-Karte schreiben** → Sicherheitsabfrage mit Laufwerk und Größe → das System fragt **einmal nach dem Admin-Passwort**
+   (Linux: Polkit/`pkexec`, macOS: Passwortfenster, Windows: Benutzerkontensteuerung).
+4. Die App hängt die Karte aus, schreibt in 64-MiB-Blöcken und **prüft danach** jeden Block durch Zurücklesen (abschaltbar,
+   aber empfohlen – findet defekte und gefälschte Karten). **Abbrechen** stoppt nach dem aktuellen Block.
+
+<p align="center"><img src="../images/imagebuilder/09-sd-schreiben.png" alt="Schreiben läuft" width="49%"> <img src="../images/imagebuilder/10-sd-fertig.png" alt="Geschrieben und geprüft" width="49%"></p>
+
+Mit **Andere Datei** lässt sich auch ein schon früher gebautes `.img` schreiben.
+
+| System | Laufwerke finden | Schreiben |
+|---|---|---|
+| 🐧 Linux | `lsblk` (nur `RM`/`HOTPLUG`/USB/MMC) | `pkexec` → `umount`, `dd … conv=fsync` blockweise, Prüfung mit `iflag=direct` |
+| 🍎 macOS | `diskutil list external physical` | Passwortfenster (`osascript`) → `diskutil unmountDisk`, `dd` auf `/dev/rdiskN`, danach Auswerfen |
+| 🪟 Windows | `Get-Disk` (BusType USB/SD/MMC, nie Boot/System) | UAC → `Clear-Disk`, roh auf `\\.\PhysicalDriveN`, Prüfung durch Zurücklesen |
+
+Windows meldet nach dem Schreiben eventuell „Datenträger muss formatiert werden“ – das ist die Linux-Partition: **Abbrechen**
+klicken, auf keinen Fall formatieren.
+
+## Image auf anderem Weg schreiben
+
+Wer lieber ein anderes Programm nimmt:
 
 | | Raspberry Pi Imager | balenaEtcher | Kommandozeile |
 |---|---|---|---|
@@ -188,8 +218,30 @@ Fertig ist die Datei `N8-Hotspot-<Board>-<Datum>.img`.
 Wichtig: Im Raspberry Pi Imager die Frage nach den **OS-Anpassungen mit „Nein“** beantworten – die Einstellungen stehen schon
 im Image. Mindestens 8 GB microSD, besser 16 GB.
 
-Dann: Karte ins Board, Modem aufstecken oder anschließen, Strom an. Der erste Start dauert **10–20 Minuten** (DietPi richtet
-sich ein, installiert N8-Hotspot von GitHub, startet einmal neu). Danach im Browser **http://n8-hotspot.local** öffnen.
+## Erster Start – ganz ohne SSH (ab 3.3.0)
+
+Karte ins Board, Modem aufstecken oder anschließen, Strom an. Der erste Start richtet **alles selbst ein**, in 10–20 Minuten:
+
+| Schritt | Was passiert |
+|---|---|
+| DietPi | richtet sich ein (Rechnername, WLAN, Passwort, Zeitzone) |
+| 1/7 Netzwerk und Uhrzeit | wartet auf Internet und die Uhrzeit (der Pi hat keine Uhr – ohne sie scheitern HTTPS und git) |
+| 2/7 Programm aktualisieren | `git pull` auf den neuesten Stand von GitHub |
+| 3/7 Installation | `install.sh` – inklusive der Einstellungen aus dem Image-Builder (Rufzeichen, DMR-ID, Frequenz) |
+| 4/7 Rechte und sudo | `n8-admin.sh fix-perms`, danach `check-perms` – erst wenn alles grün ist, geht es weiter |
+| 5/7 Keep-Alive | Keep-Alive-Timer und Absturz-Wächter |
+| 6/7 Weboberfläche | prüft, dass sie antwortet |
+| 7/7 Abschluss | Hinweis auf dem Login-Bildschirm, **ein Neustart** (wartet, bis DietPi fertig ist) |
+
+Danach geht es **im Browser** weiter: **http://n8-hotspot.local** – das Anmeldefenster zeigt den Werks-Login
+**n8schicht / n8schicht** (ein Klick trägt ihn ein), dann eigenes Passwort setzen.
+
+Wer einen Bildschirm am Pi hat, sieht auf dem Login-Bildschirm der Konsole den Stand der Einrichtung, die Adresse der
+Weboberfläche und den Werks-Login; nach einem SSH-Login steht dasselbe oben.
+
+**Geht etwas schief** (kein Netz, Stromausfall, GitHub nicht erreichbar), versucht es der Dienst `n8hotspot-firstboot` beim
+**nächsten Start automatisch noch einmal** – bis zu fünfmal. Einfach Strom aus und wieder an. Der Stand steht in
+`/var/lib/n8hotspot-firstboot/status.json`, das Protokoll in `/var/log/n8hotspot-firstboot.log`.
 
 ## Unterstützte Boards
 
@@ -332,8 +384,11 @@ passende Variante der eigenen Firmware aus [`firmware/bin`](../../firmware/bin).
    - `dietpi-wifi.txt` – WLAN-Name und Passwort (sicher für bash gequotet)
    - Raspberry Pi mit GPIO-Modem: `config.txt` (`enable_uart=1`, `dtoverlay=disable-bt`; Pi 5: `dtparam=uart0=on`) und
      `cmdline.txt` (serielle Konsole aus), damit `/dev/ttyAMA0` frei ist
-   - `Automation_Custom_Script.sh` – das Installationsskript aus [`image/`](../../image/Automation_Custom_Script.sh), davor die
-     Hotspot-Einstellungen (base64), die beim ersten Start als `n8hotspot-setup.json` eingelesen und dann gelöscht werden
+   - `Automation_Custom_Script.sh` – der Starter aus [`image/`](../../image/Automation_Custom_Script.sh), davor die
+     Hotspot-Einstellungen (base64), die beim ersten Start als `n8hotspot-setup.json` eingelesen und dann gelöscht werden.
+     Er legt `/usr/local/sbin/n8hotspot-firstboot` und den Dienst `n8hotspot-firstboot.service` an und übergibt an
+     [`scripts/firstboot.sh`](../../scripts/firstboot.sh) aus dem Repository – Korrekturen auf GitHub wirken so auch für
+     schon gebaute Images.
 5. **Gegenprobe:** Alle Dateien werden noch einmal gelesen.
 
 Getestet wird das mit echten Dateisystemen von `mkfs.fat` (FAT12 wie DIETPISETUP, FAT16, FAT32), MBR und GPT, die danach mit
@@ -347,10 +402,14 @@ Getestet wird das mit echten Dateisystemen von `mkfs.fat` (FAT12 wie DIETPISETUP
 | „Kein DietPi-Image gefunden“ | Für dieses Board gibt es derzeit kein Image in dieser Debian-Version – andere Version wählen oder Image selbst laden. |
 | „Prüfsumme falsch“ | Download war unvollständig. Noch einmal bauen, die App lädt neu. |
 | „Keine FAT-Partition mit dietpi.txt“ | Die gewählte Datei ist kein DietPi-Image (z. B. Raspberry Pi OS). |
+| „Keine Admin-Rechte erteilt“ | Die Passwortabfrage wurde abgebrochen. Linux ohne Polkit-Agent: App einmal mit `sudo` starten. |
+| „Prüfung fehlgeschlagen bei … MiB“ | Die Karte liest anderes zurück, als geschrieben wurde – defekt oder gefälscht (zu klein). Andere Karte nehmen. |
+| „Laufwerk ist noch eingehängt“ | Karte im Dateimanager auswerfen (nicht herausziehen) und noch einmal schreiben. |
 | Hotspot nicht unter `.local` erreichbar | Manche Router/Windows-Versionen lösen `.local` nicht auf – IP-Adresse im Router nachsehen. Erster Start dauert bis zu 20 Minuten. |
 | GPIO-Modem auf anderem Board antwortet nicht | UART freischalten (`dietpi-config`), dann im Browser **Einstellungen → Modem → 🔍 Suchen**. |
 
-Das Protokoll des ersten Starts liegt auf dem Hotspot unter `/var/log/n8hotspot-firstboot.log`.
+Das Protokoll des ersten Starts liegt auf dem Hotspot unter `/var/log/n8hotspot-firstboot.log`, der Stand in
+`/var/lib/n8hotspot-firstboot/status.json`.
 
 ## Selbst bauen
 

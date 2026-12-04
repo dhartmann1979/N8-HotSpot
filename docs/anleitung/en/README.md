@@ -38,6 +38,8 @@ Afterwards the interface is at `http://n8-hotspot.local` (or the IP address).
 
 Click **🔐 Log in** at the top right and log in in the login window ① with the factory login **n8schicht / n8schicht**. 👁 shows the password, “Stay logged in” saves the login next time.
 
+On a fresh hotspot the factory login is shown in the box ① right in the login window – one click fills it in. It disappears once you have set your own password.
+
 ## 3. Set your own password
 
 <p align="center"><img src="../img/en/password.webp" alt="Set your own password" width="70%"></p>

@@ -18,6 +18,7 @@ import 'package:path_provider/path_provider.dart';
 import 'core/boards.dart';
 import 'core/builder.dart';
 import 'core/config.dart';
+import 'core/flasher.dart';
 import 'ui/pages.dart';
 import 'ui/theme.dart';
 
@@ -117,6 +118,8 @@ class AppState extends ChangeNotifier {
     try {
       final r = await _builder!.run();
       result = r.image;
+      flashImage = r.image;
+      flashPhase = null;
       state = BuildState.done;
     } catch (e, st) {
       // kurze Meldung für die Anzeige, alles Weitere ins Protokoll
@@ -132,6 +135,65 @@ class AppState extends ChangeNotifier {
   }
 
   void cancel() => _builder?.cancel();
+
+  // ── SD-Karte schreiben ──────────────────────────────────────────────────────
+  List<Drive>? drives; // null = noch nicht gesucht
+  String? driveError;
+  String? drive; // Gerät des gewählten Laufwerks
+  String flashImage = '';
+  bool verify = true;
+  bool flashing = false;
+  FlashPhase? flashPhase;
+  int flashBytes = 0, flashTotal = 0;
+  String? flashError;
+  Flasher? _flasher;
+  bool get busy => state == BuildState.running || flashing;
+
+  Drive? get selectedDrive => drives?.where((d) => d.device == drive).firstOrNull;
+
+  Future<void> loadDrives() async {
+    driveError = null;
+    notifyListeners();
+    try {
+      drives = await listDrives();
+      if (selectedDrive == null) drive = drives!.length == 1 ? drives!.first.device : null;
+    } catch (e) {
+      drives = const [];
+      driveError = 'Laufwerke ließen sich nicht abfragen: $e';
+    }
+    notifyListeners();
+  }
+
+  Future<void> flash() async {
+    final d = selectedDrive;
+    if (d == null || flashImage.isEmpty) return;
+    flashing = true;
+    flashError = null;
+    flashPhase = FlashPhase.write;
+    flashBytes = 0;
+    flashTotal = File(flashImage).existsSync() ? File(flashImage).lengthSync() : 0;
+    notifyListeners();
+    _flasher = Flasher(image: flashImage, drive: d, verify: verify, onStatus: (s) {
+      if (s.phase == FlashPhase.write || s.phase == FlashPhase.verify) {
+        flashPhase = s.phase;
+        flashBytes = s.bytes;
+        notifyListeners();
+      }
+    });
+    try {
+      final r = await _flasher!.run();
+      flashPhase = r.phase;
+    } catch (e) {
+      flashPhase = FlashPhase.failed;
+      flashError = '$e';
+    }
+    _flasher = null;
+    flashing = false;
+    notifyListeners();
+    if (flashPhase == FlashPhase.done) loadDrives();
+  }
+
+  void cancelFlash() => _flasher?.cancel();
 }
 
 class Home extends StatefulWidget {
@@ -149,7 +211,8 @@ class _HomeState extends State<Home> {
     ('Modem', Icons.settings_input_antenna),
     ('Netzwerk & Zugang', Icons.wifi),
     ('Hotspot', Icons.cell_tower),
-    ('Image bauen', Icons.sd_card),
+    ('Image bauen', Icons.build_circle),
+    ('SD-Karte schreiben', Icons.sd_card),
   ];
 
   @override
@@ -190,8 +253,9 @@ class _HomeState extends State<Home> {
       NetworkPage(app: app),
       HotspotPage(app: app),
       BuildPage(app: app),
+      FlashPage(app: app),
     ][app.step];
-    final busy = app.state == BuildState.running;
+    final busy = app.busy;
     return RepaintBoundary(
       key: shotKey,
       child: Scaffold(
@@ -318,7 +382,7 @@ class _HomeState extends State<Home> {
             GradientButton(
               label: 'Weiter',
               icon: Icons.arrow_forward,
-              onPressed: canNext ? () => app.go(app.step + 1) : null,
+              onPressed: canNext && !busy ? () => app.go(app.step + 1) : null,
             ),
         ]),
       );
@@ -419,6 +483,29 @@ class _HomeState extends State<Home> {
       ]);
     app.go(4);
     await _shot(dir, '07-fertig');
+    // SD-Karte schreiben
+    FlashPage.demoImageSize = 2116 * 1048576;
+    app
+      ..flashImage = app.result!
+      ..drives = [
+        Drive(device: '/dev/sdb', name: 'Generic STORAGE DEVICE', size: 31914983424, bus: 'USB', mounts: ['/media/funk/bootfs']),
+        Drive(device: '/dev/mmcblk0', name: 'SD-Karte', size: 15931539456, bus: 'SD'),
+      ]
+      ..drive = '/dev/sdb';
+    app.go(5);
+    await _shot(dir, '08-sd-karte');
+    app
+      ..flashing = true
+      ..flashPhase = FlashPhase.write
+      ..flashTotal = 2116 * 1048576
+      ..flashBytes = 1388 * 1048576;
+    app.go(5);
+    await _shot(dir, '09-sd-schreiben');
+    app
+      ..flashing = false
+      ..flashPhase = FlashPhase.done;
+    app.go(5);
+    await _shot(dir, '10-sd-fertig');
     exit(0);
   }
 }
@@ -436,6 +523,13 @@ Future<void> openFolder(String path) async {
 }
 
 Future<String?> pickFolder(String initial) => getDirectoryPath(initialDirectory: initial.isEmpty ? null : initial);
+
+Future<String?> pickRawImage(String initial) async {
+  final f = await openFile(
+      initialDirectory: initial.isEmpty ? null : File(initial).parent.path,
+      acceptedTypeGroups: const [XTypeGroup(label: 'Image (.img)', extensions: ['img'])]);
+  return f?.path;
+}
 
 Future<String?> pickImageFile() async {
   final f = await openFile(acceptedTypeGroups: const [

@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-SCRIPTS = [ROOT / "scripts" / n for n in ("install.sh", "n8-admin.sh", "n8-admin.conf", "cleanup-legacy.sh", "update.sh", "setup.sh")]
+SCRIPTS = [ROOT / "scripts" / n for n in ("install.sh", "n8-admin.sh", "n8-admin.conf", "cleanup-legacy.sh", "update.sh", "setup.sh", "firstboot.sh", "login-hint.sh")]
 # VAR="$(… | head …)" – scheitert der erste Befehl (Datei fehlt) oder bekommt er SIGPIPE, beendet pipefail+set -e das Skript ohne Meldung
 RISKY = re.compile(r'=\s*"?\$\((?P<cmd>[^()]*\|\s*head\b[^()]*)\)')
 

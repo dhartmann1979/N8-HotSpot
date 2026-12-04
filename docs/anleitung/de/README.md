@@ -38,6 +38,8 @@ Danach ist die Oberfläche unter `http://n8-hotspot.local` (oder der IP-Adresse)
 
 Oben rechts auf **🔐 Anmelden** klicken und im Anmeldefenster ① mit dem Werks-Login **n8schicht / n8schicht** anmelden. 👁 zeigt das Passwort, „Angemeldet bleiben“ spart die Anmeldung beim nächsten Mal.
 
+Auf einem frischen Hotspot steht der Werks-Login im Kasten ① direkt im Anmeldefenster – ein Klick darauf trägt ihn ein. Er verschwindet, sobald du ein eigenes Passwort gesetzt hast.
+
 ## 3. Eigenes Passwort setzen
 
 <p align="center"><img src="../img/de/password.webp" alt="Eigenes Passwort setzen" width="70%"></p>
