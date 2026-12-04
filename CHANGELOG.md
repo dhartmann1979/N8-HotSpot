@@ -4,6 +4,26 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.2.2] – 2026-12-04
+
+### 🩹 Frische Images: Keep-Alive und sudo-Freigaben werden jetzt eingerichtet
+
+**Was behoben ist**
+- Nach der Erstinstallation meldete Schritt 5/6 *„Keep-Alive (n8hotspot-keepalive.timer) fehlt“* und *„Freigaben
+  /etc/sudoers.d/n8hotspot-n8admin fehlen“* – „Nicht alles ließ sich einrichten“. Ursache: Das Admin-Kit wollte beim
+  Einrichten des Absturz-Wächters die Datei `crashwatch.json` dem Dienst übergeben, bevor es sie gab; unter `set -e` endete
+  `fix-perms` dort still. Ohne die sudo-Freigaben gehen im Browser u. a. *Dienste neu starten*, *Update jetzt* und *Neustart*
+  nicht. Bestehende Hotspots waren nicht betroffen.
+- Weitere Stellen im Admin-Kit, die auf die gleiche Weise still hätten abbrechen können, abgesichert.
+
+**Schon installierten Hotspot reparieren** (per SSH):
+```bash
+cd /opt/n8hotspot && sudo git pull && sudo ./scripts/n8-admin.sh fix-perms
+```
+
+**Hinweis zu DietPi:** Die Meldung *„Call to Reboot failed: Unit dbus-org.freedesktop.login1.service failed to load
+properly … File exists“* bei `reboot` kommt von DietPi selbst (ohne systemd-logind) und ist harmlos – der Pi startet trotzdem neu.
+
 ## [3.2.1] – 2026-12-04
 
 ### 🩹 Frische Images: Installation bricht nicht mehr still bei „5/6 Dienste“ ab

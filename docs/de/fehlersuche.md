@@ -32,6 +32,8 @@
 | Keine Avatare | Station nicht bei FreeRadioID.net registriert (kein FRID), kein eigenes Bild dort hinterlegt, Avatare abgeschaltet oder kein Internet | *System → FreeRadioID.net*: Zahl der registrierten IDs; *Einstellungen → FreeRadioID.net → Avatare zeigen*; *System → ⟳ Jetzt aktualisieren* |
 | Rufzeichen statt Namen fehlen | ID-Liste noch nicht geladen | *System → DMR-ID-Liste → ⟳ Jetzt aktualisieren*; braucht Internet |
 | Frisches Image: Weboberfläche kommt nie hoch, `install.sh` hört bei **5/6 Dienste** ohne Meldung auf | Bis 3.2.0 brach die Installation auf einem neuen System still ab (die Dienst-Unit gab es noch nicht) | Ab 3.2.1 behoben. Auf dem Pi: `cd /opt/n8hotspot && sudo git pull && sudo ./scripts/install.sh` – übernimmt auch die Einstellungen aus dem Image-Builder. Oder Image neu bauen ([Installation hängt](#installation-hängt-oder-bricht-ab)) |
+| Nach `install.sh`: *Keep-Alive fehlt*, *Freigaben /etc/sudoers.d/n8hotspot-n8admin fehlen* | Bis 3.2.1 brach das Einrichten auf neuen Systemen vorzeitig ab | Ab 3.2.2 behoben: `cd /opt/n8hotspot && sudo git pull && sudo ./scripts/n8-admin.sh fix-perms` |
+| `reboot` meldet *Call to Reboot failed: Unit dbus-org.freedesktop.login1.service failed to load properly … File exists* | DietPi läuft ohne systemd-logind | harmlos, der Pi startet trotzdem neu (SSH-Verbindung bricht ab). Sonst `sudo systemctl reboot --force` |
 | `http://n8-hotspot.local` geht nicht | Gerät oder Router ohne mDNS (Bonjour) | IP aus dem Router nehmen; Windows braucht ggf. die Bonjour-Dienste |
 
 ## Passwort vergessen
