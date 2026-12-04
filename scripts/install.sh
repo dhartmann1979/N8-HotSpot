@@ -31,6 +31,8 @@ fail()  { echo -e "   ${R}✗ $*${N}"; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || fail "Bitte mit sudo starten: sudo $0"
 exec > >(tee -a "$LOG") 2>&1
+# Nie mehr still abbrechen: bei jedem Fehler Zeile, Befehl und Log nennen (set -e beendet sonst ohne Meldung)
+trap 'rc=$?; echo -e "\n   ${R}✗ Abbruch in scripts/install.sh Zeile ${LINENO} (Exit ${rc}): ${BASH_COMMAND}${N}\n   Protokoll: ${LOG} · Fehlersuche: sudo bash -x ${N8_DIR}/scripts/install.sh"; exit $rc' ERR
 
 echo -e "
    ${B}🌙 N8-Hotspot 2.0 – Installation${N}
@@ -105,23 +107,40 @@ else
     ok "übersprungen (${MODEL:-kein Raspberry Pi})"
 fi
 
+# Einstellungen aus dem Image-Builder (Rufzeichen, DMR-ID, Frequenz, Admin): normalerweise übernimmt sie der
+# Firstboot nach diesem Skript. Lief die Installation beim ersten Start schief (bis 3.2.0: Abbruch bei 5/6), liegen sie
+# noch auf der Boot-Partition – dann hier übernehmen, damit ein erneuter Aufruf von Hand alles fertig macht.
+for d in /boot /boot/firmware; do
+    if [ -f "$d/n8hotspot-setup.json" ]; then
+        install -m 600 -o "$SVC_USER" "$d/n8hotspot-setup.json" /tmp/n8hotspot-setup.json
+        if (cd "$N8_DIR" && sudo -u "$SVC_USER" env N8HS_DATA="$N8_DIR/data" ./venv/bin/python -m n8hotspot apply-setup /tmp/n8hotspot-setup.json); then
+            rm -f "$d/n8hotspot-setup.json"; ok "Einstellungen aus dem Image-Builder übernommen ($d/n8hotspot-setup.json)"
+        else
+            warn "Einstellungen aus $d/n8hotspot-setup.json ließen sich nicht übernehmen – bitte im Browser eintragen"
+        fi
+        shred -u /tmp/n8hotspot-setup.json 2>/dev/null || rm -f /tmp/n8hotspot-setup.json
+    fi
+done
+
 # ---------------------------------------------------------------------------
 step "5/6 Dienste"
 # Dienste aus den Vorlagen (Pfad und Web-Port), dann Berechtigungen, sudo und „Update jetzt“ – das N8 Admin-Kit,
 # dasselbe wie bei jedem Update (scripts/n8-admin.sh, wie im adn-frn-server, HBlink4 und N8 Crosslink)
-PORT_OLD="$(sed -n 's/^Environment=N8HS_PORT=//p' /etc/systemd/system/n8hotspot.service 2>/dev/null | head -1)"
+# || true: bei einer Neuinstallation gibt es die Unit noch nicht – sed scheitert, und mit pipefail brach das Skript
+# hier bis 3.2.0 ohne jede Meldung ab (auf frischen Images kam die Weboberfläche nie hoch)
+PORT_OLD="$(sed -n 's/^Environment=N8HS_PORT=//p' /etc/systemd/system/n8hotspot.service 2>/dev/null | head -1 || true)"
 for s in n8radio n8hotspot; do
     sed "s#/opt/n8hotspot#${N8_DIR}#g; s#N8HS_PORT=80#N8HS_PORT=${PORT_OLD:-$N8_PORT}#" "$N8_DIR/systemd/$s.service" > "/etc/systemd/system/$s.service"
     chmod 644 "/etc/systemd/system/$s.service"
 done
-install -m 644 "$N8_DIR/systemd/99-n8-modem.rules" /etc/udev/rules.d/99-n8-modem.rules
+install -D -m 644 "$N8_DIR/systemd/99-n8-modem.rules" /etc/udev/rules.d/99-n8-modem.rules
 udevadm control --reload-rules 2>/dev/null || true
 rm -f /etc/sudoers.d/n8hotspot         # bis 1.4: eigene Regel
 chmod 755 "$N8_DIR/scripts/n8-admin.sh" "$N8_DIR/scripts/cleanup-legacy.sh"
 "$N8_DIR/scripts/n8-admin.sh" fix-perms || warn "Nicht alles ließ sich einrichten – siehe oben (sudo $N8_DIR/scripts/n8-admin.sh check-perms)"
 systemctl daemon-reload
 systemctl enable -q n8radio n8hotspot
-systemctl restart n8radio n8hotspot
+systemctl restart n8radio n8hotspot || warn "Dienste starten nicht sauber – sudo journalctl -u n8hotspot -u n8radio -n 50"
 ok "n8radio und n8hotspot gestartet und beim Booten aktiv"
 
 # ---------------------------------------------------------------------------

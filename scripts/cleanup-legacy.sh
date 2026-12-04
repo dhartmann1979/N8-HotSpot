@@ -36,7 +36,7 @@ if [[ "$MODE" == --yes && -z "${N8_UNSANDBOXED:-}" && ! -w /etc ]]; then
 fi
 
 # ---------------------------------------------------------------- safety: 2.0 must be running
-port="$(sed -n 's/^Environment=N8HS_PORT=//p' /etc/systemd/system/n8hotspot.service 2>/dev/null | head -1)"
+port="$(sed -n 's/^Environment=N8HS_PORT=//p' /etc/systemd/system/n8hotspot.service 2>/dev/null | head -1 || true)"
 health="$(curl -fsS -m 5 "http://127.0.0.1:${port:-80}/api/n8/health" 2>/dev/null || true)"
 [[ -d "$APP/n8hotspot/radio" ]] || fail "Hier läuft noch nicht N8-Hotspot 2.0 – zuerst aktualisieren."
 [[ "$(cat "$DATA/backend" 2>/dev/null)" == n8radio ]] || fail "Der Hotspot ist noch nicht auf den Funkdienst n8radio umgestellt (data/backend) – zuerst das Update abschließen."
@@ -58,7 +58,7 @@ MOSQ=0
 if [[ -f /etc/mosquitto/conf.d/n8hotspot.conf ]]; then
     FILES+=(/etc/mosquitto/conf.d/n8hotspot.conf)
     # mosquitto only goes when no other configuration uses it
-    others="$(find /etc/mosquitto/conf.d -maxdepth 1 -type f -name '*.conf' ! -name n8hotspot.conf 2>/dev/null | head -1)"
+    others="$(find /etc/mosquitto/conf.d -maxdepth 1 -type f -name '*.conf' ! -name n8hotspot.conf 2>/dev/null | head -1 || true)"
     if [[ -z "$others" ]] && dpkg -s mosquitto >/dev/null 2>&1; then MOSQ=1; PKGS+=(mosquitto); fi
     [[ -n "$others" ]] && warn "mosquitto bleibt: es gibt weitere Konfiguration ($others)"
 fi

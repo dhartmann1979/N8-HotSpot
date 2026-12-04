@@ -4,6 +4,33 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.2.1] – 2026-12-04
+
+### 🩹 Frische Images: Installation bricht nicht mehr still bei „5/6 Dienste“ ab
+
+**Was behoben ist**
+- Auf einem **neuen System** (frisches Image aus dem Image-Builder, Erstinstallation mit `install.sh`) hörte die Installation
+  bei **5/6 Dienste** einfach auf – ohne Fehlermeldung, die Weboberfläche kam nie hoch. Ursache: Das Skript las den alten
+  Web-Port aus der Dienst-Unit, die es bei einer Neuinstallation noch nicht gibt; unter `set -o pipefail` beendete dieser
+  harmlose Fehlschlag das ganze Skript. Updates bestehender Hotspots waren nicht betroffen.
+- Derselbe Fehler steckte im **N8 Admin-Kit** (`n8-admin.sh`, `update.sh`, `cleanup-legacy.sh`): ohne installierte Unit brachen
+  auch diese still ab.
+- `install.sh` meldet jetzt **jeden Abbruch** mit Zeile, Befehl und Protokoll – nie wieder stilles Aufhören.
+- Lief der erste Start des Images schief, übernimmt ein erneuter Aufruf von `install.sh` auch die **Einstellungen aus dem
+  Image-Builder** (Rufzeichen, DMR-ID, Admin), die noch auf der Boot-Partition liegen.
+- Neuer Abschnitt **[Installation hängt oder bricht ab](docs/de/fehlersuche.md#installation-hängt-oder-bricht-ab)** mit
+  Befehlen zum Selbsttesten.
+
+**Schon gebautes Image retten** (per SSH auf dem Pi):
+```bash
+cd /opt/n8hotspot && sudo git pull && sudo ./scripts/install.sh && sudo reboot
+```
+Oder einfach ein neues Image bauen: der erste Start holt N8-Hotspot frisch von GitHub, also schon mit diesem Fix.
+
+**Technik**
+- `VAR="$(sed … datei | head -1)"` → `… | head -1 || true` an allen Stellen; ERR-Trap in `install.sh`; `install -D` für die udev-Regel.
+- Neuer Test `tests/test_install_scripts.py`: findet solche Pipes, prüft den Trap und den Schritt 5/6 ohne Unit.
+
 ## [3.2.0] – 2026-12-03
 
 ### 🍓 N8 Image-Builder für ARM64: Raspberry Pi 4/5, Snapdragon- und andere ARM-Notebooks

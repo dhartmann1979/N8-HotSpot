@@ -31,6 +31,7 @@
 | Keine Live-Daten, aber Hotspot funktioniert | Weboberfläche erreicht den Funkdienst nicht (`data/radio.sock`) | *Admin → System → Dienste* → n8radio **↻ Neu starten**; `sudo /opt/n8hotspot/scripts/n8-admin.sh fix-perms` |
 | Keine Avatare | Station nicht bei FreeRadioID.net registriert (kein FRID), kein eigenes Bild dort hinterlegt, Avatare abgeschaltet oder kein Internet | *System → FreeRadioID.net*: Zahl der registrierten IDs; *Einstellungen → FreeRadioID.net → Avatare zeigen*; *System → ⟳ Jetzt aktualisieren* |
 | Rufzeichen statt Namen fehlen | ID-Liste noch nicht geladen | *System → DMR-ID-Liste → ⟳ Jetzt aktualisieren*; braucht Internet |
+| Frisches Image: Weboberfläche kommt nie hoch, `install.sh` hört bei **5/6 Dienste** ohne Meldung auf | Bis 3.2.0 brach die Installation auf einem neuen System still ab (die Dienst-Unit gab es noch nicht) | Ab 3.2.1 behoben. Auf dem Pi: `cd /opt/n8hotspot && sudo git pull && sudo ./scripts/install.sh` – übernimmt auch die Einstellungen aus dem Image-Builder. Oder Image neu bauen ([Installation hängt](#installation-hängt-oder-bricht-ab)) |
 | `http://n8-hotspot.local` geht nicht | Gerät oder Router ohne mDNS (Bonjour) | IP aus dem Router nehmen; Windows braucht ggf. die Bonjour-Dienste |
 
 ## Passwort vergessen
@@ -53,6 +54,24 @@ cat /var/log/n8hotspot-firstboot.log                            # erster Start d
 ```
 
 Im Browser: **Admin → Logs** (live) und dort **Show system journal**.
+
+## Installation hängt oder bricht ab
+
+Ab 3.2.1 meldet `install.sh` jeden Abbruch mit Zeile und Befehl, z. B. `✗ Abbruch in scripts/install.sh Zeile 131 (Exit 2): …`.
+Zum Selbsttesten per SSH auf dem Pi:
+
+```bash
+cat /var/log/n8hotspot-firstboot.log                  # was der erste Start gemacht hat (endet mit „install.sh finished with 0“?)
+tail -50 /var/log/n8hotspot-install.log               # Ausgabe aller Installationsläufe
+sudo bash -x /opt/n8hotspot/scripts/install.sh 2>&1 | tail -40   # jeden Befehl mitschreiben – die letzte Zeile mit + ist der Übeltäter
+systemctl status n8hotspot n8radio --no-pager         # laufen die Dienste?
+journalctl -u n8hotspot -u n8radio -b -n 80 --no-pager
+ss -ltnp | grep -E ':80 |:443 '                       # hört die Weboberfläche auf Port 80/443?
+sudo /opt/n8hotspot/scripts/n8-admin.sh check-perms   # Berechtigungen, sudo, Dienste
+```
+
+Nach einem fehlgeschlagenen ersten Start liegen die Einstellungen aus dem Image-Builder (Rufzeichen, DMR-ID, Admin) noch als
+`n8hotspot-setup.json` auf der Boot-Partition; ein erneuter Lauf von `install.sh` übernimmt sie ab 3.2.1 selbst.
 
 ## Sichern und wiederherstellen
 
