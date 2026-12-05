@@ -16,7 +16,7 @@ mit denselben Gruppen in derselben Reihenfolge:
 | 📡 **Betrieb** | ⚙️ Einstellungen (Zweige: Station, Modem, DMR-Netz, DMR-Betrieb, Dashboard, FreeRadioID.net, Experte) · 🎛️ Kalibrierung · 📟 Modem-Firmware ([Weg in den Bootloader, GPIO-Pins live](firmware.md)) · 📜 Protokolle · 🧾 Konfigurationsdateien |
 | 👥 **Benutzer & Zugang** | 👥 Benutzer · 🔑 Sitzungen · 📜 Protokoll |
 | 🎨 **Darstellung** | 🎨 Aussehen · 🔗 Links |
-| 🌐 **Netz, Ports & Domains** | 🔌 Ports · 🔒 HTTPS (seit 3.0.0) |
+| 🌐 **Netz, Ports & Domains** | 📶 WLAN (seit 3.4.0) · 🔌 Ports · 🔒 HTTPS (seit 3.0.0) |
 | 🖥️ **System** | 🖥️ Hardware & Daten · ⬆️ Update · 🧩 Dienste · 🔐 Berechtigungen & sudo · 💓 Keep-Alive · 💥 Abstürze |
 
 Alle Gruppen sind **anfangs zugeklappt** – offen ist nur die Gruppe der gerade gewählten Seite; ein Klick auf eine Gruppe klappt sie auf (gemerkt bis zum Schließen des Browser-Tabs). Seit 1.6.2 hängen die Abschnitte der Einstellungen als Zweige darunter – ein Zweig zeigt nur diesen Abschnitt in voller Breite. Auf dem Handy wird das Menü zu einer Leiste
@@ -288,6 +288,44 @@ Anmeldungen, Fehlversuche, Einstellungen, Neustarts, Kalibrierungen und Benutzer
 Seit **1.8.0** wie in allen N8-Systemen. Der Hotspot läuft im Heimnetz und braucht **keine Portfreigabe**. **🔌 Ports** zeigt
 Web-Port (aus dem systemd-Dienst), seit 3.0.0 den **HTTPS-Port**, DMR-Server-Port (ausgehend, UDP – änderbar, gleiches Feld wie
 unter *Einstellungen → DMR-Netz*), APRS-IS und gpsd (ausgehend, nur wenn eingeschaltet) und den Unix-Socket zum Funkdienst (intern, kein Netzwerk-Port).
+
+### 📶 WLAN (seit 3.4.0)
+
+<p align="center"><img src="../images/admin-wifi.png" alt="WLAN-Verwaltung im Adminbereich" width="95%"></p>
+
+Der WLAN-Manager kommt aus dem **N8 Gateway** und arbeitet im Hotspot genauso: WLAN einrichten und wechseln geht komplett im
+Browser, ohne SSH und ohne `dietpi-config`. Das WLAN aus dem Image-Builder ist nach dem ersten Start schon als Profil da.
+
+- **Status** – Netz, Signal (dBm und %), Kanal und Band, IP-Adresse (DHCP oder fest), Router, Zugangspunkt, Übertragungsrate,
+  MAC, Ländercode und ob zusätzlich ein LAN-Kabel steckt.
+- **🔍 Netze suchen** – alle Netze in Reichweite, je Name der stärkste Zugangspunkt, mit Signalbalken, Kanal, 2,4/5 GHz und
+  Verschlüsselung (WPA2, WPA2/WPA3, WPA3, offen). Enterprise (802.1X) und WEP werden angezeigt, aber nicht unterstützt.
+  **➕ Verstecktes Netz** verbindet mit einem Netz, das seinen Namen nicht aussendet.
+- **📶 Verbinden** – Passwort eintragen, fertig: Das Netz wird gespeichert, ganz nach oben gesetzt und sofort verbunden. Das
+  Passwort landet nie im Klartext in der Konfiguration (WPA2: PSK-Hash wie `wpa_passphrase`) und nie in einer Befehlszeile.
+- **⭐ WLAN-Profile** – der Hotspot nimmt von selbst das **oberste Profil**, das in Reichweite ist und auf *Automatisch* steht.
+  Mit ▲ ▼ ordnen und **💾 Reihenfolge speichern**, **✏️ Bearbeiten** (Name, Passwort, Sicherheit, versteckt, automatisch),
+  **📶 Umschalten** wechselt sofort, **🗑️ Löschen** entfernt das Profil samt Passwort. **➕ Profil anlegen** speichert ein Netz für
+  später (z. B. das Handy für den Portabelbetrieb), ohne umzuschalten.
+- **🌐 IP-Adresse im WLAN** – *Automatisch (DHCP)* oder *feste IP-Adresse* mit Präfix, Gateway und bis zu drei DNS-Servern.
+- **🗺️ Land** – der Ländercode bestimmt die erlaubten Kanäle und die Sendeleistung (DE: Kanal 1–13).
+
+<p align="center"><img src="../images/admin-wifi-verbinden.png" alt="Mit einem WLAN verbinden" width="85%"></p>
+
+**Schutz gegen Aussperren:** Jede Änderung läuft als eigener kleiner systemd-Dienst (`n8hotspot-wifi-apply`). Er sichert die alten
+Dateien, schreibt die neuen, verbindet neu und **prüft bis zu 60 Sekunden**, ob das Netz da ist und eine IP-Adresse kommt.
+Klappt das nicht (falsches Passwort, Netz außer Reichweite, IP passt nicht), schreibt er die alte Konfiguration zurück und
+verbindet wieder wie vorher. Das einzige Netz zu löschen oder abzuschalten lehnt der Hotspot ab, solange kein LAN-Kabel steckt.
+Die LAN-Schnittstelle (`eth0`) bleibt immer unberührt. Bist du gerade **über dieses WLAN** angemeldet, warnt die Seite vorher:
+Nach einem Wechsel ist der Hotspot unter der neuen Adresse erreichbar (steht im Router, meist auch `http://n8-hotspot.local`).
+
+**Technik:** DietPi und Debian nutzen `ifupdown` + `wpa_supplicant` (`/etc/wpa_supplicant/wpa_supplicant.conf`,
+`/etc/network/interfaces`); geändert wird nur der Block der WLAN-Schnittstelle. Läuft NetworkManager (z. B. Raspberry Pi OS),
+arbeitet der Hotspot mit `nmcli` und eigenen Verbindungsdateien `n8hs-*.nmconnection`. Die Weboberfläche ruft dazu als einzigen
+root-Helfer `scripts/n8hs-wifi.sh` über sudo auf – je Befehl eine eigene Freigabe ohne Platzhalter (`status`, `scan`, `connect`,
+`save`, `forget`, `priority`, `ip`, `country`), Eingaben kommen als JSON über stdin. Sicherung, letztes Ergebnis und Protokoll liegen
+in `/var/lib/n8hotspot/wifi/` (nur root); jede Änderung steht außerdem im 📜 Protokoll der Weboberfläche. `iw` und `wpasupplicant`
+installiert der Hotspot nach, wenn das Board WLAN hat.
 
 ### 🔒 HTTPS (seit 3.0.0)
 

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import platform
 import shutil
@@ -88,6 +89,38 @@ class System:
                 v[name] = (r["out"].strip().splitlines() or ["?"])[-1][:120]
         self._versions = v
         return v
+
+    # ---- 📶 WLAN (3.4.0, übernommen aus dem N8 Gateway): root-Helfer scripts/n8hs-wifi.sh, Eingaben als JSON über stdin
+    WIFI_CMDS = ("status", "scan", "connect", "save", "forget", "priority", "ip", "country")
+
+    async def wifi(self, cmd: str, data: Optional[Dict[str, Any]] = None, timeout: float = 90) -> Dict[str, Any]:
+        if cmd not in self.WIFI_CMDS:
+            return {"ok": False, "message": "unbekannter Befehl"}
+        if self.demo:
+            from .wifi_demo import DEMO_WIFI
+            return DEMO_WIFI.call(cmd, data or {})
+        helper = str(Path(__file__).resolve().parent.parent / "scripts" / "n8hs-wifi.sh")
+        cmd_line = [helper, cmd] if os.geteuid() == 0 else ["sudo", "-n", helper, cmd]
+        try:
+            p = await asyncio.create_subprocess_exec(*cmd_line, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                                                     stderr=asyncio.subprocess.STDOUT)
+            raw, _ = await asyncio.wait_for(p.communicate(json.dumps(data or {}).encode()), timeout)
+            out, rc = raw.decode("utf-8", "replace"), p.returncode
+        except FileNotFoundError:
+            return {"ok": False, "message": "sudo fehlt"}
+        except asyncio.TimeoutError:
+            return {"ok": False, "message": "Zeitüberschreitung beim WLAN-Helfer"}
+        for line in reversed(out.splitlines()):
+            line = line.strip()
+            if line.startswith("{"):
+                try:
+                    return json.loads(line)
+                except ValueError:
+                    break
+        if "password" in out or "sudo:" in out:
+            return {"ok": False, "missing": True, "message": "Die WLAN-Verwaltung ist noch nicht freigegeben – einmal „Update jetzt“ "
+                    "ausführen oder auf der Konsole: sudo /opt/n8hotspot/scripts/n8-admin.sh fix-perms"}
+        return {"ok": False, "message": out.strip()[-400:] or f"Fehler {rc}"}
 
     def info(self) -> Dict[str, Any]:
         def read(p: str, default: str = "") -> str:

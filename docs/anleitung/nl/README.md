@@ -19,6 +19,7 @@ De N8 Hotspot maakt van een Raspberry Pi met modem-hat een DMR-hotspot: eigen ra
 9. [Bijwerken](#9-bijwerken)
 10. [Het live-dashboard](#10-het-live-dashboard)
 11. [HTTPS inschakelen](#11-https-inschakelen)
+12. [Wifi instellen](#12-wifi-instellen)
 
 ## 1. Installeren
 
@@ -93,6 +94,12 @@ De live-weergave is opgebouwd zoals in de N8 Client: links de **stations** ④, 
 <p align="center"><img src="../img/nl/https.webp" alt="HTTPS" width="100%"></p>
 
 Onder **🌐 Netwerk, poorten en domeinen → 🔒 HTTPS** ① zie je of de versleutelde webinterface draait ② – bij een normale installatie op `https://n8-hotspot.local`. De hotspot maakt zijn eigen certificaat; de browser vraagt één keer of je het vertrouwt. Vergelijk de **SHA-256**-vingerafdruk ② met die in je browser. Open de pagina daarna met `https://` en zet **Alleen HTTPS** ③ aan – vanaf dan gaat alles versleuteld. Heb je een domein, installeer dan rechts een eigen certificaat.
+
+## 12. Wifi instellen
+
+<p align="center"><img src="../img/nl/wifi.webp" alt="Wifi instellen" width="100%"></p>
+
+Onder **🌐 Netwerk, poorten en domeinen → 📶 Wifi** ① zie je bovenaan met welk netwerk de hotspot nu verbonden is ⑥. **🔍 Netwerken zoeken** ② toont alle netwerken binnen bereik met signaal, kanaal en versleuteling. Klik bij je netwerk op **📶 Verbinden** ③, vul het wachtwoord in ④ en bevestig met **📶 Verbinden** ⑤. De hotspot slaat het netwerk op, verbindt en controleert de verbinding – lukt het niet (bijv. verkeerd wachtwoord), dan herstelt hij na uiterlijk ongeveer 1½ minuut zelf de oude instelling. Verderop orden je de **wifi-profielen** (het bovenste binnen bereik wint), stel je een **vast IP-adres** of de **landcode** in.
 
 ---
 

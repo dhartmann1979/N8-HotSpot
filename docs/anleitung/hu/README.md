@@ -19,6 +19,7 @@ Az N8 Hotspot egy modem-hattal felszerelt Raspberry Pi-ből DMR hotspotot kész�
 9. [Frissítés](#9-frissítés)
 10. [Az élő dashboard](#10-az-élő-dashboard)
 11. [HTTPS bekapcsolása](#11-https-bekapcsolása)
+12. [WiFi beállítása](#12-wifi-beállítása)
 
 ## 1. Telepítés
 
@@ -93,6 +94,12 @@ Az élő nézet olyan, mint az N8 Clientben: balra az **állomások** ④, köz�
 <p align="center"><img src="../img/hu/https.webp" alt="HTTPS" width="100%"></p>
 
 A **🌐 Hálózat, portok és domainek → 🔒 HTTPS** ① alatt látod, fut-e a titkosított webes felület ② – normál telepítésnél a `https://n8-hotspot.local` címen. A hotspot saját tanúsítványt készít; a böngésző egyszer megkérdezi, megbízol-e benne. Hasonlítsd össze a **SHA-256** ujjlenyomatot ② a böngészőben láthatóval. Ezután nyisd meg az oldalt `https://`-sel és kapcsold be a **Csak HTTPS** ③ opciót – onnantól minden titkosítva megy. Ha van domained, jobbra saját tanúsítványt is telepíthetsz.
+
+## 12. WiFi beállítása
+
+<p align="center"><img src="../img/hu/wifi.webp" alt="WiFi beállítása" width="100%"></p>
+
+A **🌐 Hálózat, portok és domainek → 📶 WiFi** ① oldal tetején látod, melyik hálózathoz csatlakozik épp a hotspot ⑥. A **🔍 Hálózatok keresése** ② kilistázza a hatótávon belüli hálózatokat jellel, csatornával és titkosítással. Kattints a hálózatod melletti **📶 Csatlakozás** ③ gombra, add meg a jelszót ④, és erősítsd meg a **📶 Csatlakozás** ⑤ gombbal. A hotspot menti a hálózatot, csatlakozik és ellenőrzi a kapcsolatot – ha nem sikerül (pl. rossz jelszó), legkésőbb kb. 1,5 perc múlva magától visszaállítja a régi beállítást. Lejjebb sorba rendezheted a **WiFi-profilokat** (a legfelső elérhető nyer), beállíthatsz **fix IP-címet** vagy **országkódot**.
 
 ---
 

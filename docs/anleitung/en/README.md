@@ -19,6 +19,7 @@ The N8 Hotspot turns a Raspberry Pi with a modem hat into a DMR hotspot: its own
 9. [Update](#9-update)
 10. [The live dashboard](#10-the-live-dashboard)
 11. [Switch on HTTPS](#11-switch-on-https)
+12. [Set up WLAN](#12-set-up-wlan)
 
 ## 1. Install
 
@@ -93,6 +94,12 @@ The live view is laid out like the N8 Client: **stations** ④ on the left, the 
 <p align="center"><img src="../img/en/https.webp" alt="HTTPS" width="100%"></p>
 
 Under **🌐 Network, ports & domains → 🔒 HTTPS** ① you see whether the encrypted web interface is running ② – on a normal install at `https://n8-hotspot.local`. The hotspot makes its own certificate; the browser asks once whether you trust it. Compare the **SHA-256** fingerprint ② with the one in your browser. Then open the page with `https://` and switch on **HTTPS only** ③ – from then on everything is encrypted. If you have a domain, install your own certificate on the right.
+
+## 12. Set up WLAN
+
+<p align="center"><img src="../img/en/wifi.webp" alt="Set up WLAN" width="100%"></p>
+
+Under **🌐 Network, ports & domains → 📶 WLAN** ① the top shows which network the hotspot is connected to right now ⑥. **🔍 Search networks** ② lists all networks in range with signal, channel and encryption. Click **📶 Connect** ③ next to your network, enter the password ④ and confirm with **📶 Connect** ⑤. The hotspot saves the network, connects and checks the connection – if it fails (e.g. wrong password), it restores the old setting by itself after about 1½ minutes at the latest. Further down you order the **WLAN profiles** (the topmost one in range wins), set a **fixed IP address** or the **country code**.
 
 ---
 

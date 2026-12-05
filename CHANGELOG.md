@@ -4,6 +4,47 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.4.0] – 2026-12-05
+
+### 📶 WLAN im Browser einrichten – der WLAN-Manager aus dem N8 Gateway
+
+**Was neu ist**
+- **Neuer Bereich Admin → 🌐 Netz, Ports & Domains → 📶 WLAN.** Der WLAN-Manager des N8 Gateway ist jetzt auch im Hotspot –
+  angepasst an Aufbau und Design des Hotspots und in allen 9 Sprachen. Nach dem automatischen ersten Start geht damit auch das
+  WLAN komplett im Browser: kein SSH, kein `dietpi-config`.
+- **🔍 Netze suchen:** alle Netze in Reichweite mit Signalbalken, dBm, Kanal, 2,4/5 GHz und Verschlüsselung (WPA2, WPA2/WPA3,
+  WPA3, offen), je Netzname der stärkste Zugangspunkt. **📶 Verbinden** → Passwort → fertig. Auch **versteckte Netze**.
+- **⭐ WLAN-Profile:** Der Hotspot verbindet sich von selbst mit dem obersten Profil, das in Reichweite ist – z. B. erst das
+  Heimnetz, unterwegs das Handy. Reihenfolge mit ▲ ▼, **Bearbeiten**, **Umschalten**, **Löschen**, *Automatisch* an/aus und
+  **Profil anlegen**, ohne gleich umzuschalten.
+- **🌐 Feste IP-Adresse** (mit Präfix, Gateway, DNS) oder DHCP, dazu der **Ländercode** für die erlaubten Kanäle.
+- **↩️ Schutz gegen Aussperren:** Jede Änderung wird geprüft. Kommt nach bis zu 60 Sekunden keine Verbindung (falsches Passwort,
+  Netz weg, IP passt nicht), stellt der Hotspot die alte Einstellung **von selbst** wieder her und verbindet wie vorher. Das
+  einzige Netz lässt sich ohne LAN-Kabel nicht löschen. Wer gerade über das WLAN angemeldet ist, wird vorher gewarnt.
+
+<p align="center"><img src="docs/images/admin-wifi.png" alt="WLAN-Verwaltung" width="85%"></p>
+
+**So geht es** ([Anleitung, Schritt 12](docs/anleitung/de/README.md#12-wlan-einrichten) · [Adminbereich](docs/de/adminbereich.md#-wlan-seit-340))
+1. Admin → 🌐 Netz, Ports & Domains → **📶 WLAN** → **🔍 Netze suchen**.
+2. Beim eigenen Netz **📶 Verbinden**, Passwort eintragen, bestätigen.
+3. Warten, bis oben *verbunden* steht – klappt es nicht, ist nach etwa 1½ Minuten wieder alles wie vorher.
+
+**Für bestehende Hotspots:** einfach aktualisieren (*Update jetzt*). Das Update richtet die neue sudo-Freigabe ein und installiert
+`iw` und `wpasupplicant` nach, wenn das Board WLAN hat.
+
+**Technik**
+- Neu `n8hotspot/wifi.py` (aus dem N8 Gateway, nur Standardbibliothek): Parser für `wpa_cli`, `iw` und `nmcli`, Bearbeitung von
+  `wpa_supplicant.conf` und dem WLAN-Block in `/etc/network/interfaces` (andere Blöcke bleiben Zeichen für Zeichen gleich),
+  NetworkManager-Verbindungsdateien `n8hs-*.nmconnection`, PSK-Hash statt Klartext-Passwort, Änderung mit Rückfall als eigener
+  systemd-Dienst `n8hotspot-wifi-apply`, Sicherung und Protokoll in `/var/lib/n8hotspot/wifi/` (0700).
+- Neu `scripts/n8hs-wifi.sh` als einziger root-Helfer; sudo-Freigabe je Befehl ohne Platzhalter (`n8_sudo_extra` in
+  `scripts/n8-admin.conf`), Eingaben als JSON über stdin – Passwörter nie in einer Befehlszeile.
+- API `GET /api/admin/wifi`, `POST /api/admin/wifi/{scan,connect,save,forget,priority,ip,country}` (nur Admins, geprüfte Eingaben,
+  Einträge im 📜 Protokoll), Oberfläche in `static/wifi.js`, Demo-Modus mit ausgedachten Netzen (`n8hotspot/wifi_demo.py`).
+- Nicht übernommen: die Treiberpflege für den XR819-Chip (Orange Pi Zero) – die bleibt beim Gateway.
+- Neue Tests: `tests/test_wifi.py` (17 Tests: Parser, Prüfungen, Verbinden mit Erfolg und Rückfall, feste IP, Profile, sudo-Regeln,
+  API, Demo).
+
 ## [3.3.0] – 2026-12-04
 
 ### 🚀 Erster Start ganz ohne SSH – und die SD-Karte schreibt der Image-Builder selbst

@@ -45,6 +45,13 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get -o DPkg::Lock::Timeout=600 update -qq >/dev/null
 apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends git ca-certificates openssl curl python3 python3-venv python3-pip sudo \
     avahi-daemon dfu-util >/dev/null
+# 📶 WLAN-Verwaltung in der Weboberfläche (Suchen, Verbinden): iw + wpa_supplicant – nur auf Boards mit WLAN
+if compgen -G "/sys/class/net/*/wireless" >/dev/null || compgen -G "/sys/class/net/*/phy80211" >/dev/null; then
+    for p in iw wpasupplicant; do
+        dpkg -s "$p" >/dev/null 2>&1 || apt-get -o DPkg::Lock::Timeout=600 install -y -q --no-install-recommends "$p" >/dev/null 2>&1 \
+            || warn "$p nicht installierbar – WLAN-Suche in der Weboberfläche eingeschränkt"
+    done
+fi
 ok "git, Python, avahi (Name.local), dfu-util (Firmware-Update über USB), openssl (HTTPS-Zertifikat)"
 
 # ---------------------------------------------------------------------------

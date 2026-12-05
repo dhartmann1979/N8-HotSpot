@@ -19,6 +19,7 @@ N8 Hotspot gör en Raspberry Pi med modemkort till en DMR-hotspot: egen radiotj�
 9. [Uppdatera](#9-uppdatera)
 10. [Live-dashboarden](#10-live-dashboarden)
 11. [Slå på HTTPS](#11-slå-på-https)
+12. [Ställ in WLAN](#12-ställ-in-wlan)
 
 ## 1. Installera
 
@@ -93,6 +94,12 @@ Livevyn är uppbyggd som i N8 Client: **stationer** ④ till vänster, **radion*
 <p align="center"><img src="../img/sv/https.webp" alt="HTTPS" width="100%"></p>
 
 Under **🌐 Nätverk, portar och domäner → 🔒 HTTPS** ① ser du om det krypterade webbgränssnittet körs ② – vid en vanlig installation på `https://n8-hotspot.local`. Hotspoten skapar ett eget certifikat; webbläsaren frågar en gång om du litar på det. Jämför **SHA-256**-fingeravtrycket ② med det i webbläsaren. Öppna sedan sidan med `https://` och slå på **Endast HTTPS** ③ – därefter går allt krypterat. Har du en domän installerar du ett eget certifikat till höger.
+
+## 12. Ställ in WLAN
+
+<p align="center"><img src="../img/sv/wifi.webp" alt="Ställ in WLAN" width="100%"></p>
+
+Under **🌐 Nätverk, portar och domäner → 📶 WLAN** ① visas överst vilket nätverk hotspoten är ansluten till just nu ⑥. **🔍 Sök nätverk** ② listar alla nätverk inom räckhåll med signal, kanal och kryptering. Klicka på **📶 Anslut** ③ vid ditt nätverk, ange lösenordet ④ och bekräfta med **📶 Anslut** ⑤. Hotspoten sparar nätverket, ansluter och kontrollerar anslutningen – misslyckas det (t.ex. fel lösenord) återställer den själv den gamla inställningen efter högst ca 1½ minut. Längre ner ordnar du **WLAN-profilerna** (den översta inom räckhåll vinner), ställer in en **fast IP-adress** eller **landskoden**.
 
 ---
 

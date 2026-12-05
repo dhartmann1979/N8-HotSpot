@@ -19,6 +19,7 @@ N8 Hotspot convierte una Raspberry Pi con placa módem en un hotspot DMR: servic
 9. [Actualizar](#9-actualizar)
 10. [El panel en vivo](#10-el-panel-en-vivo)
 11. [Activar HTTPS](#11-activar-https)
+12. [Configurar el Wi-Fi](#12-configurar-el-wi-fi)
 
 ## 1. Instalar
 
@@ -93,6 +94,12 @@ La vista en vivo está organizada como en el N8 Client: a la izquierda las **est
 <p align="center"><img src="../img/es/https.webp" alt="HTTPS" width="100%"></p>
 
 En **🌐 Red, puertos y dominios → 🔒 HTTPS** ① ves si la interfaz web cifrada está en marcha ② – en una instalación normal en `https://n8-hotspot.local`. El hotspot crea su propio certificado; el navegador pregunta una vez si confías en él. Compara la huella **SHA-256** ② con la del navegador. Después abre la página con `https://` y activa **Solo HTTPS** ③ – a partir de ahí todo va cifrado. Si tienes un dominio, instala a la derecha tu propio certificado.
+
+## 12. Configurar el Wi-Fi
+
+<p align="center"><img src="../img/es/wifi.webp" alt="Configurar el Wi-Fi" width="100%"></p>
+
+En **🌐 Red, puertos y dominios → 📶 Wi-Fi** ① arriba ves a qué red está conectado ahora el hotspot ⑥. **🔍 Buscar redes** ② muestra todas las redes al alcance con señal, canal y cifrado. Pulsa **📶 Conectar** ③ junto a tu red, escribe la contraseña ④ y confirma con **📶 Conectar** ⑤. El hotspot guarda la red, se conecta y comprueba la conexión – si falla (p. ej. contraseña incorrecta), a más tardar en aprox. 1 minuto y medio restaura solo el ajuste anterior. Más abajo ordenas los **perfiles Wi-Fi** (gana el primero al alcance), fijas una **dirección IP fija** o el **código de país**.
 
 ---
 

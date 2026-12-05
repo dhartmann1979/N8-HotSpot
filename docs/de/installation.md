@@ -36,7 +36,7 @@ sudo ./scripts/build-image.sh
 | Frage | Bedeutung |
 |---|---|
 | Rechnername | Name im Netz, Vorgabe `n8-hotspot` → **http://n8-hotspot.local** |
-| WLAN-Name / Passwort / Land | leer lassen, wenn der Pi am Kabel hängt |
+| WLAN-Name / Passwort / Land | leer lassen, wenn der Pi am Kabel hängt – später jederzeit im Browser unter Admin → 📶 WLAN änderbar ([mehr](adminbereich.md#-wlan-seit-340)) |
 | Passwort für SSH | für `root` und `dietpi`; leer = `dietpi` |
 | Zeitzone | Vorgabe `Europe/Berlin` |
 | Hotspot gleich mit einrichten? | Bei **J** fragt das Skript Rufzeichen, DMR-ID, Suffix, Board, Frequenz und das Passwort für dmr.die-n8schicht.de (FreeRadioID) ab. Die Werte landen in `n8hotspot-setup.json` auf der Boot-Partition und werden beim ersten Start eingelesen; danach wird die Datei gelöscht, weil sie das Passwort enthält. Bei **n** stellst du alles später im Browser ein. |

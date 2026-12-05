@@ -19,6 +19,7 @@ Der N8-Hotspot macht aus einem Raspberry Pi mit Modem-Hat einen DMR-Hotspot: eig
 9. [Aktualisieren](#9-aktualisieren)
 10. [Das Live-Dashboard](#10-das-live-dashboard)
 11. [HTTPS einschalten](#11-https-einschalten)
+12. [WLAN einrichten](#12-wlan-einrichten)
 
 ## 1. Installieren
 
@@ -93,6 +94,12 @@ Die Live-Ansicht ist aufgebaut wie im N8 Client: links die **Stationen** ④, in
 <p align="center"><img src="../img/de/https.webp" alt="HTTPS" width="100%"></p>
 
 Unter **🌐 Netz, Ports & Domains → 🔒 HTTPS** ① siehst du, ob die verschlüsselte Weboberfläche läuft ② – auf einer normalen Installation unter `https://n8-hotspot.local`. Der Hotspot macht sein eigenes Zertifikat; der Browser fragt einmal, ob du ihm vertraust. Vergleiche dazu den **SHA-256**-Fingerabdruck ② mit dem im Browser. Öffne die Seite dann mit `https://` und schalte **Nur HTTPS** ③ ein – danach geht alles verschlüsselt. Wer eine Domain hat, spielt rechts ein eigenes Zertifikat ein.
+
+## 12. WLAN einrichten
+
+<p align="center"><img src="../img/de/wifi.webp" alt="WLAN einrichten" width="100%"></p>
+
+Unter **🌐 Netz, Ports & Domains → 📶 WLAN** ① steht oben, mit welchem Netz der Hotspot gerade verbunden ist ⑥. **🔍 Netze suchen** ② listet alle Netze in Reichweite mit Signal, Kanal und Verschlüsselung. Bei deinem Netz auf **📶 Verbinden** ③ klicken, das Passwort eintragen ④ und mit **📶 Verbinden** ⑤ bestätigen. Der Hotspot speichert das Netz, verbindet sich und prüft die Verbindung – klappt es nicht (z. B. falsches Passwort), stellt er nach spätestens etwa 1½ Minuten die alte Einstellung von selbst wieder her. Weiter unten ordnest du die **WLAN-Profile** (das oberste erreichbare gewinnt), legst eine **feste IP-Adresse** fest oder stellst den **Ländercode** ein.
 
 ---
 

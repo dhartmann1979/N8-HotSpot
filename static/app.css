@@ -554,3 +554,34 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 .n8-login-factory code { font-weight: 700; font-size: 14px; }
 .n8-login-factory small { flex-basis: 100%; opacity: .75; }
 .n8-login-factory:hover { background: rgba(255, 200, 80, .18); }
+
+/* ---- 📶 WLAN (3.4.0, aus dem N8 Gateway) ---- */
+.wf-top { margin-bottom: 14px; }
+.wf-tile { margin-bottom: 14px; }
+.wf-head { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; }
+.wf-head .grow { flex: 1; min-width: 0; }
+.wf-ssid { font-size: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-sub { font-size: 12px; }
+.wf-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
+.wf-btns { white-space: nowrap; }
+.wf-btns .btn { margin-left: 2px; }
+.wf-cur td { background: rgba(48, 209, 88, 0.07); }
+.wf-form { margin-top: 14px; padding: 14px 16px; border-radius: var(--radius-md); border: 1px solid rgba(90, 200, 250, 0.35); background: rgba(90, 200, 250, 0.06); }
+.wf-form h3 { margin: 0 0 6px; }
+.wf-st { margin-top: 8px; }
+#wfMode { margin: 2px 0 4px; }
+.pill.dim { opacity: .6; }
+.banner .grow { flex: 1; min-width: 0; }
+.wf-bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 16px; vertical-align: middle; }
+.wf-bars i { width: 4px; border-radius: 1px; background: rgba(255, 255, 255, 0.18); }
+.wf-bars i:nth-child(1) { height: 25%; } .wf-bars i:nth-child(2) { height: 50%; } .wf-bars i:nth-child(3) { height: 75%; } .wf-bars i:nth-child(4) { height: 100%; }
+.wf-bars.l1 i:nth-child(-n+1) { background: #ff453a; }
+.wf-bars.l2 i:nth-child(-n+2) { background: #ffd60a; }
+.wf-bars.l3 i:nth-child(-n+3) { background: #30d158; }
+.wf-bars.l4 i:nth-child(-n+4) { background: #30d158; }
+.wf-status .wf-bars { height: 26px; } .wf-status .wf-bars i { width: 6px; }
+.wf-spin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); border-top-color: var(--accent, #5ac8fa);
+    animation: wfspin .8s linear infinite; vertical-align: middle; }
+@keyframes wfspin { to { transform: rotate(360deg); } }
+html[data-theme-mode=light] .wf-bars i { background: rgba(0, 0, 0, 0.15); }
+.wf-tile .switch { display: inline-block; vertical-align: middle; }

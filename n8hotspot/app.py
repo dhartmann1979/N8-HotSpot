@@ -1131,6 +1131,119 @@ async def admin_tls_restart(request: Request):
     return {"ok": True}
 
 
+# ---------------------------------------------------------------- 📶 WLAN (3.4.0, aus dem N8 Gateway): suchen, verbinden, Profile, IP
+from . import wifi as _wifi  # noqa: E402
+
+_WIFI_SEC = {"wpa2": "wpa", "wpa2/wpa3": "wpa", "wpa3": "sae"}
+
+
+def _via_wlan(request: Request, st: Dict[str, Any]) -> bool:
+    """Kommt diese Anfrage über das WLAN? Dann reißt ein Wechsel des Netzes die Verbindung zum Browser ab."""
+    try:
+        ip = ipaddress.ip_address(ip_of(request))
+        return any(ip in ipaddress.ip_interface(a).network for a in st.get("ipv4") or [])
+    except ValueError:
+        return False
+
+
+def _wifi_sec(b: Dict[str, Any]) -> str:
+    sec = str(b.get("security") or "wpa")
+    sec = _WIFI_SEC.get(sec, sec)
+    if sec not in _wifi.SECURITIES:
+        raise HTTPError(400, "Diese Verschlüsselung wird nicht unterstützt (WEP/Enterprise)")
+    return sec
+
+
+def _wifi_pw(pw: Any, sec: str) -> str:
+    pw = pw or ""
+    if not isinstance(pw, str) or (pw and not _wifi.valid_password(pw, sec)):
+        raise HTTPError(400, "Passwort: 8–63 Zeichen (Buchstaben, Ziffern, Satzzeichen)")
+    return pw
+
+
+def _wifi_done(request: Request, u: Dict[str, Any], what: str, r: Dict[str, Any]) -> Dict[str, Any]:
+    ctx.auth.audit("wifi_changed", u["username"], f"{what}: {str(r.get('message', ''))[:160]}", ip_of(request))
+    return r
+
+
+@app.get("/api/admin/wifi")
+async def admin_wifi(request: Request):
+    need_admin(request)
+    st = await ctx.system.wifi("status", timeout=40)
+    st["via_wlan"] = _via_wlan(request, st)
+    return st
+
+
+@app.post("/api/admin/wifi/scan")
+async def admin_wifi_scan(request: Request):
+    need_admin(request)
+    return await ctx.system.wifi("scan", timeout=90)
+
+
+@app.post("/api/admin/wifi/connect")
+async def admin_wifi_connect(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    ssid = b.get("ssid")
+    if not _wifi.valid_ssid(ssid):
+        raise HTTPError(400, "Ungültiger Netzname (1–32 Byte)")
+    sec = _wifi_sec(b)
+    pw = _wifi_pw(b.get("password"), sec)
+    r = await ctx.system.wifi("connect", {"ssid": ssid, "password": pw, "security": sec, "hidden": bool(b.get("hidden"))})
+    return _wifi_done(request, u, f"verbinden mit {ssid}", r)
+
+
+@app.post("/api/admin/wifi/save")
+async def admin_wifi_save(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    ssid, old = b.get("ssid"), b.get("old_ssid") or ""
+    if not _wifi.valid_ssid(ssid) or (old and not _wifi.valid_ssid(old)):
+        raise HTTPError(400, "Ungültiger Netzname (1–32 Byte)")
+    sec = _wifi_sec(b)
+    d = {"ssid": ssid, "password": _wifi_pw(b.get("password"), sec), "security": sec, "hidden": bool(b.get("hidden")),
+         "auto": b.get("auto", True) is not False}
+    if old:
+        d["old_ssid"] = old
+    return _wifi_done(request, u, f"Profil {ssid} speichern", await ctx.system.wifi("save", d))
+
+
+@app.post("/api/admin/wifi/forget")
+async def admin_wifi_forget(request: Request):
+    u = need_admin(request)
+    ssid = (await body(request)).get("ssid")
+    if not _wifi.valid_ssid(ssid):
+        raise HTTPError(400, "Ungültiger Netzname")
+    return _wifi_done(request, u, f"{ssid} löschen", await ctx.system.wifi("forget", {"ssid": ssid}))
+
+
+@app.post("/api/admin/wifi/priority")
+async def admin_wifi_priority(request: Request):
+    u = need_admin(request)
+    order = (await body(request)).get("order")
+    if not isinstance(order, list) or len(order) > 64 or not all(_wifi.valid_ssid(x) for x in order):
+        raise HTTPError(400, "Ungültige Reihenfolge")
+    return _wifi_done(request, u, "Reihenfolge", await ctx.system.wifi("priority", {"order": order}))
+
+
+@app.post("/api/admin/wifi/ip")
+async def admin_wifi_ip(request: Request):
+    u = need_admin(request)
+    ip, err = _wifi.check_ip_config(await body(request))
+    if ip is None:
+        raise HTTPError(400, err)
+    return _wifi_done(request, u, "IP-Adresse", await ctx.system.wifi("ip", ip))
+
+
+@app.post("/api/admin/wifi/country")
+async def admin_wifi_country(request: Request):
+    u = need_admin(request)
+    cc = str((await body(request)).get("country") or "").upper()
+    if not _wifi.COUNTRY_RE.match(cc):
+        raise HTTPError(400, "Ländercode bitte mit zwei Buchstaben (z. B. DE)")
+    return _wifi_done(request, u, f"Ländercode {cc}", await ctx.system.wifi("country", {"country": cc}))
+
+
 @app.post("/api/admin/apply")
 async def apply_config(request: Request):
     u = need_admin(request)

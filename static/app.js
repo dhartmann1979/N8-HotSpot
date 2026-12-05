@@ -624,7 +624,7 @@ bindSeg('tgFilter', v => { TGV.filter = v; TGV.limit = 150; renderTalkgroups(); 
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'cal', 'firmware', 'users', 'appearance', 'links', 'system', 'logs', 'files', 'audit', 'sys', 'legal', 'tls', 'emergency'];
+const ADMIN_PANES = ['settings', 'cal', 'firmware', 'users', 'appearance', 'links', 'system', 'logs', 'files', 'audit', 'sys', 'legal', 'tls', 'wifi', 'emergency'];
 const ADMIN_OLD = { updates: 'sys-update' };
 function adminGroups() {
     const G = N8Kit.nav.GROUPS;
@@ -635,7 +635,7 @@ function adminGroups() {
         { id: 'zugang', label: G.zugang, items: [{ id: 'users', label: '👥 Benutzer' }, { id: 'sessions', label: '🔑 Sitzungen' }, { id: 'emergency', label: '🆘 Notzugang' }, { id: 'audit', label: '📜 Protokoll' }] },
         { id: 'darstellung', label: G.darstellung, items: [{ id: 'appearance', label: '🎨 Appearance' }, { id: 'links', label: '🔗 Links' },
             { id: 'legal', label: '⚖️ Impressum & Datenschutz', ...(S.legalWarn ? { badge: '!', badgeClass: 'warn' } : {}) }] },
-        { id: 'netz', label: G.netz, items: [{ id: 'ports', label: '🔌 Ports' }, { id: 'tls', label: '🔒 HTTPS' }] },
+        { id: 'netz', label: G.netz, items: [{ id: 'wifi', label: '📶 WLAN' }, { id: 'ports', label: '🔌 Ports' }, { id: 'tls', label: '🔒 HTTPS' }] },
         { id: 'system', label: G.system, items: [{ id: 'system', label: '🖥️ Hardware & data' }, ...N8Kit.nav.SYS_ITEMS.map(([id, label]) => ({ id, label, ...(id === 'sys-crashes' && S.crashNew ? { badge: String(S.crashNew), badgeClass: 'bad' } : {}) }))] },
     ];
 }
@@ -660,7 +660,7 @@ function showAdmin(a) {
         N8Kit.net.view(el, base, { req: api, toast: (m, bad) => toast(m, bad) });
     } else if (pane === 'sys') loadSysView(base.slice(4));
     else Promise.resolve(({ settings: loadSettings, cal: loadCal, firmware: loadFirmware, users: loadUsers, appearance: loadAppearance, links: loadLinksAdmin,
-       system: loadSystem, logs: loadLogs, files: loadFiles, audit: loadAudit, legal: loadLegalAdmin, tls: loadTls, emergency: loadEmergencyAdmin })[base]()).then(() => {
+       system: loadSystem, logs: loadLogs, files: loadFiles, audit: loadAudit, legal: loadLegalAdmin, tls: loadTls, wifi: loadWifi, emergency: loadEmergencyAdmin })[base]()).then(() => {
         if (base !== 'settings') return;
         nav();                                   // the sections of the settings are the children in the menu
         const box = document.querySelector('#admin-settings .tiles');
@@ -1438,7 +1438,7 @@ async function loadAudit() {
     const [s, a] = await Promise.all([api('GET', '/api/admin/sessions'), api('GET', '/api/admin/audit')]);
     const lbl = { login: '🔓 Login', login_failed: '⛔ Login failed', settings_changed: '⚙️ Settings', services_restarted: '🔄 Restart', user_created: '➕ User',
         user_changed: '✏️ User', user_deleted: '🗑️ User', password_changed: '🔑 Password', calibration_started: '🎛️ Calibration', calibration_saved: '💾 Offset',
-        calibration_stopped: '🎛️ Calibration end', service: '⚙️ Service', reboot: '🔄 Reboot', poweroff: '⏻ Shutdown', idlist_refresh: '📘 ID list', session_revoked: '🚫 Session' };
+        calibration_stopped: '🎛️ Calibration end', service: '⚙️ Service', reboot: '🔄 Reboot', poweroff: '⏻ Shutdown', idlist_refresh: '📘 ID list', session_revoked: '🚫 Session', tls_changed: '🔒 HTTPS', wifi_changed: '📶 WLAN' };
     $('admin-audit').innerHTML = `<div class="grid g2">
         <div class="tile"><h3>🔑 Active sessions</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>IP</th><th class="hide-sm">Since</th><th></th></tr></thead><tbody>
         ${s.sessions.map(x => `<tr><td>${esc(x.username)}</td><td class="mono">${esc(x.ip)}</td><td class="hide-sm">${fmtDate(x.created_at)}</td><td class="num"><button class="btn small" onclick="revokeS('${x.id}')">End</button></td></tr>`).join('')}
