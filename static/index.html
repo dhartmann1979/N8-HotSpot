@@ -39,7 +39,7 @@
             <button data-tab="admin" id="tabAdminBtn" class="hidden n8-menu-admin">⚙️ Admin</button>
         </nav>
         <div class="chips">
-            <div class="links-menu" id="linksMenu" hidden><button type="button" class="btn links-btn" onclick="toggleLinks(event)" title="Links"><span class="links-label">🔗 Links</span> ▾</button><div class="links-pop"></div></div>
+            <div class="links-menu" id="linksMenu" hidden><button type="button" class="btn links-btn" data-click="toggleLinks" data-args='["@event"]' title="Links"><span class="links-label">🔗 Links</span> ▾</button><div class="links-pop"></div></div>
             <span id="userArea"></span>
         </div>
     </header>
@@ -55,7 +55,7 @@
 
     <div class="banner warn hidden" id="defaultBanner">
         <span>⚠️ <b>The factory login n8schicht / n8schicht is still active.</b> Anyone on your network could change your hotspot. Please set your own password.</span>
-        <button class="btn primary" onclick="openAccount(true)">Change now</button>
+        <button class="btn primary" data-click="openAccount" data-args='[true]'>Change now</button>
     </div>
     <!-- update notice (N8 Kit): admins only, when GitHub has a newer version -->
     <div class="n8-upd" id="updateBanner" hidden></div>
@@ -63,7 +63,7 @@
     <div id="legalBanner" hidden></div>
     <div class="banner info hidden" id="restartBanner">
         <span>⚙️ <b>Settings saved.</b> The radio service takes them over when you apply them.</span>
-        <button class="btn primary" onclick="applyRestart(this)">Apply now</button>
+        <button class="btn primary" data-click="applyRestart" data-args='["@this"]'>Apply now</button>
     </div>
 
 
@@ -241,14 +241,10 @@
 </div>
 <div class="tip" id="tip"></div>
 <div id="modalRoot"></div>
-<script src="/static/app.js?v=2.1.1"></script>
-<script src="/static/n8-admin.js?v=2.1.1"></script>
-<script src="/static/wifi.js?v=3.4.0"></script>
-<script src="/static/dash.js?v=3.0.0"></script>
-<script>
-    // N8 Kit: DE | EN next to Links and the login (the same switch in all N8schicht pages)
-    (function () { const u = document.getElementById('userArea'); if (u) N8Kit.langSwitch(u.parentNode, { before: u }); })();
-    N8Kit.ticker({ src: '/api/n8/ticker' });   // 📰 N8 Kit 1.7: Schlagzeilen des N8-Portals unter der Kopfzeile (über diesen Server geholt)
-</script>
+<script src="/static/app.js?v=3.5.0"></script>
+<script src="/static/n8-admin.js?v=3.5.0"></script>
+<script src="/static/wifi.js?v=3.5.0"></script>
+<script src="/static/dash.js?v=3.5.0"></script>
+<script src="/static/boot.js?v=3.5.0"></script>
 </body>
 </html>

@@ -142,7 +142,7 @@ function renderStations() {
         const rf = s.source === 'rf', c = s.live;
                 const tg = c ? c : s;
         const tgTxt = tg.group ? `TG ${tg.dst_id}${tgName(tg.dst_id) ? ' ' + tgName(tg.dst_id) : ''}` : `→ ${tg.dst_id}`;
-        return `<div class="st-row ${c ? 'on ' + (c.source === 'rf' ? 'rf' : 'net') : ''}" role="button" tabindex="0" onclick="openStation(${Number(s.src_id)})" onkeydown="if(event.key==='Enter')openStation(${Number(s.src_id)})">
+        return `<div class="st-row ${c ? 'on ' + (c.source === 'rf' ? 'rf' : 'net') : ''}" role="button" tabindex="0" data-click="openStation" ${ACT(Number(s.src_id))}>
             ${avatar(s.src_id, s.callsign, s.frid)}<span class="st-dot ${c ? 'live' : rf ? 'rf' : 'net'}"></span>
             <div class="st-main"><div class="st-l1"><b translate="no">${esc(s.callsign || s.src_id)}</b>${fridBadge(s.frid)}<small translate="no">${esc(s.name || '')}</small></div>
                 <div class="st-l2" translate="no">${esc(tgTxt)}</div>
@@ -180,7 +180,7 @@ function evCallHtml(e) {
         if (rf && e.rssi != null) parts.push(`${e.rssi} dBm`);
         q = parts.map(x => `<span>${x}</span>`).join('');
     }
-    return `<div class="ev ev-call ${rf ? 'rf' : 'net'} ${e.live ? 'live' : ''}" onclick="openStation(${Number(e.src_id)})">
+    return `<div class="ev ev-call ${rf ? 'rf' : 'net'} ${e.live ? 'live' : ''}" data-click="openStation" ${ACT(Number(e.src_id))}>
         <div class="ev-h"><b translate="no">${esc(e.callsign || e.src_id)}</b>${e.name ? `<small translate="no">${esc(e.name)}</small>` : ''}
             <span class="ev-src"><span>${rf ? '📻 RF' : '🌐 Network'}</span> · TS${e.slot}</span><time>${fmtTime(e.ts).slice(0, 5)}</time></div>
         <div class="ev-b" translate="no">${tg}${e.talker_alias ? ` · 💬 ${esc(e.talker_alias)}` : ''}</div>

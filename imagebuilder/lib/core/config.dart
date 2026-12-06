@@ -18,7 +18,7 @@ class BuildConfig {
   String locale = 'de_DE.UTF-8';
   String keyboard = 'de';
 
-  /// Hotspot-Daten schon ins Image schreiben? Standard (ab 3.4.1): nein – alles im Browser einrichten.
+  /// Hotspot-Daten schon ins Image schreiben? Standard (ab 3.5.1): nein – alles im Browser einrichten.
   bool hotspot = false;
   String callsign = '';
   String dmrId = '';

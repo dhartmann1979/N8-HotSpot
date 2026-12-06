@@ -162,7 +162,7 @@ den richtigen Port. Mit einem USB-Modem geht es ohne Bastelei.
 
 <p align="center"><img src="../images/imagebuilder/04-hotspot.png" alt="Schritt 4: Hotspot" width="90%"></p>
 
-Ab 3.4.1 ist der Schalter **aus**: Rufzeichen, DMR-ID, Modem, Frequenz und Server-Passwort fragt nach dem ersten Start der
+Ab 3.5.1 ist der Schalter **aus**: Rufzeichen, DMR-ID, Modem, Frequenz und Server-Passwort fragt nach dem ersten Start der
 **Einrichtungs-Assistent im Browser** ab (siehe unten). Wer mag, schaltet ihn ein und trägt die Daten schon hier ein – dann
 funkt der Hotspot nach dem ersten Start sofort. Das gewählte Modem (Schritt 2) kommt in jedem Fall ins Image. Das DMR-Passwort steht nur im Image, wird beim ersten
 Start übernommen und danach von der Karte gelöscht – die App selbst speichert keine Passwörter.
@@ -238,7 +238,7 @@ Danach geht es **im Browser** weiter: **http://n8-hotspot.local** – das Anmeld
 **n8schicht / n8schicht** (ein Klick trägt ihn ein), dann eigenes Passwort setzen. Bis dahin gab es **keine einzige Frage** –
 weder am Pi noch per SSH.
 
-### Einrichtungs-Assistent im Browser (ab 3.4.1)
+### Einrichtungs-Assistent im Browser (ab 3.5.1)
 
 <p align="center"><img src="../images/einrichtung-assistent.png" alt="Einrichtungs-Assistent" width="60%"></p>
 

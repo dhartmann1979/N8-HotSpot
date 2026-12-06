@@ -66,7 +66,7 @@ def test_api_info_shows_factory_login_until_changed(tmp_path, monkeypatch):
 
 
 def test_setup_assistant_until_station_is_set(tmp_path, monkeypatch):
-    """3.4.1: a fresh hotspot asks in the browser for callsign & co. – /api/info.setup_needed for the admin."""
+    """3.5.1: a fresh hotspot asks in the browser for callsign & co. – /api/info.setup_needed for the admin."""
     monkeypatch.setenv("N8HS_DATA", str(tmp_path))
     monkeypatch.delenv("N8HS_DEMO", raising=False)
     import importlib

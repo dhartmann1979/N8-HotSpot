@@ -4,7 +4,7 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
-## [3.4.1] – 2026-12-06
+## [3.5.1] – 2026-12-06
 
 ### 🚀 Vom ersten Einschalten bis zur Weboberfläche ohne eine einzige Frage – eingestellt wird im Browser
 
@@ -30,6 +30,29 @@ Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/u
   `static/app.js` `openSetup()` nutzt die vorhandenen Endpunkte `/api/admin/settings`, `/api/admin/serial/scan` und `/api/admin/apply`.
 - `setupJson()` im Image-Builder schreibt das Modem immer, Station/Frequenz/Passwort nur bei eingeschaltetem Schalter.
 - Tests: `tests/test_firstboot.py` (Assistent bis zur Station), `imagebuilder/test/fat_test.dart` (Modem ohne Stationsdaten).
+## [3.5.0] – 2026-12-06
+
+### 🛡️ Strenge Content-Security-Policy – kein Inline-Code mehr
+
+**Was neu ist**
+- Die Weboberfläche läuft jetzt mit `script-src 'self'` – **ohne `'unsafe-inline'`**. Der Browser führt nur noch Skripte aus, die als
+  Datei vom Hotspot kommen. Sollte jemals HTML in die Seite gelangen (etwa über einen Talker Alias oder einen Stationsnamen), läuft
+  darin enthaltener Code nicht mehr – das ist eine zweite Schutzschicht neben dem Escapen.
+- Alle **62 Inline-Handler** (`onclick`, `onchange`, `onsubmit`, `onkeydown`, `onerror`) in `app.js`, `n8-admin.js`, `dash.js`,
+  `wifi.js` und `index.html` sind ersetzt durch `data-click` / `data-change` / `data-submit` mit Werten als JSON in `data-args`;
+  ein Verteiler in `static/app.js` ruft die Funktion auf. Das Inline-Skript am Ende von `index.html` steht jetzt in `static/boot.js`.
+- `n8_security.py` bleibt die gemeinsame Datei aller N8-Systeme; der Hotspot verschärft die Regel in `app.py`.
+
+**🐞 Nebenbei behoben**
+- „Port übernehmen“ in der Modem-Suche und „Benutzer bearbeiten“ hatten ihre Daten als JSON in einem einfach angeführten Attribut –
+  ein Apostroph in einer Modem-Beschreibung oder einem Namen hätte den Knopf zerbrochen. Jetzt sauber maskiert.
+- Stationszeilen im Dashboard: Enter auf einer fokussierten Zeile öffnet die Station weiter wie zuvor, jetzt über den gemeinsamen Verteiler.
+
+**🧪 Tests & Doku**
+- Neu `tests/test_csp_strict.py`: keine Inline-Handler und kein Inline-Skript in den App-Dateien, jede genannte Funktion existiert,
+  der Header lautet `script-src 'self'`. Im Browser geprüft: Live, Statistik, Talkgroups, Impressum, Datenschutz und alle Admin-Seiten
+  ohne eine einzige CSP-Meldung.
+- Doku: [Sicherheit](docs/de/sicherheit.md).
 
 ## [3.4.0] – 2026-12-05
 
