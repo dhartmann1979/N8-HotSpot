@@ -20,7 +20,7 @@ N8_API_DOCS=1 N8HS_PORT=8080 ./venv/bin/python -m n8hotspot
 
 | Header | Wert | Wofür |
 |---|---|---|
-| `Content-Security-Policy` | `default-src 'self'`; Skripte, Styles, Schriften nur vom eigenen Server; Bilder auch `https:` (Kartenkacheln, Avatare); Verbindungen nur zum eigenen Server (`ws:`/`wss:` für Live-Daten); `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'self'` | fremde Skripte, Plugins, `<base>`-Tricks, fremde Formularziele und Einbetten in fremde Seiten werden vom Browser blockiert |
+| `Content-Security-Policy` | `default-src 'self'`; Skripte (seit 3.5.0 ohne Inline-Code), Styles, Schriften nur vom eigenen Server; Bilder auch `https:` (Kartenkacheln, Avatare); Verbindungen nur zum eigenen Server (`ws:`/`wss:` für Live-Daten); `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'self'` | fremde Skripte, Plugins, `<base>`-Tricks, fremde Formularziele und Einbetten in fremde Seiten werden vom Browser blockiert |
 | `Strict-Transport-Security` | `max-age=31536000` | nur wenn die Seite über **HTTPS** kommt (direkt oder über einen Proxy mit `X-Forwarded-Proto: https`); verhindert SSL-Stripping |
 | `Permissions-Policy` | Kamera, Mikrofon, Zahlung, USB, Seriell, Sensoren aus; Standort nur für die eigene Seite | Seiten können diese Geräte nicht ansprechen |
 | `X-Content-Type-Options` | `nosniff` | Dateien werden nur als das ausgeführt, was sie sind |
@@ -30,7 +30,14 @@ N8_API_DOCS=1 N8HS_PORT=8080 ./venv/bin/python -m n8hotspot
 
 Der Header `server: uvicorn` wird **nicht** mehr gesendet.
 
-`'unsafe-inline'` ist für Skripte noch erlaubt, weil die Seiten Klick-Handler direkt im HTML haben. Deshalb ist das Escapen (nächster Abschnitt) die eigentliche Schutzschicht gegen XSS; die CSP sorgt dafür, dass ein Angreifer keine **fremden** Skripte nachladen und keine Daten an fremde Server schicken kann.
+**Seit 3.5.0 ohne `'unsafe-inline'` für Skripte:** Die Seiten haben keine Skripte und keine Klick-Handler mehr direkt im HTML.
+Knöpfe nennen nur noch den Namen ihrer Funktion (`data-click="openStation"`) und ihre Werte als JSON (`data-args`); ein einziger
+Verteiler in `static/app.js` ruft sie auf. Selbst wenn es jemandem gelänge, HTML in die Seite zu schmuggeln (z. B. über einen Talker
+Alias), würde der Browser darin enthaltenen Code **nicht ausführen** – die CSP ist damit eine zweite, eigene Schutzschicht neben dem
+Escapen (nächster Abschnitt). Nur Styles dürfen noch inline sein (Farben, Breiten von Balken).
+
+Die gemeinsame Datei `n8_security.py` bleibt in allen N8-Systemen gleich (dort ist `'unsafe-inline'` noch erlaubt); der Hotspot verschärft
+die Regel in `app.py`. `tests/test_csp_strict.py` prüft, dass keine Inline-Handler zurückkommen.
 
 ### Daten aus dem Funkverkehr
 

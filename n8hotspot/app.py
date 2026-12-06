@@ -143,6 +143,10 @@ class Ctx:
 
 
 ctx: Optional[Ctx] = None
+# 🛡️ 3.5: scripts only from this server – the pages have no inline scripts or handlers any more (static/app.js: data-click …).
+# n8_security.py is the same file in every N8 system and still allows 'unsafe-inline'; the hotspot tightens it here.
+CSP = _sec.CSP.replace("script-src 'self' 'unsafe-inline'", "script-src 'self'")
+assert "unsafe-inline" not in CSP.split("style-src")[0]
 app = FastAPI(title="N8-Hotspot", **{"docs_url": None, "redoc_url": None, "openapi_url": None, **_sec.FASTAPI_KWARGS})
 
 
@@ -214,7 +218,7 @@ async def _mw(request: Request, call_next):
         if u and u.get("default_pw"):             # factory login: first an own password (👤 → My account)
             return JSONResponse({"error": "Please set your own password first (👤 → My account)."}, status_code=403)
     resp = await call_next(request)
-    _sec.headers(resp, https=_sec.is_https(request))
+    _sec.headers(resp, https=_sec.is_https(request), csp=CSP)
     if request.url.path.startswith("/api/"):
         resp.headers.setdefault("Cache-Control", "no-store")
     return resp

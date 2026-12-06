@@ -158,7 +158,7 @@ function wfSecOptions(sec) {
     return `<option value="wpa" ${sec === 'wpa' ? 'selected' : ''}>WPA2 / WPA (password)</option><option value="sae" ${sec === 'sae' ? 'selected' : ''}>WPA3 (SAE)</option><option value="open" ${sec === 'open' ? 'selected' : ''}>open (no password)</option>`;
 }
 const wfNormSec = s => ['wpa2', 'wpa2/wpa3', 'wpa'].includes(s) ? 'wpa' : s === 'wpa3' ? 'sae' : s;
-const wfPwRow = (id, ph) => `<div class="row ${id}-row"><label for="${id}">Password</label><div class="pw-wrap"><input type="password" id="${id}" maxlength="64" autocomplete="new-password" placeholder="${esc(ph)}"><button type="button" class="btn small" title="Show password" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password'">👁</button></div></div>`;
+const wfPwRow = (id, ph) => `<div class="row ${id}-row"><label for="${id}">Password</label><div class="pw-wrap"><input type="password" id="${id}" maxlength="64" autocomplete="new-password" placeholder="${esc(ph)}"><button type="button" class="btn small" title="Show password" data-click="pwToggle" ${ACT("@this")}>👁</button></div></div>`;
 
 function wfProfForm(scroll) {
     const p = WF.prof, el = $('wfProf'); if (!el || !p) return;

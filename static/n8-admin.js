@@ -18,7 +18,7 @@ function renderLinks(L) {
         ? `<span class="li-ic"><img class="li-fav" src="${esc(i.logo)}" alt="" loading="lazy"></span>`
         : i.icon_key
         ? `<span class="li-ic"><img class="li-fav" src="/api/link-icon/${encodeURIComponent(i.icon_key)}" alt="" loading="lazy"
-               onerror="this.replaceWith(document.createTextNode(this.dataset.fb))" data-fb="${esc(i.icon || '🔗')}"></span>`
+               data-err="fb" data-fb="${esc(i.icon || '🔗')}"></span>`
         : `<span class="li-ic">${esc(i.icon || '🔗')}</span>`;
     menu.querySelector('.links-pop').innerHTML = items.map(i =>
         `<a href="${esc(i.url)}" ${i.new_tab ? 'target="_blank" rel="noopener"' : ''}>${ic(i)}<span>${esc(i.label)}</span></a>`).join('');
@@ -39,17 +39,17 @@ async function loadAppearance() {
     const d = await api('GET', '/api/admin/ui');
     S.admin.ui = d;
     $('admin-appearance').innerHTML = `<div class="grid g2 ap-grid">
-        <form class="tile" onsubmit="event.preventDefault(); saveTheme()">
+        <form class="tile" data-submit="saveTheme">
             <h3>🎨 Colour scheme</h3>
             <div class="subt">Pick a preset and change any colour you like. The preview is live – nothing is stored before “Save”.
                 The same theme engine runs in HBlink4-FreeRadioID and the FRN dashboard, so one colour code looks the same everywhere.</div>
             ${N8Theme.editorHtml(d.theme, 'apTheme')}
-            <div class="actions"><button type="button" class="btn" onclick="resetTheme()">↺ Default</button>
-                <button type="button" class="btn" onclick="N8Theme.setEditor($('apTheme'), S.admin.ui.theme); N8Theme.apply(S.admin.ui.theme)">Undo</button>
+            <div class="actions"><button type="button" class="btn" data-click="resetTheme">↺ Default</button>
+                <button type="button" class="btn" data-click="undoTheme">Undo</button>
                 <button class="btn primary">Save</button></div>
         </form>
         <div class="ap-col">
-        <form class="tile" onsubmit="event.preventDefault(); saveDash()">
+        <form class="tile" data-submit="saveDash">
             <h3>📻 Live dashboard</h3>
             <div class="subt">Default for everybody who opens the live view: design of the radio, display and layout. Every visitor can pick
                 their own with 🎨 and 🧩 under the radio – that stays in their browser.</div>
@@ -64,14 +64,15 @@ async function loadAppearance() {
         <div class="tile"><h3>🧾 Export / import</h3>
             <div class="subt">Copy the scheme to another N8 dashboard (HBlink4-FreeRadioID → Appearance, FRN → Theme) or paste one from there.</div>
             <textarea id="apJson" spellcheck="false" style="min-height:190px">${esc(JSON.stringify(d.theme, null, 2))}</textarea>
-            <div class="actions"><button type="button" class="btn" onclick="copyTheme()">📋 Copy</button>
-                <button type="button" class="btn" onclick="importTheme()">⤵ Take over</button></div>
+            <div class="actions"><button type="button" class="btn" data-click="copyTheme">📋 Copy</button>
+                <button type="button" class="btn" data-click="importTheme">⤵ Take over</button></div>
         </div>
         </div>
     </div>`;
     N8Theme.bindEditor($('apTheme'), t => { $('apJson').value = JSON.stringify(t, null, 2); });
     $('apDash').addEventListener('change', () => { $('apDashPrev').innerHTML = skinPreview($('apDash').querySelector('[name=skin]').value); });
 }
+function undoTheme() { N8Theme.setEditor($('apTheme'), S.admin.ui.theme); N8Theme.apply(S.admin.ui.theme); }
 async function saveDash() {
     const f = $('apDash'), v = n => f.querySelector(`[name=${n}]`).value;
     try {
@@ -106,7 +107,7 @@ async function loadLinksAdmin() {
     const d = await api('GET', '/api/admin/ui');
     S.admin.ui = d;
     lnItems = d.links.items.map(i => ({ ...i }));
-    $('admin-links').innerHTML = `<form class="tile" onsubmit="event.preventDefault(); saveLinks()">
+    $('admin-links').innerHTML = `<form class="tile" data-submit="saveLinks">
         <h3>🔗 Link menu</h3>
         <div class="subt">Shown in the header for everybody. With “site icon” the hotspot fetches the favicon of the linked page once,
             keeps it in its database and shows it in the menu (the emoji is the fallback, e.g. while offline).</div>
@@ -114,8 +115,8 @@ async function loadLinksAdmin() {
         <div class="row"><label for="lnLabel">Button text</label><input type="text" id="lnLabel" value="${esc(d.links.label)}" maxlength="30"></div>
         <div class="ln-head"><span>Icon</span><span>Name</span><span>Address</span><span title="Fetch the favicon of the page">Site icon</span><span title="Open in a new tab">New tab</span><span></span></div>
         <div id="lnList"></div>
-        <div class="actions"><button type="button" class="btn" onclick="lnAdd()">＋ Link</button><button class="btn primary">Save</button>
-            <button type="button" class="btn" onclick="refreshSiteIcons(this)">↻ Refresh site icons now</button></div>
+        <div class="actions"><button type="button" class="btn" data-click="lnAdd">＋ Link</button><button class="btn primary">Save</button>
+            <button type="button" class="btn" data-click="refreshSiteIcons" ${ACT("@this")}>↻ Refresh site icons now</button></div>
     </form>`;
     lnRows();
 }
@@ -130,7 +131,7 @@ function lnRows() {
             <input type="text" data-k="url" value="${esc(i.url)}" maxlength="500" placeholder="https://…" aria-label="Address">
             <span class="ln-sw"><label class="switch"><input type="checkbox" data-k="site_icon" ${i.site_icon ? 'checked' : ''}><span></span></label>${state}</span>
             <span class="ln-sw"><label class="switch"><input type="checkbox" data-k="new_tab" ${i.new_tab ? 'checked' : ''}><span></span></label></span>
-            <span class="ln-act"><button type="button" class="btn small" onclick="lnMove(${n},-1)" title="Up" ${n ? '' : 'disabled'}>↑</button><button type="button" class="btn small danger" onclick="lnDel(${n})" title="Remove">✕</button></span>
+            <span class="ln-act"><button type="button" class="btn small" data-click="lnMove" ${ACT(n, -1)} title="Up" ${n ? '' : 'disabled'}>↑</button><button type="button" class="btn small danger" data-click="lnDel" ${ACT(n)} title="Remove">✕</button></span>
         </div>`; }).join('') || '<div class="empty">No links yet.</div>';
     $('lnList').querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => {
         const it = lnItems[+inp.closest('.ln-row').dataset.n]; it[inp.dataset.k] = inp.type === 'checkbox' ? inp.checked : inp.value;
@@ -186,7 +187,7 @@ async function loadUpdates(force) {
 function updateSettingsForm(d) {
     const c = d.config;
     return `<div class="grid g2">
-        <form class="tile" onsubmit="event.preventDefault(); saveUpdateCfg(this)"><h3>⚙️ Update settings</h3>
+        <form class="tile" data-submit="saveUpdateCfg" ${ACT("@this")}><h3>⚙️ Update settings</h3>
             <div class="row"><label for="upOn">Check for updates</label><label class="switch"><input type="checkbox" id="upOn" name="enabled" ${c.enabled ? 'checked' : ''}><span></span></label>
                 <div class="help">Asks GitHub every full hour (no login, no data about your hotspot is sent).</div></div>
             <div class="row"><label for="upInt">Check every (hours)</label><input type="number" id="upInt" name="interval_hours" min="1" max="168" value="${c.interval_hours}"></div>
@@ -274,7 +275,7 @@ async function loadTls() {
                 <span><b>HTTPS only</b><br><small class="dim">Plain http:// is redirected to https:// (not for this machine itself and not for the portal feed, which is end-to-end encrypted anyway).</small></span></label>
             <div class="actions"><button class="btn" id="tlsGen">🔄 New certificate</button><button class="btn" id="tlsRestart">♻️ Restart web interface</button></div>
         </div>
-        <form class="tile" id="tlsUp" onsubmit="event.preventDefault()"><h3>📄 Own certificate</h3>
+        <form class="tile" id="tlsUp" data-submit=""><h3>📄 Own certificate</h3>
             <div class="subt">Do you have a domain and a certificate for it (e.g. Let’s Encrypt)? Paste certificate (with chain) and private key as PEM.
                 The key is stored readable only for the hotspot service.</div>
             <label>Certificate (PEM)<textarea name="cert" spellcheck="false" placeholder="-----BEGIN CERTIFICATE-----"></textarea></label>

@@ -8,6 +8,48 @@ const S = { info: null, me: null, live: null, ws: null, wsOk: false, lhFilter: '
 
 // ---------------------------------------------------------------- helpers
 function esc(v) { return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+// 🛡️ 3.5: no inline event handlers – the Content-Security-Policy allows scripts only from this server ('unsafe-inline' is gone).
+// Markup names a global function and its arguments: data-click / data-change / data-submit = function name, plus data-args (JSON,
+// written with ACT(...)). "@this" = the element, "@event" = the event, "@checked" = its checked state. data-stop stops a parent's
+// data-click, data-err="remove|fb" replaces onerror on images. Arguments are JSON in an escaped attribute – a quote in a value
+// can no longer break out of the handler.
+function ACT(...a) { return `data-args="${esc(JSON.stringify(a))}"`; }
+function actRun(el, name, ev) {
+    const fn = name && window[name];
+    if (typeof fn !== 'function') return;
+    let a = [];
+    try { a = el.dataset.args ? JSON.parse(el.dataset.args) : []; } catch (e) { return; }
+    return fn(...a.map(x => x === '@this' ? el : x === '@event' ? ev : x === '@checked' ? el.checked : x));
+}
+document.addEventListener('click', ev => {
+    const el = ev.target.closest('[data-click],[data-stop]');
+    if (el && el.dataset.click !== undefined && !el.disabled) actRun(el, el.dataset.click, ev);
+});
+document.addEventListener('keydown', ev => {          // role="button" rows: Enter like a click (real buttons do that themselves)
+    if (ev.key !== 'Enter') return;
+    const el = ev.target.closest('[data-click][role=button]');
+    if (el && el === ev.target && !/^(BUTTON|A|INPUT|SELECT|TEXTAREA)$/.test(el.tagName)) actRun(el, el.dataset.click, ev);
+});
+document.addEventListener('change', ev => { const el = ev.target.closest('[data-change]'); if (el) actRun(el, el.dataset.change, ev); });
+document.addEventListener('submit', ev => {
+    const f = ev.target.closest('[data-submit]');
+    if (!f) return;
+    ev.preventDefault();
+    actRun(f, f.dataset.submit, ev);
+});
+document.addEventListener('error', ev => {            // error does not bubble – caught on the way down
+    const el = ev.target;
+    if (!el || !el.dataset || !el.dataset.err) return;
+    if (el.dataset.err === 'fb') el.replaceWith(document.createTextNode(el.dataset.fb || ''));
+    else el.remove();
+}, true);
+function pwToggle(btn, clearMask) {
+    const i = btn.previousElementSibling;
+    i.type = i.type === 'password' ? 'text' : 'password';
+    if (clearMask && i.value === '••••••••') i.value = '';
+}
+function uncheckOther(el, id) { if (el.checked && $(id)) $(id).checked = false; }
 async function api(method, url, body) {
     const opt = { method, credentials: 'same-origin', headers: { 'X-N8': '1' } };
     if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
@@ -38,7 +80,7 @@ function fmtBytes(b) { if (b == null) return '–'; const u = ['B', 'KB', 'MB', 
 function initials(c) { return esc((c || '?').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?'); }
 function avatarColor(id) { const h = (Number(id) * 47) % 360; return `linear-gradient(135deg, hsl(${h} 70% 50%), hsl(${(h + 40) % 360} 75% 42%))`; }
 function avatar(id, call, frid, cls) {
-    const img = frid && S.info && S.info.avatars && id ? `<img src="/api/avatar/${id}" alt="" loading="lazy" onerror="this.remove()">` : '';
+    const img = frid && S.info && S.info.avatars && id ? `<img src="/api/avatar/${id}" alt="" loading="lazy" data-err="remove">` : '';
     return `<span class="avatar ${cls || ''}" style="background:${avatarColor(id)}">${initials(call)}${img}</span>`;
 }
 function fridBadge(on) { return on ? '<span class="frid" title="Registered at FreeRadioID.net">FRID</span>' : ''; }
@@ -146,13 +188,13 @@ async function logout() { await api('POST', '/api/auth/logout', {}); location.ha
 function openAccount(force) {
     modal(`<h2>🔑 My account</h2>
         ${force ? '<p class="dim" style="margin:4px 0 10px">You are using the factory login. Choose your own username and password – the factory login stops working then.</p>' : ''}
-        <form onsubmit="event.preventDefault(); saveAccount(this)">
+        <form data-submit="saveAccount" ${ACT("@this")}>
             <div class="row"><label>Username</label><input type="text" name="username" value="${esc(S.me.username)}" autocomplete="username"></div>
             <div class="row"><label>Current password</label><input type="password" name="old" required autocomplete="current-password"></div>
             <div class="row"><label>New password (min. 8)</label><input type="password" name="new" required minlength="8" autocomplete="new-password"></div>
             <div class="row"><label>Repeat</label><input type="password" name="rep" required minlength="8" autocomplete="new-password"></div>
             <div class="err" id="accErr"></div>
-            <div class="actions"><button type="button" class="btn" onclick="closeModal()">Later</button><button class="btn primary">Save</button></div>
+            <div class="actions"><button type="button" class="btn" data-click="closeModal">Later</button><button class="btn primary">Save</button></div>
         </form>`);
 }
 async function saveAccount(f) {
@@ -181,7 +223,7 @@ async function openStation(id) {
     try { d = await api('GET', `/api/station/${id}`); } catch (e) { $('ov').querySelector('.modal').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     const p = d.profile || {}, h = d.heard;
     const place = [p.city, p.state, p.country].filter(Boolean).join(', ');
-    const big = `<span class="avatar xl" style="background:${avatarColor(id)}">${initials(d.callsign)}${d.avatar ? `<img src="${d.avatar}" alt="" onerror="this.remove()">` : ''}</span>`;
+    const big = `<span class="avatar xl" style="background:${avatarColor(id)}">${initials(d.callsign)}${d.avatar ? `<img src="${d.avatar}" alt="" data-err="remove">` : ''}</span>`;
     const recent = d.recent.map(r => `<tr><td>${fmtDate(r.ts)}</td><td><span class="pill ${r.source === 'rf' ? 'rf' : 'net'}">${r.source === 'rf' ? '📻 RF' : '🌐 Net'}</span></td>
         <td>${r.group ? 'TG ' + esc(r.dst_id) + (tgName(r.dst_id) ? ` <span class="dim">${esc(tgName(r.dst_id))}</span>` : '') : '👤 ' + esc(r.dst_id)}</td><td class="num">${r.duration.toFixed(1)} s</td>
         <td class="num hide-sm">${r.source === 'rf' && r.ber != null ? r.ber.toFixed(1) + ' %' : r.loss != null ? r.loss.toFixed(0) + ' % loss' : '–'}</td></tr>`).join('');
@@ -190,7 +232,7 @@ async function openStation(id) {
             <div class="st-call">${esc(d.callsign || id)} ${fridBadge(d.frid)}</div>
             <div class="dim">${esc(p.name || '')}${p.name && place ? ' · ' : ''}${esc(place)}</div>
             <div class="dim mono" style="font-size:12.5px;margin-top:2px">DMR ID ${esc(id)}</div></div>
-            <button class="btn small" style="margin-left:auto;align-self:flex-start" onclick="closeModal()">✕</button></div>
+            <button class="btn small" style="margin-left:auto;align-self:flex-start" data-click="closeModal">✕</button></div>
         ${d.frid ? `<div class="banner" style="margin:12px 0 0;background:linear-gradient(135deg,rgba(48,209,88,.2),rgba(48,209,88,.05));border:1px solid rgba(48,209,88,.4)">
             <span>🛡️ <b>Registered at FreeRadioID.net</b>${p.remarks ? ' · ' + esc(p.remarks) : ''}</span>
             <a class="btn small" target="_blank" rel="noopener" href="https://freeradioid.net/api/dmr/user/?id=${encodeURIComponent(id)}">freeradioid.net ↗</a></div>` : ''}
@@ -318,10 +360,10 @@ function renderSlots() {
         const tn = c.group ? tgName(c.dst_id) : '';
         return `<div class="lcd-slot on ${rf ? 'rf' : 'net'}">
             <div class="ts">TS${n}<span class="dir">${rf ? '▼ RX' : '▲ TX'}</span></div>
-            <div class="lcd-who station-link" onclick="openStation(${c.src_id})">${avatar(c.src_id, c.callsign, c.frid)}
+            <div class="lcd-who station-link" data-click="openStation" ${ACT(c.src_id)}>${avatar(c.src_id, c.callsign, c.frid)}
                 <div class="lcd-id"><div class="lcd-callsign">${esc(c.callsign || c.src_id)} ${fridBadge(c.frid)}</div>
                 <div class="lcd-name">${esc([c.name, c.city].filter(Boolean).join(' · ') || ('ID ' + c.src_id))}</div>
-                ${c.talker_alias || c.gps ? `<div class="lcd-extra">${c.talker_alias ? `<span title="Talker alias">💬 ${esc(c.talker_alias)}</span>` : ''}${c.gps ? `<a href="https://www.openstreetmap.org/?mlat=${c.gps.lat}&mlon=${c.gps.lon}#map=13/${c.gps.lat}/${c.gps.lon}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" title="GPS position">📍 ${c.gps.lat.toFixed(4)}, ${c.gps.lon.toFixed(4)}</a>` : ''}</div>` : ''}</div></div>
+                ${c.talker_alias || c.gps ? `<div class="lcd-extra">${c.talker_alias ? `<span title="Talker alias">💬 ${esc(c.talker_alias)}</span>` : ''}${c.gps ? `<a href="https://www.openstreetmap.org/?mlat=${c.gps.lat}&mlon=${c.gps.lon}#map=13/${c.gps.lat}/${c.gps.lon}" target="_blank" rel="noopener noreferrer" data-stop title="GPS position">📍 ${c.gps.lat.toFixed(4)}, ${c.gps.lon.toFixed(4)}</a>` : ''}</div>` : ''}</div></div>
             <div class="lcd-tg"><b>${c.group ? 'TG ' : '→ '}${esc(c.dst_id)}</b>${tn ? `<span>${esc(tn)}</span>` : ''}${c.is_data ? '<span>📟 Data</span>' : ''}</div>
             <div class="lcd-sig">${rf ? `${smeter(c.rssi_live)}${berMeter(c.ber_live)}` : `<span class="lcd-src">${rf ? '📻 RF' : '🌐 Network'}</span>`}</div>
             <div class="timer" data-start="${c.start}">${fmtClock(Date.now() / 1000 - c.start)}</div>
@@ -343,7 +385,7 @@ function renderLH(newId) {
         const q = rf ? (e.ber != null ? `${Number(e.ber).toFixed(1)} %` : '–') : (e.loss != null ? `${Number(e.loss).toFixed(0)} % loss` : '–');
         const berCls = rf && e.ber != null ? berClass(e.ber).replace('good', 'ok').replace('mid', 'warn') : '';
         return `<tr class="${e.id === newId ? 'new' : ''}"><td class="mono t">${fmtTime(e.ts)}</td>
-            <td><span class="who station-link" onclick="openStation(${e.src_id})">${avatar(e.src_id, e.callsign, e.frid, 'sm')}<span class="src ${rf ? 'rf' : 'net'}" title="${rf ? 'RF' : 'Network'}">${rf ? '📻' : '🌐'}</span><b>${esc(e.callsign || e.src_id)}</b>${fridBadge(e.frid)}<small class="hide-sm">${esc(e.name || '')}</small></span></td>
+            <td><span class="who station-link" data-click="openStation" ${ACT(e.src_id)}>${avatar(e.src_id, e.callsign, e.frid, 'sm')}<span class="src ${rf ? 'rf' : 'net'}" title="${rf ? 'RF' : 'Network'}">${rf ? '📻' : '🌐'}</span><b>${esc(e.callsign || e.src_id)}</b>${fridBadge(e.frid)}<small class="hide-sm">${esc(e.name || '')}</small></span></td>
             <td class="hide-sm">TS${e.slot}</td><td>${target(e)}${e.is_data ? ' <span class="pill">📟</span>' : ''}</td>
             <td class="num">${e.duration.toFixed(1)} s</td><td class="num hide-sm">${berCls ? `<span class="pill ${berCls}">${q}</span>` : `<span class="dim">${q}</span>`}</td>
             <td class="num hide-sm">${e.rssi != null ? e.rssi + ' dBm' : '<span class="dim">–</span>'}</td></tr>`;
@@ -575,7 +617,7 @@ function renderStatTables(d) {
     $('stTgTable').innerHTML = rows.length ? rows.map(r => `<tr><td><b>${r.tg}</b> <span class="dim">${esc(r.name)}</span></td><td class="num">${r.calls}</td><td class="num">${fmtDur(r.duration, true)}</td>
         <td class="hide-sm"><span class="share"><span class="bar"><div style="width:${r.share / maxS * 100}%;background:${tgColor(r.tg)}"></div></span>${Math.round(r.share * 100)} %</span></td></tr>`).join('')
         : '<tr><td colspan="4" class="empty">–</td></tr>';
-    $('stStTable').innerHTML = d.stations.length ? d.stations.map(s => `<tr><td><span class="who station-link" onclick="openStation(${s.id})">${avatar(s.id, s.callsign, s.frid, 'sm')}<span><b>${esc(s.callsign || s.id)}</b> ${fridBadge(s.frid)}<small>${esc(s.name || s.id)}</small></span></span></td>
+    $('stStTable').innerHTML = d.stations.length ? d.stations.map(s => `<tr><td><span class="who station-link" data-click="openStation" ${ACT(s.id)}>${avatar(s.id, s.callsign, s.frid, 'sm')}<span><b>${esc(s.callsign || s.id)}</b> ${fridBadge(s.frid)}<small>${esc(s.name || s.id)}</small></span></span></td>
         <td class="num">${s.calls}</td><td class="num">${fmtDur(s.duration, true)}</td><td class="hide-sm">${fmtDate(s.last)}</td></tr>`).join('')
         : '<tr><td colspan="4" class="empty">–</td></tr>';
 }
@@ -682,7 +724,7 @@ async function loadSettings() {
     const d = await api('GET', '/api/admin/settings');
     S.admin.settings = d; setRestart(d.restart_needed);
     $('admin-settings').innerHTML = `<div class="tiles">${d.sections.map(sec => `
-        <form class="tile" data-sec="${sec.id}" onsubmit="event.preventDefault(); saveSection(this)">
+        <form class="tile" data-sec="${sec.id}" data-submit="saveSection" ${ACT("@this")}>
             <h3>${esc(sec.title)}</h3><div class="subt">${esc(sec.subtitle)}</div>
             ${sec.fields.map(fieldHtml).join('')}
             <div class="actions"><button class="btn primary">Save</button></div>
@@ -691,7 +733,7 @@ async function loadSettings() {
     if (portIn) {
         const w = document.createElement('div'); w.className = 'pw-wrap';
         portIn.replaceWith(w); w.appendChild(portIn);
-        w.insertAdjacentHTML('beforeend', '<button type="button" class="btn small" title="Find the modem" onclick="openSerialScan()">🔍 Find</button>');
+        w.insertAdjacentHTML('beforeend', '<button type="button" class="btn small" title="Find the modem" data-click="openSerialScan">🔍 Find</button>');
     }
     const preset = document.querySelector('[name="modem.preset"]');
     if (preset) preset.addEventListener('change', () => {
@@ -716,7 +758,7 @@ function fieldHtml(f) {
     if (f.kind === 'bool') input = `<label class="switch"><input type="checkbox" id="f_${f.key}" name="${f.key}" ${f.value ? 'checked' : ''}><span></span></label>`;
     else if (f.kind === 'choice') input = `<select id="f_${f.key}" name="${f.key}">${f.choices.map(c => `<option value="${esc(c[0])}" ${String(c[0]) === String(f.value) ? 'selected' : ''}>${esc(c[1])}</option>`).join('')}</select>`;
     else if (f.kind === 'longtext') return `<div class="row wide">${lbl}<textarea id="f_${f.key}" name="${f.key}" spellcheck="false">${esc(f.value)}</textarea>${help}</div>`;
-    else if (f.kind === 'password') input = `<div class="pw-wrap"><input type="password" id="f_${f.key}" name="${f.key}" value="${esc(f.value)}" autocomplete="new-password"><button type="button" class="btn small" onclick="const i=this.previousElementSibling;i.type=i.type==='password'?'text':'password';if(i.value==='••••••••')i.value=''">👁</button></div>`;
+    else if (f.kind === 'password') input = `<div class="pw-wrap"><input type="password" id="f_${f.key}" name="${f.key}" value="${esc(f.value)}" autocomplete="new-password"><button type="button" class="btn small" data-click="pwToggle" ${ACT("@this", true)}>👁</button></div>`;
     else if (f.kind === 'freq') input = `<input type="text" inputmode="decimal" id="f_${f.key}" name="${f.key}" value="${(f.value / 1e6).toFixed(4)}">`;
     else if (f.kind === 'time') input = `<input type="time" id="f_${f.key}" name="${f.key}" value="${esc(f.value)}">`;
     else if (f.kind === 'int' || f.kind === 'float') input = `<input type="number" id="f_${f.key}" name="${f.key}" value="${esc(f.value)}" ${f.kind === 'float' ? 'step="any"' : ''} ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''}>`;
@@ -747,7 +789,7 @@ async function openSerialScan(stopMmdvm) {
         <p class="dim" style="margin:4px 0 10px">The scan lists all serial ports and asks each free one for its MMDVM firmware. The port the radio service already uses is not touched; its modem info comes from the radio service.</p>
         <div class="tbl-wrap"><table class="tbl" style="font-size:12.5px"><tbody>${PORT_INFO.map(([p, t]) => `<tr><td class="mono" style="vertical-align:top"><b>${p}</b></td><td style="white-space:normal">${t}</td></tr>`).join('')}</tbody></table></div>
         <div id="scanOut" style="margin-top:14px"><div class="empty">⏳ ${stopMmdvm ? 'Releasing the modem, scanning, taking it back …' : 'Scanning …'} (up to 15 seconds)</div></div>
-        <div class="actions"><button class="btn" onclick="openSerialScan()">↻ Scan again</button><button class="btn primary" onclick="closeModal()">Close</button></div>`);
+        <div class="actions"><button class="btn" data-click="openSerialScan">↻ Scan again</button><button class="btn primary" data-click="closeModal">Close</button></div>`);
     $('ov').querySelector('.modal').classList.add('wide', 'scan');
     let d;
     try { d = await api('POST', '/api/admin/serial/scan', { stop_mmdvmhost: !!stopMmdvm }); } catch (e) { $('scanOut').innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
@@ -765,7 +807,7 @@ async function openSerialScan(stopMmdvm) {
             <span style="font-size:13px">Repair once on the console: <code class="mono">${esc(perm.fix)}</code></span></div>`;
     const busyHtml = busy ? `<div class="banner info" style="margin:0 0 10px"><span>⏸ The radio service has a port open, so it is not asked directly.${found.some(p => p.modem && p.modem.via) ? '' : ' The radio service itself has no modem connection.'}
             For a full scan the radio service can release the modem for a few seconds.</span>
-            <button class="btn primary" onclick="openSerialScan(true)">Release the modem &amp; scan</button></div>` : '';
+            <button class="btn primary" data-click="openSerialScan" ${ACT(true)}>Release the modem &amp; scan</button></div>` : '';
     $('scanOut').innerHTML = permHtml + busyHtml + (d.stopped ? '<div class="dim" style="margin:0 0 8px;font-size:12.5px">The radio service released the modem for the scan and has it again.</div>' : '') + (found.length ? `<div class="banner" style="margin:0 0 10px;background:linear-gradient(135deg,rgba(48,209,88,.2),rgba(48,209,88,.05));border:1px solid rgba(48,209,88,.4)">
             <span>✓ Modem found on <b class="mono">${esc(found[0].port)}</b>: ${n8Badge(found[0].modem)}${esc(found[0].modem.description)}</span></div>` :
             `<div class="banner warn" style="margin:0 0 10px"><span>No modem answered. Is the board plugged in? On a GPIO hat: reboot once after the installation.</span></div>`) +
@@ -773,7 +815,7 @@ async function openSerialScan(stopMmdvm) {
         <tr><td class="mono"><b>${esc(p.port)}</b>${p.port === d.configured ? ' <span class="pill tg" style="font-size:10.5px;padding:1px 7px">set</span>' : ''}</td>
         <td style="white-space:normal">${kind(p)}${usb(p)}</td><td>${st(p)}</td>
         <td class="hide-sm" style="white-space:normal;font-size:12px">${p.modem ? n8Badge(p.modem) + esc(p.modem.description) + (p.speed ? ` <span class="dim">@ ${p.speed}</span>` : '') + n8Diag(p.modem.n8) : ''}</td>
-        <td class="num"><div class="scan-act">${p.status === 'alias' ? '' : `<button class="btn small" onclick='usePort(${JSON.stringify({ port: p.port, speed: p.speed, kind: p.kind, desc: p.modem ? p.modem.description : "" })})'>Use</button>`}${p.reset === 'gpio' ? `<button class="btn small" title="RESET on GPIO ${esc(d.reset_pin)}" onclick="scanReset('${esc(p.port)}', this)">⟲ Reset</button>` : ''}</div></td></tr>`).join('')}
+        <td class="num"><div class="scan-act">${p.status === 'alias' ? '' : `<button class="btn small" data-click="usePort" ${ACT({ port: p.port, speed: p.speed, kind: p.kind, desc: p.modem ? p.modem.description : "" })}>Use</button>`}${p.reset === 'gpio' ? `<button class="btn small" title="RESET on GPIO ${esc(d.reset_pin)}" data-click="scanReset" ${ACT(p.port, "@this")}>⟲ Reset</button>` : ''}</div></td></tr>`).join('')}
         </tbody></table></div><div id="scanReset"></div>`;
 }
 // N8-DMR-Modem (own firmware) in the modem scan: version badge, diagnostics, reset over the GPIO pin
@@ -862,9 +904,9 @@ async function loadCal() {
                 <div class="k">Saved offsets</div><div class="v">RX <b id="calSavedRx">${sgn(d.rx_offset)}</b> · TX <b id="calSavedTx">${sgn(d.tx_offset)}</b></div>
             </div>
             <div class="actions" style="justify-content:flex-start">
-                <button class="btn good" id="calStart" onclick="calStart()">▶ Start</button>
-                <button class="btn primary" id="calSave" onclick="calStop(true)" disabled>💾 Save &amp; finish</button>
-                <button class="btn" id="calDiscard" onclick="calStop(false)" disabled>✕ Discard</button>
+                <button class="btn good" id="calStart" data-click="calStart">▶ Start</button>
+                <button class="btn primary" id="calSave" data-click="calStop" ${ACT(true)} disabled>💾 Save &amp; finish</button>
+                <button class="btn" id="calDiscard" data-click="calStop" ${ACT(false)} disabled>✕ Discard</button>
             </div>
             <div class="cal-prev" id="calPrev"></div>
             <label class="check" id="calBothWrap" style="margin-top:10px"><input type="checkbox" id="calBoth"> <span>Use the RX offset for TX as well (simplex hotspots: the same crystal)</span></label>
@@ -890,7 +932,7 @@ async function loadCal() {
                 <span class="dim" id="calSweepEst"></span>
             </div>
             <div class="actions" style="justify-content:center">
-                <button class="btn" id="calSweep" onclick="calSweep()">🔎 Find automatically</button>
+                <button class="btn" id="calSweep" data-click="calSweep">🔎 Find automatically</button>
             </div>
             <div id="calSweepBox" class="hidden">
                 <div class="cal-off" id="calSweepText"></div>
@@ -1020,7 +1062,7 @@ async function calSweep() {
 function calPrevRender() {
     const el = $('calPrev'); if (!el) return;
     const p = (S.admin.calCfg || {}).previous;
-    el.innerHTML = p ? `<button class="btn small" onclick="calPrevious()">↩ ${esc(T('Back to the previous offset'))}</button>
+    el.innerHTML = p ? `<button class="btn small" data-click="calPrevious">↩ ${esc(T('Back to the previous offset'))}</button>
         <span class="dim">RX ${sgn(p.rx)} · TX ${sgn(p.tx)}${p.ts ? ' · ' + esc(new Date(p.ts * 1000).toLocaleString()) : ''}</span>` : '';
 }
 async function calPrevious() {
@@ -1105,16 +1147,16 @@ async function loadFirmware() {
                     ${v.ok ? '' : `<span class="pill bad">${esc(v.error || 'checksum wrong')}</span>`}</span>
             </label>`).join('') || '<div class="dim">No firmware bundled.</div>'}</div>
         ${d.recommended ? '' : `<div class="note warn">⚠️ <span>The board could not be recognised – choose the variant printed on your board. A wrong TCXO value only gives a wrong frequency and can be fixed by writing again.</span></div>`}
-        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="fwGo" onclick="fwFlash()">⚡ Write firmware</button></div>
+        <div class="actions" style="justify-content:flex-start"><button class="btn primary" id="fwGo" data-click="fwFlash">⚡ Write firmware</button></div>
     </div>
     ${fwHowTile(d)}
     <div class="tile" style="margin-top:14px">
         <h3>📁 Own file</h3><div class="subt">A .bin you built yourself (e.g. from the source code). It is checked before anything is written.</div>
         <div class="actions" style="justify-content:flex-start">
             <input type="file" id="fwFile" accept=".bin,application/octet-stream">
-            <label class="check"><input type="checkbox" id="fwUsb" ${d.usb ? 'checked' : ''} onchange="if (this.checked) $('fwBig').checked = false"> <span>USB board with bootloader (image from 0x08002000)</span></label>
-            <label class="check"><input type="checkbox" id="fwBig" onchange="if (this.checked) $('fwUsb').checked = false"> <span>MMDVM repeater board (STM32F4/F7, up to 2 MB)</span></label>
-            <button class="btn" onclick="fwUpload()">⬆️ Check file</button>
+            <label class="check"><input type="checkbox" id="fwUsb" ${d.usb ? 'checked' : ''} data-change="uncheckOther" ${ACT("@this", "fwBig")}> <span>USB board with bootloader (image from 0x08002000)</span></label>
+            <label class="check"><input type="checkbox" id="fwBig" data-change="uncheckOther" ${ACT("@this", "fwUsb")}> <span>MMDVM repeater board (STM32F4/F7, up to 2 MB)</span></label>
+            <button class="btn" data-click="fwUpload">⬆️ Check file</button>
         </div>
         <div id="fwUp">${fwUpInfo(d.upload)}</div>
     </div>`;
@@ -1212,9 +1254,9 @@ function fwStatusRender() {
     const can = how === 'gpio' && FW.gpio && (FW.gpio.access || {}).ok && !busy;
     const ctl = how === 'gpio' ? `<span class="fws-ctl">
         <label class="fws-switch ${b0high ? 'on' : ''}" title="GPIO ${esc((b0 || {}).bcm || '')}"><span class="fws-sw-lbl">BOOT0</span>
-            <label class="switch"><input type="checkbox" id="fwBoot0Sw" ${b0high ? 'checked' : ''} ${can ? '' : 'disabled'} onchange="fwBoot0(this.checked)"><span></span></label>
+            <label class="switch"><input type="checkbox" id="fwBoot0Sw" ${b0high ? 'checked' : ''} ${can ? '' : 'disabled'} data-change="fwBoot0" ${ACT("@checked")}><span></span></label>
             <span class="fws-sw-state">${b0high ? 'high' : 'low'}</span></label>
-        <button class="btn small" ${can ? '' : 'disabled'} onclick="fwReset()">⟲ ${esc(T('Reset (RST)'))}</button></span>` : '';
+        <button class="btn small" ${can ? '' : 'disabled'} data-click="fwReset">⟲ ${esc(T('Reset (RST)'))}</button></span>` : '';
     const warn = how === 'gpio' && b0high && !busy ? `<div class="fws-warn">⚠️ ${esc(T('BOOT0 is high – after a reset the modem starts its bootloader, not the firmware. Set BOOT0 low and press Reset to get the modem back.'))}</div>` : '';
     el.innerHTML = `<div class="fws-row">${up}${md}${gp}${ctl}</div>${warn}`;
 }
@@ -1243,7 +1285,7 @@ function fwUpInfo(u) {
     if (u.error) return `<div class="note warn">⚠️ <span>${esc(u.error)}</span></div>`;
     return `<div class="kv" style="margin-top:10px"><div class="k">File</div><div class="v mono">${esc(u.description || '(no description)')}</div>
         <div class="k">Size</div><div class="v">${Math.round(u.size / 1024)} KB · ${esc(u.format || '')}</div><div class="k">SHA-256</div><div class="v mono">${esc((u.sha256 || '').slice(0, 16))}…</div></div>
-        <div class="actions" style="justify-content:flex-start"><button class="btn primary" onclick="fwFlash('upload')">⚡ Write this file</button></div>`;
+        <div class="actions" style="justify-content:flex-start"><button class="btn primary" data-click="fwFlash" ${ACT("upload")}>⚡ Write this file</button></div>`;
 }
 async function fwUpload() {
     const f = $('fwFile').files[0]; if (!f) { toast('Choose a file first', true); return; }
@@ -1292,9 +1334,9 @@ async function loadUsers() {
         <div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>Role</th><th class="hide-sm">Last login</th><th></th></tr></thead><tbody>
         ${d.users.map(u => `<tr><td><b>${esc(u.username)}</b> ${u.default_pw ? '<span class="pill warn">factory password</span>' : ''} ${u.disabled ? '<span class="pill bad">locked</span>' : ''}<br><span class="dim">${esc(u.display_name)}</span></td>
             <td><span class="pill ${u.role === 'admin' ? 'ok' : ''}">${u.role}</span></td><td class="hide-sm">${u.last_login ? fmtDate(u.last_login) : '–'}</td>
-            <td class="num"><button class="btn small" onclick='editUser(${JSON.stringify(u)})'>Edit</button></td></tr>`).join('')}
+            <td class="num"><button class="btn small" data-click="editUser" ${ACT(u)}>Edit</button></td></tr>`).join('')}
         </tbody></table></div></div>
-        <form class="tile" onsubmit="event.preventDefault(); createUser(this)"><h3>➕ New user</h3>
+        <form class="tile" data-submit="createUser" ${ACT("@this")}><h3>➕ New user</h3>
             <div class="row"><label>Username</label><input type="text" name="username" required></div>
             <div class="row"><label>Name</label><input type="text" name="display_name"></div>
             <div class="row"><label>Password</label><input type="password" name="password" required minlength="8" autocomplete="new-password"></div>
@@ -1306,15 +1348,15 @@ async function createUser(f) {
     catch (e) { toast(e.message, true); }
 }
 function editUser(u) {
-    modal(`<h2>Edit ${esc(u.username)}</h2><form onsubmit="event.preventDefault(); saveUser(${u.id}, this)">
+    modal(`<h2>Edit ${esc(u.username)}</h2><form data-submit="saveUser" ${ACT(u.id, "@this")}>
         <div class="row"><label>Username</label><input type="text" name="username" value="${esc(u.username)}"></div>
         <div class="row"><label>Name</label><input type="text" name="display_name" value="${esc(u.display_name)}"></div>
         <div class="row"><label>Role</label><select name="role"><option value="viewer" ${u.role === 'viewer' ? 'selected' : ''}>Viewer</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></div>
         <div class="row"><label>New password (empty = keep)</label><input type="password" name="password" minlength="8" autocomplete="new-password"></div>
         <label style="display:flex;gap:8px;align-items:center" class="dim"><input type="checkbox" name="disabled" ${u.disabled ? 'checked' : ''}> Locked</label>
         <div class="err" id="uErr"></div>
-        <div class="actions"><button type="button" class="btn danger" onclick="delUser(${u.id}, '${esc(u.username)}')">Delete</button><span style="flex:1"></span>
-        <button type="button" class="btn" onclick="closeModal()">Cancel</button><button class="btn primary">Save</button></div></form>`);
+        <div class="actions"><button type="button" class="btn danger" data-click="delUser" ${ACT(u.id, u.username)}>Delete</button><span style="flex:1"></span>
+        <button type="button" class="btn" data-click="closeModal">Cancel</button><button class="btn primary">Save</button></div></form>`);
 }
 async function saveUser(id, f) {
     const b = { username: f.username.value, display_name: f.display_name.value, role: f.role.value, disabled: f.disabled.checked };
@@ -1340,7 +1382,7 @@ async function loadSystem() {
             <div class="k">Memory</div><div class="v">${fmtBytes(memUsed)} of ${fmtBytes(i.mem_total)}</div>
             <div class="k">SD card</div><div class="v">${fmtBytes(i.disk_total - i.disk_free)} of ${fmtBytes(i.disk_total)}</div>
             <div class="k">Uptime</div><div class="v">${fmtDur(i.uptime, true)}</div></div>
-            <div class="actions"><button class="btn" onclick="power('reboot')">🔄 Reboot</button><button class="btn danger" onclick="power('poweroff')">⏻ Shut down</button></div></div>
+            <div class="actions"><button class="btn" data-click="power" ${ACT("reboot")}>🔄 Reboot</button><button class="btn danger" data-click="power" ${ACT("poweroff")}>⏻ Shut down</button></div></div>
         <div class="tile"><h3>📦 Versions</h3><div class="kv" style="margin-top:10px"><div class="k">Live data</div><div class="v">${d.mqtt ? '<span class="pill ok">connected</span>' : '<span class="pill bad">not connected</span>'}</div>
                 <div class="k">Radio service</div><div class="v mono" style="font-size:12px">${esc(d.legacy ? 'MMDVMHost + DMRGateway (1.x)' : (d.radio && d.radio.version ? 'n8radio ' + d.radio.version : d.versions.n8radio || '–'))}</div>
                 <div class="k">Modem firmware</div><div class="v mono" style="font-size:12px">${esc(((d.radio || {}).modem || {}).description || '–')}</div>
@@ -1353,7 +1395,7 @@ async function loadSystem() {
         <div class="tile"><h3>📘 DMR ID list</h3><div class="subt">Callsigns and names for the dashboard and the radio service (DMRIds.dat).</div>
             <div class="kv"><div class="k">IDs</div><div class="v">${d.idlist.count.toLocaleString(N8Kit.locale())}</div><div class="k">Updated</div><div class="v">${d.idlist.updated ? fmtDate(d.idlist.updated) : 'never'}</div>
             ${d.idlist.error ? `<div class="k">Error</div><div class="v" style="color:#ff8a80;white-space:normal">${esc(d.idlist.error)}</div>` : ''}</div>
-            <div class="actions"><button class="btn" onclick="refreshIds(this)">⟳ Update now</button></div></div>
+            <div class="actions"><button class="btn" data-click="refreshIds" ${ACT("@this")}>⟳ Update now</button></div></div>
         <div class="tile"><h3>🗂️ Talkgroup list</h3><div class="subt">Names from github.com/dhartmann1979/n8schicht, plus your own.</div>
             <div class="kv"><div class="k">Names</div><div class="v">${d.talkgroups.enabled ? d.talkgroups.count.toLocaleString(N8Kit.locale()) : 'off'}${d.talkgroups.own ? ` <span class="dim">+ ${d.talkgroups.own} own</span>` : ''}</div>
             <div class="k">Updated</div><div class="v">${d.talkgroups.updated ? fmtDate(d.talkgroups.updated) : 'copy shipped with N8-Hotspot'}</div>
@@ -1378,8 +1420,8 @@ async function loadLegacy(r) {
         ${d.present.length ? `<div class="term" style="max-height:120px">${esc(d.present.join('\n'))}</div>` : `<div class="note" style="margin-top:6px">✅ <span>Nothing left – the hotspot runs with the radio service only.</span></div>`}
         ${d.legacy ? `<div class="note warn" style="margin-top:10px">⚠️ <span>The update has not switched over to the radio service yet.</span></div>` : !d.radio_ok && d.present.length ? `<div class="note warn" style="margin-top:10px">⚠️ <span>The radio service delivers no live data right now – removing is only possible while it runs.</span></div>` : ''}
         ${d.present.length ? `<div class="actions" style="justify-content:flex-start">
-            <button class="btn" onclick="legacyRun(true, this)">🔍 Show what would be removed</button>
-            <button class="btn danger" onclick="legacyRun(false, this)" ${d.possible ? '' : 'disabled'}>🧹 Remove leftovers</button></div>` : ''}
+            <button class="btn" data-click="legacyRun" ${ACT(true, "@this")}>🔍 Show what would be removed</button>
+            <button class="btn danger" data-click="legacyRun" ${ACT(false, "@this")} ${d.possible ? '' : 'disabled'}>🧹 Remove leftovers</button></div>` : ''}
         ${job.out ? `<div class="term" style="margin-top:10px;max-height:260px">${esc(job.out)}</div>` : ''}`;
 }
 async function legacyRun(dry, btn) {
@@ -1404,7 +1446,7 @@ async function loadLogs() {
         <span class="seg" id="logF"><button data-v="all" class="active">All</button><button data-v="mmdvm">Modem &amp; RF</button><button data-v="gateway">DMR server</button></span></h3>
         <div class="term logview" id="logView"></div>
         <div class="actions" style="justify-content:flex-start"><select id="jSvc" style="width:auto"><option>n8radio</option><option>n8hotspot</option><option>mmdvmhost</option><option>dmrgateway</option></select>
-        <button class="btn" onclick="loadJournal()">Show system journal</button></div>
+        <button class="btn" data-click="loadJournal">Show system journal</button></div>
         <pre class="term hidden" id="jView" style="height:320px"></pre></div>`;
     bindSeg('logF', v => { S.admin.logFilter = v; renderLogs(); });
     renderLogs();
@@ -1441,7 +1483,7 @@ async function loadAudit() {
         calibration_stopped: '🎛️ Calibration end', service: '⚙️ Service', reboot: '🔄 Reboot', poweroff: '⏻ Shutdown', idlist_refresh: '📘 ID list', session_revoked: '🚫 Session', tls_changed: '🔒 HTTPS', wifi_changed: '📶 WLAN' };
     $('admin-audit').innerHTML = `<div class="grid g2">
         <div class="tile"><h3>🔑 Active sessions</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th>User</th><th>IP</th><th class="hide-sm">Since</th><th></th></tr></thead><tbody>
-        ${s.sessions.map(x => `<tr><td>${esc(x.username)}</td><td class="mono">${esc(x.ip)}</td><td class="hide-sm">${fmtDate(x.created_at)}</td><td class="num"><button class="btn small" onclick="revokeS('${x.id}')">End</button></td></tr>`).join('')}
+        ${s.sessions.map(x => `<tr><td>${esc(x.username)}</td><td class="mono">${esc(x.ip)}</td><td class="hide-sm">${fmtDate(x.created_at)}</td><td class="num"><button class="btn small" data-click="revokeS" ${ACT(String(x.id))}>End</button></td></tr>`).join('')}
         </tbody></table></div></div>
         <div class="tile"><h3>📜 Change log</h3><div class="tbl-wrap" style="max-height:520px;overflow:auto"><table class="tbl"><thead><tr><th>Time</th><th>What</th><th>Who</th><th class="hide-sm">Details</th></tr></thead><tbody>
         ${a.entries.map(x => `<tr><td>${fmtDate(x.ts)}</td><td>${lbl[x.action] || esc(x.action)}</td><td>${esc(x.username)}</td><td class="hide-sm dim" style="white-space:normal;max-width:300px">${esc(x.detail)}${x.ip ? ` · ${esc(x.ip)}` : ''}</td></tr>`).join('')}

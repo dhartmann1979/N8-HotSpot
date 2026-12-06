@@ -93,4 +93,4 @@ def test_ticker_comes_through_this_server(client):
     assert d["enabled"] and d["items"][0]["title"] == "Hallo" and seen == ["https://www.auf-der-nachtschicht.de/api/portal/ticker"]
     client.get("/api/n8/ticker")
     assert len(seen) == 1
-    assert "N8Kit.ticker(" in client.get("/").text and "version: '1.7.0'" in client.get("/static/n8-kit.js").text
+    assert "/static/boot.js" in client.get("/").text and "N8Kit.ticker(" in client.get("/static/boot.js").text and "version: '1.7.0'" in client.get("/static/n8-kit.js").text
