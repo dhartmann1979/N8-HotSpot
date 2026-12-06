@@ -69,6 +69,8 @@ async function boot() {
         loadSignal();
         checkUpdateQuiet();
         const h = location.hash.replace('#', '');
+        // 🚀 fresh hotspot: after the own password, the setup assistant asks for the few things the hotspot needs
+        if (info.setup_needed && isAdmin() && !S.me.default_pw && !sessionStorage.getItem('n8hs.setupLater')) setTimeout(openSetup, 400);
         if (h) { const [t, a] = h.split('/'); if (t === 'stats' || t === 'tgs') showTab(t); else if (t === 'admin' && isAdmin()) showTab('admin', a); }
     } catch (e) { console.error(e); setTimeout(boot, 3000); }
 }
@@ -163,6 +165,80 @@ async function saveAccount(f) {
         setTimeout(() => location.reload(), 1200);
     } catch (e) { $('accErr').textContent = e.message; }
 }
+// ---------------------------------------------------------------- 🚀 setup assistant (3.4.1)
+// The image sets itself up without any question; everything the hotspot needs is asked here, in the browser.
+async function openSetup() {
+    let d;
+    try { d = await api('GET', '/api/admin/settings'); } catch (e) { return; }
+    const v = {}; d.sections.forEach(sec => sec.fields.forEach(f => { v[f.key] = f.value; }));
+    const presets = d.modem_presets || {}, masters = d.master_presets || {};
+    const mhz = hz => (Number(hz || 0) / 1e6).toFixed(4);
+    S.setupPresets = presets;
+    modal(`<h2>🚀 ${esc(T('Set up the hotspot'))}</h2>
+        <p class="dim" style="margin:2px 0 12px">${esc(T('Everything else is installed. Enter what your hotspot needs – all of it can be changed later under Admin → Settings.'))}</p>
+        <form id="setupForm" class="setup-form" onsubmit="event.preventDefault(); saveSetup(this)">
+          <fieldset><legend>📻 ${esc(T('Station'))}</legend>
+            <label>${esc(T('Callsign'))}<input name="station.callsign" required pattern="[A-Za-z0-9]{3,8}" autocapitalize="characters" placeholder="DL1ABC" value="${esc(String(v['station.callsign']).toUpperCase() === 'N0CALL' ? '' : v['station.callsign'])}"></label>
+            <label>${esc(T('DMR ID'))}<input name="station.dmr_id" required inputmode="numeric" pattern="[0-9]{7}" placeholder="2621234" value="${esc(String(v['station.dmr_id']) === '1234567' ? '' : v['station.dmr_id'])}"></label>
+            <label>${esc(T('Hotspot suffix'))}<input name="station.suffix" inputmode="numeric" pattern="([0-9]{2})?" value="${esc(v['station.suffix'] || '')}"></label>
+            <label>${esc(T('Location'))}<input name="station.location" placeholder="${esc(T('City or locator, shown to the server'))}" value="${esc(v['station.location'] || '')}"></label>
+          </fieldset>
+          <fieldset><legend>📡 ${esc(T('Modem'))}</legend>
+            <label class="wide">${esc(T('Modem board'))}<select name="modem.preset" onchange="setupPreset(this)">${Object.entries(presets).map(([k, p]) => `<option value="${esc(k)}"${k === v['modem.preset'] ? ' selected' : ''}>${esc(T(p.label))}</option>`).join('')}</select></label>
+            <label>${esc(T('Serial port'))}<span class="setup-port"><input name="modem.port" value="${esc(v['modem.port'] || '')}"><button type="button" class="btn" onclick="setupScan(this)">🔍 ${esc(T('Find'))}</button></span></label>
+            <label>${esc(T('RX frequency (MHz)'))}<input name="modem.rx_freq" required inputmode="decimal" value="${mhz(v['modem.rx_freq'])}"></label>
+            <label>${esc(T('TX frequency (MHz)'))}<input name="modem.tx_freq" required inputmode="decimal" value="${mhz(v['modem.tx_freq'])}"></label>
+            <label class="chk"><input type="checkbox" name="modem.duplex"${v['modem.duplex'] ? ' checked' : ''}> ${esc(T('Duplex (two time slots)'))}</label>
+            <div class="setup-msg dim" id="setupScanMsg"></div>
+          </fieldset>
+          <fieldset><legend>🌐 ${esc(T('DMR network'))}</legend>
+            <label>${esc(T('Server'))}<select name="network.preset">${Object.entries(masters).map(([k, p]) => `<option value="${esc(k)}"${k === v['network.preset'] ? ' selected' : ''}>${esc(T(p.label))}</option>`).join('')}</select></label>
+            <label>${esc(T('Password'))}<input name="network.password" type="password" autocomplete="new-password" placeholder="${esc(v['network.password'] ? T('unchanged') : '')}"></label>
+            <div class="setup-msg dim">${esc(T('At the N8schicht: your FreeRadioID.net password (full access) or the guest password'))}</div>
+          </fieldset>
+          <div class="err" id="setupErr" style="color:var(--bad,#ff453a);min-height:1.2em"></div>
+          <div class="actions"><button type="button" class="btn" onclick="sessionStorage.setItem('n8hs.setupLater','1'); closeModal()">${esc(T('Later'))}</button>
+            <button class="btn primary" id="setupGo">${esc(T('Save and start'))}</button></div>
+        </form>`, true);
+    $('ov').querySelector('.modal').classList.add('wide');
+}
+function setupPreset(sel) {
+    const f = sel.form, q = (S.setupPresets || {})[sel.value];
+    if (!q || sel.value === 'custom') return;
+    if (q.port) f['modem.port'].value = q.port;
+    f['modem.duplex'].checked = !!q.duplex;
+}
+async function setupScan(btn) {
+    const f = btn.form, msg = $('setupScanMsg');
+    btn.disabled = true; msg.textContent = '⏳ ' + T('Scanning …');
+    try {
+        const d = await api('POST', '/api/admin/serial/scan', { stop_mmdvmhost: true });
+        const m = d.ports.find(p => p.modem);
+        if (m) { f['modem.port'].value = m.port; msg.textContent = '✓ ' + T('Modem found on') + ' ' + m.port + ' – ' + (m.modem.description || ''); }
+        else msg.textContent = T('No modem answered. Is the board plugged in? On a GPIO hat: reboot once after the installation.');
+    } catch (e) { msg.textContent = e.message; }
+    btn.disabled = false;
+}
+async function saveSetup(f) {
+    const err = $('setupErr'), go = $('setupGo');
+    err.textContent = '';
+    const changes = {};
+    for (const k of ['station.callsign', 'station.dmr_id', 'station.suffix', 'station.location', 'modem.preset', 'modem.port', 'modem.rx_freq', 'modem.tx_freq', 'network.preset']) changes[k] = f[k].value.trim();
+    changes['station.callsign'] = changes['station.callsign'].toUpperCase();
+    changes['modem.duplex'] = f['modem.duplex'].checked;
+    changes['dmr.slot1'] = f['modem.duplex'].checked;
+    if (!changes['modem.duplex']) changes['modem.tx_freq'] = changes['modem.rx_freq'];
+    if (f['network.password'].value) changes['network.password'] = f['network.password'].value;
+    go.disabled = true;
+    try {
+        await api('POST', '/api/admin/settings', { changes });
+        try { await api('POST', '/api/admin/apply', {}); setRestart(false); } catch (e) { /* the banner offers it again */ }
+        closeModal(); toast(T('Hotspot set up – the radio service runs with your settings'));
+        S.info = await api('GET', '/api/info'); renderAll();
+    } catch (e) { err.textContent = e.message; }
+    go.disabled = false;
+}
+
 function confirmBox(text, okLabel, cls) {
     return new Promise(res => {
         modal(`<h2>${esc(text.title)}</h2><p class="dim">${text.body}</p>

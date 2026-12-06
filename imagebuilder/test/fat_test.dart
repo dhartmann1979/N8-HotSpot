@@ -108,7 +108,8 @@ BuildConfig cfg() => BuildConfig()
   ..password = 'sicher123'
   ..callsign = 'dl1abc'
   ..dmrId = '2621234'
-  ..freq = '438,8';
+  ..freq = '438,8'
+  ..hotspot = true;
 
 const template = '#!/bin/bash\necho install\n';
 
@@ -152,7 +153,12 @@ void main() {
     final j = jsonDecode(utf8.decode(base64.decode(b64)));
     expect(j['settings']['station.dmr_id'], '2621234');
     expect(s, contains('echo install'));
-    expect(customScript(template, cfg()..hotspot = false), isNot(contains('base64')));
+    // ohne Hotspot-Daten: nur das Modem, Rufzeichen & Co. fragt der Assistent im Browser
+    final s2 = customScript(template, cfg()..hotspot = false);
+    final j2 = jsonDecode(utf8.decode(base64.decode(RegExp(r"echo '([A-Za-z0-9+/=]+)' \| base64 -d").firstMatch(s2)!.group(1)!)));
+    expect(j2['settings']['modem.preset'], 'hs_hat');
+    expect((j2['settings'] as Map).containsKey('station.callsign'), isFalse);
+    expect(BuildConfig().hotspot, isFalse, reason: 'Standard: alles im Browser einrichten');
   });
 
   test('Eingaben prüfen', () {

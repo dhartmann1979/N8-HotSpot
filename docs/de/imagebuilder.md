@@ -158,12 +158,13 @@ den richtigen Port. Mit einem USB-Modem geht es ohne Bastelei.
 - **SSH-Passwort** für `root` und `dietpi` (leer = `dietpi`). Das Login der Weboberfläche ist davon getrennt: `n8schicht` / `n8schicht`.
 - **Zeitzone** und **Sprache/Tastatur**.
 
-### 4. Hotspot gleich einrichten (optional)
+### 4. Hotspot-Daten (optional – normalerweise aus)
 
 <p align="center"><img src="../images/imagebuilder/04-hotspot.png" alt="Schritt 4: Hotspot" width="90%"></p>
 
-Rufzeichen, DMR-ID, Suffix, Frequenz und Passwort für **dmr.die-n8schicht.de** (FreeRadioID, leer = Gastzugang).
-Mit diesen Angaben funkt der Hotspot nach dem ersten Start sofort. Das DMR-Passwort steht nur im Image, wird beim ersten
+Ab 3.4.1 ist der Schalter **aus**: Rufzeichen, DMR-ID, Modem, Frequenz und Server-Passwort fragt nach dem ersten Start der
+**Einrichtungs-Assistent im Browser** ab (siehe unten). Wer mag, schaltet ihn ein und trägt die Daten schon hier ein – dann
+funkt der Hotspot nach dem ersten Start sofort. Das gewählte Modem (Schritt 2) kommt in jedem Fall ins Image. Das DMR-Passwort steht nur im Image, wird beim ersten
 Start übernommen und danach von der Karte gelöscht – die App selbst speichert keine Passwörter.
 
 ### 5. Image bauen
@@ -234,7 +235,17 @@ Karte ins Board, Modem aufstecken oder anschließen, Strom an. Der erste Start r
 | 7/7 Abschluss | Hinweis auf dem Login-Bildschirm, **ein Neustart** (wartet, bis DietPi fertig ist) |
 
 Danach geht es **im Browser** weiter: **http://n8-hotspot.local** – das Anmeldefenster zeigt den Werks-Login
-**n8schicht / n8schicht** (ein Klick trägt ihn ein), dann eigenes Passwort setzen.
+**n8schicht / n8schicht** (ein Klick trägt ihn ein), dann eigenes Passwort setzen. Bis dahin gab es **keine einzige Frage** –
+weder am Pi noch per SSH.
+
+### Einrichtungs-Assistent im Browser (ab 3.4.1)
+
+<p align="center"><img src="../images/einrichtung-assistent.png" alt="Einrichtungs-Assistent" width="60%"></p>
+
+Nach dem eigenen Passwort öffnet sich **🚀 Hotspot einrichten**: Rufzeichen, DMR-ID, Endung und Standort, Modem-Board und
+Port (**🔍 Suchen** findet das Modem), RX/TX-Frequenz, DMR-Server und Passwort. **Speichern und starten** übernimmt alles und
+startet den Funkdienst – fertig. Alles Weitere (Kalibrierung, Firmware, WLAN, Aussehen …) steht unter **Admin**. Mit **Später**
+lässt sich der Assistent für diese Sitzung schließen; er kommt wieder, bis Rufzeichen und DMR-ID eingetragen sind.
 
 Wer einen Bildschirm am Pi hat, sieht auf dem Login-Bildschirm der Konsole den Stand der Einrichtung, die Adresse der
 Weboberfläche und den Werks-Login; nach einem SSH-Login steht dasselbe oben.

@@ -63,3 +63,22 @@ def test_api_info_shows_factory_login_until_changed(tmp_path, monkeypatch):
         c.post("/api/auth/login", json={"username": "n8schicht", "password": "n8schicht"}, headers=H)
         c.post("/api/auth/password", json={"old": "n8schicht", "new": "ein-eigenes-pw-1"}, headers=H)
         assert c.get("/api/info").json()["factory_login"] is False
+
+
+def test_setup_assistant_until_station_is_set(tmp_path, monkeypatch):
+    """3.4.1: a fresh hotspot asks in the browser for callsign & co. – /api/info.setup_needed for the admin."""
+    monkeypatch.setenv("N8HS_DATA", str(tmp_path))
+    monkeypatch.delenv("N8HS_DEMO", raising=False)
+    import importlib
+    import n8hotspot.app as appmod
+    appmod = importlib.reload(appmod)
+    with TestClient(appmod.app) as c:
+        assert not c.get("/api/info").json().get("setup_needed")          # nobody logged in: nothing revealed
+        c.post("/api/auth/login", json={"username": "n8schicht", "password": "n8schicht"}, headers=H)
+        c.post("/api/auth/password", json={"old": "n8schicht", "new": "ein-eigenes-pw-1"}, headers=H)
+        c.post("/api/auth/login", json={"username": "n8schicht", "password": "ein-eigenes-pw-1"}, headers=H)
+        assert c.get("/api/info").json()["setup_needed"] is True
+        r = c.post("/api/admin/settings", headers=H, json={"changes": {
+            "station.callsign": "DL1ABC", "station.dmr_id": "2621234", "modem.rx_freq": "438.8000", "modem.tx_freq": "438.8000"}})
+        assert r.status_code == 200, r.text
+        assert c.get("/api/info").json()["setup_needed"] is False

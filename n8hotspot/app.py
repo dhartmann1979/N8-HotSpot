@@ -557,7 +557,14 @@ async def api_info(request: Request):
         return {"title": info["title"], "public": False, "user": None, "login_required": True, "factory_login": factory,
                 **ui_public(n8feed.is_local(ip_of(request)))}
     return {**info, "user": u, "default_login": bool(u and u.get("default_pw")), "factory_login": factory,
+            "setup_needed": bool(u and u["role"] == "admin" and setup_needed()),
             **ui_public(n8feed.is_local(ip_of(request)))}
+
+
+def setup_needed() -> bool:
+    """🚀 Fresh hotspot: callsign and DMR ID are still the defaults → the web interface opens the setup assistant."""
+    s = ctx.settings.all()
+    return str(s["station.callsign"]).upper() == "N0CALL" or int(s["station.dmr_id"]) == 1234567
 
 
 def factory_login_active() -> bool:

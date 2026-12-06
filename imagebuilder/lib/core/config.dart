@@ -18,7 +18,8 @@ class BuildConfig {
   String locale = 'de_DE.UTF-8';
   String keyboard = 'de';
 
-  bool hotspot = true;
+  /// Hotspot-Daten schon ins Image schreiben? Standard (ab 3.4.1): nein – alles im Browser einrichten.
+  bool hotspot = false;
   String callsign = '';
   String dmrId = '';
   String suffix = '01';
@@ -149,22 +150,26 @@ String patchCmdline(String t) =>
 /// n8hotspot-setup.json für `python -m n8hotspot apply-setup`.
 Map<String, dynamic> setupJson(BuildConfig c) {
   final m = c.modemInfo, b = c.boardInfo;
-  final f = double.parse(c.freq.replaceAll(',', '.')).toStringAsFixed(4);
-  return {
-    'settings': {
+  // Modem (Board und Port) immer – das weiß die App schon; Rufzeichen, DMR-ID, Frequenz und Passwort nur, wenn sie
+  // im Image-Builder eingegeben wurden. Sonst fragt der Einrichtungs-Assistent im Browser danach.
+  final s = <String, dynamic>{
+    'modem.preset': m.preset,
+    'modem.port': m.portFor(b),
+    'modem.duplex': m.duplex,
+    'dmr.slot1': m.duplex,
+  };
+  if (c.hotspot) {
+    final f = double.parse(c.freq.replaceAll(',', '.')).toStringAsFixed(4);
+    s.addAll({
       'station.callsign': c.callsign.toUpperCase(),
       'station.dmr_id': c.dmrId,
       'station.suffix': c.suffix,
-      'modem.preset': m.preset,
-      'modem.port': m.portFor(b),
-      'modem.duplex': m.duplex,
-      'dmr.slot1': m.duplex,
       'modem.rx_freq': f,
       'modem.tx_freq': f,
       'network.password': c.netPassword.isEmpty ? 'passw0rd' : c.netPassword,
-    },
-    'refresh_ids': true,
-  };
+    });
+  }
+  return {'settings': s, 'refresh_ids': c.hotspot};
 }
 
 /// Automation_Custom_Script.sh: vorne die Hotspot-Einstellungen (base64, landen
@@ -172,13 +177,11 @@ Map<String, dynamic> setupJson(BuildConfig c) {
 /// dahinter das Installationsskript aus image/Automation_Custom_Script.sh.
 String customScript(String template, BuildConfig c) {
   final head = StringBuffer('#!/bin/bash\n# N8 Image-Builder: Board ${c.board}, Modem ${c.modem}\n');
-  if (c.hotspot) {
-    final b64 = base64.encode(utf8.encode(jsonEncode(setupJson(c))));
-    head
-      ..writeln('umask 077')
-      ..writeln("echo '$b64' | base64 -d > /boot/n8hotspot-setup.json")
-      ..writeln('umask 022');
-  }
+  final b64 = base64.encode(utf8.encode(jsonEncode(setupJson(c))));
+  head
+    ..writeln('umask 077')
+    ..writeln("echo '$b64' | base64 -d > /boot/n8hotspot-setup.json")
+    ..writeln('umask 022');
   final body = template.startsWith('#!') ? template.substring(template.indexOf('\n') + 1) : template;
   return '$head$body';
 }

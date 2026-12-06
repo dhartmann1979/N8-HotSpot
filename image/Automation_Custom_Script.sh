@@ -21,6 +21,7 @@ ST=/var/lib/n8hotspot-firstboot
 DEST=/opt/n8hotspot
 REPO=https://github.com/dhartmann1979/N8-HotSpot
 exec >>"$LOG" 2>&1
+export DEBIAN_FRONTEND=noninteractive
 [ -f "$ST/done" ] && exit 0
 mkdir -p "$ST"
 echo "=== N8-Hotspot Ersteinrichtung (Starter): $(date) ==="

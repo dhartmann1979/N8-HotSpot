@@ -424,15 +424,15 @@ class _HotspotPageState extends State<HotspotPage> {
           },
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionTitle('Hotspot gleich mit einrichten?',
-          sub: 'Mit diesen Angaben funkt der Hotspot nach dem ersten Start sofort auf dmr.die-n8schicht.de. '
-              'Ohne sie richtest du ihn danach im Browser ein.'),
+      const SectionTitle('Hotspot-Daten (optional)',
+          sub: 'Normalerweise nicht nötig: Nach dem ersten Start fragt der Einrichtungs-Assistent im Browser nach Rufzeichen, '
+              'DMR-ID, Modem und Frequenz. Wer mag, schreibt sie schon hier ins Image – dann funkt der Hotspot sofort.'),
       Glass(
         child: Row(children: [
           const Icon(Icons.cell_tower, color: N8.accent),
           const SizedBox(width: 12),
           const Expanded(
-              child: Text('Rufzeichen, DMR-ID und Frequenz ins Image schreiben',
+              child: Text('Rufzeichen, DMR-ID und Frequenz schon ins Image schreiben (sonst im Browser)',
                   style: TextStyle(fontWeight: FontWeight.w600))),
           Switch(
               value: c.hotspot,

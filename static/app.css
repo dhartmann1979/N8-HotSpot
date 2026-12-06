@@ -585,3 +585,14 @@ details.perm-ok summary { cursor: pointer; font-size: 13px; color: var(--muted, 
 @keyframes wfspin { to { transform: rotate(360deg); } }
 html[data-theme-mode=light] .wf-bars i { background: rgba(0, 0, 0, 0.15); }
 .wf-tile .switch { display: inline-block; vertical-align: middle; }
+
+/* 3.4.1: setup assistant on a fresh hotspot */
+.setup-form fieldset { border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 10px 14px 12px; margin: 0 0 12px;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px 14px; }
+.setup-form legend { padding: 0 6px; font-weight: 700; }
+.setup-form label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.setup-form label.wide, .setup-form .setup-msg { grid-column: 1 / -1; }
+.setup-form label.chk { flex-direction: row; align-items: center; gap: 8px; }
+.setup-form .setup-port { display: flex; gap: 6px; }
+.setup-form .setup-port input { flex: 1; min-width: 0; }
+.setup-form .setup-msg { font-size: 12.5px; }

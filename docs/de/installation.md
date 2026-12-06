@@ -64,7 +64,7 @@ Ergebnis: `build/N8-Hotspot-DietPi-<datum>.img.xz` mit Prüfsumme.
 1. Mit dem **N8 Image-Builder** (Schritt 6 „SD-Karte schreiben“), dem **Raspberry Pi Imager** („Eigenes Image verwenden“, *keine* OS-Anpassungen) oder **balenaEtcher** auf die microSD schreiben.
 2. Modem aufstecken, Karte in den Pi, Strom an.
 3. **10–20 Minuten warten – ohne SSH, ohne Handarbeit.** DietPi richtet sich ein, dann holt der Pi den neuesten Stand von GitHub, installiert den Hotspot, richtet Rechte, sudo-Freigaben und Keep-Alive ein, prüft die Weboberfläche und startet einmal neu ([Ablauf](imagebuilder.md#erster-start--ganz-ohne-ssh-ab-330)). Klappt etwas nicht (z. B. kein Netz), geht es beim nächsten Start automatisch weiter. Den Stand zeigt der Login-Bildschirm am Pi; per SSH: `/var/log/n8hotspot-firstboot.log`.
-4. Im Browser **http://n8-hotspot.local** öffnen und mit dem Werks-Login **n8schicht / n8schicht** anmelden (steht auch im Anmeldefenster). Klappt `.local` nicht, findest du die IP im Router oder auf dem Login-Bildschirm am Pi.
+4. Im Browser **http://n8-hotspot.local** öffnen und mit dem Werks-Login **n8schicht / n8schicht** anmelden (steht auch im Anmeldefenster), eigenes Passwort setzen. Danach fragt der **Einrichtungs-Assistent** nach Rufzeichen, DMR-ID, Modem, Frequenz und Server – alle Einstellungen passieren im Browser. Klappt `.local` nicht, findest du die IP im Router oder auf dem Login-Bildschirm am Pi.
 
 ## Variante B: geführte Einrichtung auf einem vorhandenen System
 

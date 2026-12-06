@@ -4,6 +4,33 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.4.1] – 2026-12-06
+
+### 🚀 Vom ersten Einschalten bis zur Weboberfläche ohne eine einzige Frage – eingestellt wird im Browser
+
+**Was neu ist**
+- **Einrichtungs-Assistent im Browser:** Auf einem frischen Hotspot öffnet sich nach dem eigenen Passwort **🚀 Hotspot
+  einrichten** – Rufzeichen, DMR-ID, Endung, Standort, Modem-Board und Port (**🔍 Suchen** findet das Modem), RX/TX-Frequenz,
+  DMR-Server und Passwort. **Speichern und starten** übernimmt alles und startet den Funkdienst. Er erscheint, bis Rufzeichen
+  und DMR-ID eingetragen sind; **Später** schließt ihn für die Sitzung. In allen 9 Sprachen.
+- **Image-Builder:** Die Hotspot-Daten im Image sind jetzt **optional und standardmäßig aus** – eingestellt wird im Browser.
+  Das gewählte Modem (Board und Port) kommt trotzdem ins Image, damit der Assistent es schon vorausgefüllt zeigt.
+- **Keine Rückfragen bei der Installation:** apt übernimmt bei geänderten Konfigurationsdateien still die vorhandene Fassung
+  (`--force-confdef`/`--force-confold`), auch der Starter des ersten Starts läuft mit `DEBIAN_FRONTEND=noninteractive`.
+
+**Der Ablauf jetzt**
+1. Image-Builder: Board, Modem, WLAN → Image bauen → auf SD-Karte schreiben.
+2. Karte in den Pi, Strom an. DietPi und N8-Hotspot richten sich ohne jede Eingabe ein, ein Neustart (10–20 Minuten).
+3. Browser: **http://n8-hotspot.local** → Login **n8schicht / n8schicht** → eigenes Passwort → Einrichtungs-Assistent → fertig.
+
+<p align="center"><img src="docs/images/einrichtung-assistent.png" alt="Einrichtungs-Assistent" width="55%"></p>
+
+**Technik**
+- `/api/info` meldet dem Admin `setup_needed`, solange Rufzeichen `N0CALL` oder DMR-ID `1234567` (Werte ab Werk) gelten;
+  `static/app.js` `openSetup()` nutzt die vorhandenen Endpunkte `/api/admin/settings`, `/api/admin/serial/scan` und `/api/admin/apply`.
+- `setupJson()` im Image-Builder schreibt das Modem immer, Station/Frequenz/Passwort nur bei eingeschaltetem Schalter.
+- Tests: `tests/test_firstboot.py` (Assistent bis zur Station), `imagebuilder/test/fat_test.dart` (Modem ohne Stationsdaten).
+
 ## [3.4.0] – 2026-12-05
 
 ### 📶 WLAN im Browser einrichten – der WLAN-Manager aus dem N8 Gateway
