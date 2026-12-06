@@ -42,6 +42,17 @@ def imagebuilder_block(version):
         logo = f"&logo={logo}&logoColor=white" if logo else ""
         return (f'<a href="{dl}/{name}"><img alt="{label} herunterladen" '
                 f'src="https://img.shields.io/badge/{label.replace(" ", "%20")}-herunterladen-{color}?style=for-the-badge{logo}"></a>')
+    # Weitere Pakete als Textlinks (gehen auch, wenn die Knopf-Bilder nicht laden)
+    more = []
+    if vtuple(version) >= vtuple("3.1.0"):
+        more += [f'<a href="{dl}/n8-hotspot-imagebuilder_{version}-1_amd64.deb">DEB</a>',
+                 f'<a href="{dl}/n8-hotspot-imagebuilder-{version}-1.x86_64.rpm">RPM</a>',
+                 f'<a href="{dl}/n8-hotspot-imagebuilder-{version}-1-x86_64.pkg.tar.zst">Arch</a>']
+    if vtuple(version) >= vtuple("3.2.0"):
+        more += [f'<a href="{dl}/N8-Image-Builder-Linux-arm64.tar.gz">Linux ARM64</a>',
+                 f'<a href="{dl}/n8-hotspot-imagebuilder_{version}-1_arm64.deb">DEB ARM64</a>',
+                 f'<a href="{dl}/N8-Image-Builder-Windows-arm64.zip">Windows ARM64</a>']
+    more = f'<p align="center">Weitere Pakete: {" · ".join(more)}</p>\n\n' if more else ""
     return f"""<p align="center"><a href="{REPO}/blob/main/docs/de/imagebuilder.md"><img src="{RAW}/docs/images/imagebuilder/logo.png" alt="N8 Image-Builder" width="560"></a></p>
 
 <h3 align="center">💿 N8 Image-Builder {version} – fertiges Hotspot-Image mit wenigen Klicks</h3>
@@ -54,7 +65,7 @@ def imagebuilder_block(version):
 {btn("Linux", "30d158", "linux", "N8-Image-Builder-Linux-x64.tar.gz")}
 </p>
 
-<p align="center"><a href="{REPO}/blob/main/docs/de/imagebuilder.md">📖 Anleitung mit Bildern</a> · <a href="{dl}/N8-Image-Builder-SHA256SUMS.txt">Prüfsummen</a></p>
+{more}<p align="center"><a href="{REPO}/blob/main/docs/de/imagebuilder.md">📖 Anleitung mit Bildern</a> · <a href="{dl}/N8-Image-Builder-SHA256SUMS.txt">Prüfsummen</a></p>
 
 ---
 
