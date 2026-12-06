@@ -26,6 +26,16 @@ class BuildConfig {
   String freq = '438.8000';
   String netPassword = '';
 
+  /// 📶 Betriebsart (ab 3.6.0): 'afu' (Amateurfunk, alles was die Hardware kann) oder 'pmr446'
+  /// (nur DMR446-Kanäle 1–16, Simplex, höchstens 500 mW) – gleiche Regeln wie n8hotspot/bandplan.py.
+  String band = 'afu';
+  int pmrChannel = 1;
+
+  /// 📟 CPS-Profil (.n8cps aus der Weboberfläche: Admin → CPS & Funkbetrieb) – landet im Image und wird beim
+  /// ersten Start übernommen; die Eingaben oben gehen danach vor.
+  String cpsPath = '';
+  Map<String, dynamic>? cps;
+
   /// Eigene Image-Datei (.img oder .img.xz) statt Download.
   String localImage = '';
   String outDir = '';
@@ -49,6 +59,9 @@ class BuildConfig {
         'dmrId': dmrId,
         'suffix': suffix,
         'freq': freq,
+        'band': band,
+        'pmrChannel': pmrChannel,
+        'cpsPath': cpsPath,
         'outDir': outDir,
       };
 
@@ -69,6 +82,11 @@ class BuildConfig {
     dmrId = s('dmrId', dmrId);
     suffix = s('suffix', suffix);
     freq = s('freq', freq);
+    band = bands.containsKey(j['band']) ? j['band'] as String : band;
+    pmrChannel = (j['pmrChannel'] is int && (j['pmrChannel'] as int) >= 1 && (j['pmrChannel'] as int) <= 16)
+        ? j['pmrChannel'] as int
+        : pmrChannel;
+    cpsPath = s('cpsPath', cpsPath);
     outDir = s('outDir', outDir);
   }
 
@@ -84,17 +102,73 @@ class BuildConfig {
     if (!RegExp(r'^[A-Z]{2}$').hasMatch(wifiCountry)) e.add('WLAN-Land: zwei Buchstaben, z. B. DE.');
     if (password.isNotEmpty && password.length < 6) e.add('SSH-Passwort: mindestens 6 Zeichen.');
     if (password.contains('\n') || password.contains("'")) e.add('SSH-Passwort: keine Zeilenumbrüche oder Apostrophe.');
+    final pmr = (hotspot && band == 'pmr446') || cpsBand == 'pmr446';
+    if (pmr && !adf7021Presets.contains(modemInfo.preset)) {
+      e.add('PMR446 nur mit einem Hotspot-Board (MMDVM_HS/ZUMspot): ein Repeater-Board sendet über ein externes '
+          'Funkgerät, dessen Leistung der Hotspot nicht begrenzen kann.');
+    }
+    if (pmr && modemInfo.duplex) e.add('PMR446 ist nur Simplex – bitte ein Simplex-Modem wählen.');
     if (hotspot) {
       if (!RegExp(r'^[A-Z0-9]{3,8}$').hasMatch(callsign.toUpperCase())) e.add('Rufzeichen: 3 bis 8 Buchstaben/Ziffern.');
       if (!RegExp(r'^\d{7}$').hasMatch(dmrId)) e.add('DMR-ID: genau 7 Ziffern.');
       if (!RegExp(r'^\d{2}$').hasMatch(suffix)) e.add('Hotspot-Suffix: zwei Ziffern, z. B. 01.');
       final f = double.tryParse(freq.replaceAll(',', '.'));
-      if (f == null || f < 100 || f > 1000) e.add('Frequenz in MHz, z. B. 438.8000.');
+      if (band == 'afu') {
+        if (f == null || f < 100 || f > 1000) {
+          e.add('Frequenz in MHz, z. B. 438.8000.');
+        } else if (f >= 446.0 && f <= 446.2) {
+          e.add('Frequenz 446,0–446,2 MHz ist PMR446 – dafür die Betriebsart PMR446 (mit ihren Grenzen) wählen.');
+        } else if (adf7021Presets.contains(modemInfo.preset)) {
+          final r = hardwareReason((f * 1000000).round());
+          if (r.isNotEmpty) e.add(r);
+        }
+      }
     }
     return e;
   }
 
+  /// Betriebsart im geladenen CPS-Profil ('' = keins geladen).
+  String get cpsBand => cps == null ? '' : ((cps!['settings'] as Map?)?['band.mode'] as String? ?? cps!['band_mode'] as String? ?? 'afu');
+
+  int get pmrHz => pmrChannelHz(pmrChannel);
+
   String get sshPassword => password.isEmpty ? 'dietpi' : password;
+}
+
+// ── 📶 Betriebsart: dieselben Regeln wie n8hotspot/bandplan.py ────────────────
+const bands = {'afu': 'Amateurfunk (AFU)', 'pmr446': 'PMR446 (Jedermannfunk, DMR446)'};
+const adf7021Presets = {'hs_hat', 'hs_dual', 'hs_usb'};
+int pmrChannelHz(int ch) => 446006250 + (ch - 1) * 12500;
+
+/// Was die Firmware N8-DMR-Modem verweigert ('' = in Ordnung) – firmware/N8-DMR-Modem/IO.h.
+String hardwareReason(int hz) {
+  final m = (hz / 1e6).toStringAsFixed(4);
+  if ((hz >= 145800000 && hz <= 146000000) || (hz >= 435000000 && hz <= 438000000)) {
+    return '$m MHz liegt in einem Satelliten-Bereich – die Modem-Firmware verweigert sie.';
+  }
+  const ok = [[144000000, 148000000], [219000000, 225000000], [420000000, 475000000], [842000000, 950000000]];
+  if (!ok.any((b) => hz >= b[0] && hz < b[1])) {
+    return '$m MHz liegt außerhalb der Bänder, die das Modem kann (144–148, 219–225, 420–475, 842–950 MHz).';
+  }
+  return '';
+}
+
+/// .n8cps-Datei prüfen; wirft FormatException mit deutschem Text.
+Map<String, dynamic> readCps(String text) {
+  final Object? j;
+  try {
+    j = jsonDecode(text);
+  } on FormatException {
+    throw const FormatException('Das ist kein CPS-Profil (kein JSON).');
+  }
+  if (j is! Map<String, dynamic> || j['format'] != 'n8-cps') {
+    throw const FormatException('Das ist kein CPS-Profil von N8-HotSpot (.n8cps).');
+  }
+  if ((j['version'] is int ? j['version'] as int : 0) > 1) {
+    throw const FormatException('Das Profil stammt von einem neueren N8-HotSpot – bitte die App aktualisieren.');
+  }
+  if (j['settings'] is! Map) throw const FormatException('Das Profil enthält keine Einstellungen.');
+  return j;
 }
 
 /// KEY=VALUE in dietpi.txt setzen oder anhängen.
@@ -159,17 +233,22 @@ Map<String, dynamic> setupJson(BuildConfig c) {
     'dmr.slot1': m.duplex,
   };
   if (c.hotspot) {
-    final f = double.parse(c.freq.replaceAll(',', '.')).toStringAsFixed(4);
+    final pmr = c.band == 'pmr446';
+    final f = pmr ? (c.pmrHz / 1e6).toStringAsFixed(5) : double.parse(c.freq.replaceAll(',', '.')).toStringAsFixed(4);
     s.addAll({
       'station.callsign': c.callsign.toUpperCase(),
       'station.dmr_id': c.dmrId,
       'station.suffix': c.suffix,
+      'band.mode': c.band,
       'modem.rx_freq': f,
       'modem.tx_freq': f,
       'network.password': c.netPassword.isEmpty ? 'passw0rd' : c.netPassword,
+      if (pmr) 'modem.duplex': false,
+      if (pmr) 'dmr.slot1': false,
+      if (pmr) 'station.power': 0,
     });
   }
-  return {'settings': s, 'refresh_ids': c.hotspot};
+  return {'settings': s, 'refresh_ids': c.hotspot, if (c.cps != null) 'cps': c.cps};
 }
 
 /// Automation_Custom_Script.sh: vorne die Hotspot-Einstellungen (base64, landen

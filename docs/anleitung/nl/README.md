@@ -20,6 +20,7 @@ De N8 Hotspot maakt van een Raspberry Pi met modem-hat een DMR-hotspot: eigen ra
 10. [Het live-dashboard](#10-het-live-dashboard)
 11. [HTTPS inschakelen](#11-https-inschakelen)
 12. [Wifi instellen](#12-wifi-instellen)
+13. [Zendamateur of PMR446 en CPS-profielen](#13-zendamateur-of-pmr446-en-cps-profielen)
 
 ## 1. Installeren
 
@@ -100,6 +101,14 @@ Onder **🌐 Netwerk, poorten en domeinen → 🔒 HTTPS** ① zie je of de vers
 <p align="center"><img src="../img/nl/wifi.webp" alt="Wifi instellen" width="100%"></p>
 
 Onder **🌐 Netwerk, poorten en domeinen → 📶 Wifi** ① zie je bovenaan met welk netwerk de hotspot nu verbonden is ⑥. **🔍 Netwerken zoeken** ② toont alle netwerken binnen bereik met signaal, kanaal en versleuteling. Klik bij je netwerk op **📶 Verbinden** ③, vul het wachtwoord in ④ en bevestig met **📶 Verbinden** ⑤. De hotspot slaat het netwerk op, verbindt en controleert de verbinding – lukt het niet (bijv. verkeerd wachtwoord), dan herstelt hij na uiterlijk ongeveer 1½ minuut zelf de oude instelling. Verderop orden je de **wifi-profielen** (het bovenste binnen bereik wint), stel je een **vast IP-adres** of de **landcode** in.
+
+## 13. Zendamateur of PMR446 en CPS-profielen
+
+<p align="center"><img src="../img/en/cps.webp" alt="Zendamateur of PMR446 en CPS-profielen" width="100%"></p>
+
+Onder **📟 CPS & werkwijze** kiest u de werkwijze: **🎙️ Zendamateur** ① – alles wat de hardware kan – of **📻 PMR446** ② – alleen de 16 DMR446-kanalen, simplex, hoogstens 500 mW. Freenet en analoge FM ③ zijn met deze hardware niet mogelijk; ze staan grijs met de reden. Bij ④ ziet u frequentie, kanaal en het zendvermogen van het bord naast de grens. Verderop kiest u kanalen uit frequentieplannen, laadt u de **RepeaterMap** (waarschuwing als een repeater uw frequentie gebruikt) en bewaart u alle instellingen als **CPS-profiel** (`.n8cps`) – ook bruikbaar in de N8 Image-Builder.
+
+📖 Meer (Duits): [CPS & Funkbetrieb](../../de/cps-funkbetrieb.md)
 
 ---
 

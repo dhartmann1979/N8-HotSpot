@@ -21,6 +21,7 @@ from collections import deque
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from . import protocol as P
+from .. import bandplan
 
 log = logging.getLogger("n8radio.modem")
 
@@ -283,7 +284,7 @@ class Modem:
             rx, tx = cfg.rx_freq + cfg.rx_offset, cfg.tx_freq + cfg.tx_offset
         else:
             rx, tx = cfg.rx_freq + cfg.rx_offset, cfg.rx_freq + cfg.tx_offset
-        await self.command(P.set_freq(rx, tx, cfg.rf_level), "frequency")
+        await self.command(P.set_freq(rx, tx, band_guard(cfg)), "frequency")
         await self.command(P.set_config(cfg, state), "configuration")
         self.state = state
 
@@ -503,7 +504,7 @@ class Modem:
             self.cfg.tx_offset = int(tx_offset)
         cfg = self.cfg
         tx_base = cfg.tx_freq if cfg.duplex else cfg.rx_freq
-        await self.command(P.set_freq(cfg.rx_freq + cfg.rx_offset, tx_base + cfg.tx_offset, cfg.rf_level), "frequency")
+        await self.command(P.set_freq(cfg.rx_freq + cfg.rx_offset, tx_base + cfg.tx_offset, band_guard(cfg)), "frequency")
 
     def snapshot(self) -> Dict[str, Any]:
         return {
@@ -514,6 +515,22 @@ class Modem:
             "parser_garbage": self.parser.garbage, "duplex": self.cfg.duplex,
             "rx_overflow": bool(self.status.get("rx_overflow")), "tx_overflow": bool(self.status.get("tx_overflow")),
         }
+
+
+def band_guard(cfg: P.ModemConfig) -> float:
+    """Last check before the frequency goes to the firmware (3.6.0): in PMR446 only DMR446 channels, simplex and at
+    most 500 mW – the web interface checks the same, this protects against a hand-edited n8radio.json.
+    Returns the RF power in % that may be sent."""
+    if cfg.band == "afu":
+        return cfg.rf_level
+    if cfg.band != "pmr446":
+        raise ModemError(f"unknown operating mode {cfg.band!r} – not transmitting")
+    if cfg.duplex or cfg.rx_freq not in bandplan.PMR446_CHANNELS:
+        raise ModemError("PMR446: only DMR446 channels 1–16 in simplex – check the operating mode (Admin → CPS)")
+    lvl = float(cfg.rf_level)
+    while lvl > 0 and bandplan.est_mw(lvl) > bandplan.MODES["pmr446"]["limit_mw"]:
+        lvl -= 1
+    return lvl
 
 
 class ModemError(Exception):

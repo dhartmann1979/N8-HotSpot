@@ -20,6 +20,7 @@ N8 Hotspot gör en Raspberry Pi med modemkort till en DMR-hotspot: egen radiotj�
 10. [Live-dashboarden](#10-live-dashboarden)
 11. [Slå på HTTPS](#11-slå-på-https)
 12. [Ställ in WLAN](#12-ställ-in-wlan)
+13. [Amatörradio eller PMR446 och CPS-profiler](#13-amatörradio-eller-pmr446-och-cps-profiler)
 
 ## 1. Installera
 
@@ -100,6 +101,14 @@ Under **🌐 Nätverk, portar och domäner → 🔒 HTTPS** ① ser du om det kr
 <p align="center"><img src="../img/sv/wifi.webp" alt="Ställ in WLAN" width="100%"></p>
 
 Under **🌐 Nätverk, portar och domäner → 📶 WLAN** ① visas överst vilket nätverk hotspoten är ansluten till just nu ⑥. **🔍 Sök nätverk** ② listar alla nätverk inom räckhåll med signal, kanal och kryptering. Klicka på **📶 Anslut** ③ vid ditt nätverk, ange lösenordet ④ och bekräfta med **📶 Anslut** ⑤. Hotspoten sparar nätverket, ansluter och kontrollerar anslutningen – misslyckas det (t.ex. fel lösenord) återställer den själv den gamla inställningen efter högst ca 1½ minut. Längre ner ordnar du **WLAN-profilerna** (den översta inom räckhåll vinner), ställer in en **fast IP-adress** eller **landskoden**.
+
+## 13. Amatörradio eller PMR446 och CPS-profiler
+
+<p align="center"><img src="../img/en/cps.webp" alt="Amatörradio eller PMR446 och CPS-profiler" width="100%"></p>
+
+Under **📟 CPS & driftläge** väljer du driftläge: **🎙️ Amatörradio** ① – allt hårdvaran klarar – eller **📻 PMR446** ② – bara de 16 DMR446-kanalerna, simplex, högst 500 mW. Freenet och analog FM ③ går inte med denna hårdvara; de visas gråa med skälet. Vid ④ ser du frekvens, kanal och kortets sändeffekt bredvid gränsen. Längre ner väljer du kanaler ur frekvensplaner, laddar **RepeaterMap** (varning om en repeater använder din frekvens) och sparar alla inställningar som **CPS-profil** (`.n8cps`) – även för N8 Image-Builder.
+
+📖 Mer (tyska): [CPS & Funkbetrieb](../../de/cps-funkbetrieb.md)
 
 ---
 

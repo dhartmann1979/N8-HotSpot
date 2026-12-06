@@ -40,7 +40,9 @@ from .live import Live
 from .radio import flash as fw
 from .radio.ipc import IPCClient
 from .n8_admin import N8Admin
-from .settings import MASTER_PRESETS, MODEM_PRESETS, Settings, SettingsError, hotspot_id, tg_names
+from . import bandplan
+from .cps import CPS, CPSError
+from .settings import BY_KEY, MASTER_PRESETS, MODEM_PRESETS, Settings, SettingsError, hotspot_id, tg_names
 from .system import SERVICES, System
 
 log = logging.getLogger("n8hotspot")
@@ -59,6 +61,7 @@ class Ctx:
         self.db = DB(DATA / "n8hotspot.db")
         self.auth = Auth(self.db)
         self.settings = Settings(self.db)
+        self.cps = CPS(self.db, self.settings, __version__)
         self.ids = IdList(self.db, DATA)
         self.frid = FreeRadioID(self.db)
         self.tgs = Talkgroups(self.db)
@@ -167,6 +170,16 @@ async def _auth_error(request: Request, exc: AuthError):
 
 @app.exception_handler(SettingsError)
 async def _settings_error(request: Request, exc: SettingsError):
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.exception_handler(CPSError)
+async def _cps_error(request: Request, exc: CPSError):
+    return JSONResponse({"error": str(exc)}, status_code=400)
+
+
+@app.exception_handler(bandplan.BandError)
+async def _band_error(request: Request, exc: bandplan.BandError):
     return JSONResponse({"error": str(exc)}, status_code=400)
 
 
@@ -1032,6 +1045,211 @@ async def save_settings(request: Request):
             await close_anonymous_sockets()
         await broadcast({"type": "info", "info": station_info()})
     return {"changed": [f.key for f in changed], "restart_needed": ctx.restart_needed}
+
+
+# ---------------------------------------------------------------- 📟 CPS & operating mode (3.6.0)
+# AFU / PMR446 switch, frequency plans, RepeaterMap import, profiles to save and preset. Rules: bandplan.py
+REPEATERMAP_URL = "https://repeatermap.de/api.php"
+REPEATERMAP_MAX = 25 * 1024 * 1024
+
+
+async def _cps_changed(request: Request, u: Dict[str, Any], changed: List[Any], what: str) -> Dict[str, Any]:
+    files = write_config()
+    if any(f.restart for f in changed) and any(files.values()):
+        ctx.restart_needed = True
+    if changed:
+        ctx.auth.audit("cps_changed", u["username"], f"{what}: " + ", ".join(f.key for f in changed)[:300], ip_of(request))
+        await broadcast({"type": "info", "info": station_info()})
+    return {"changed": [f.key for f in changed], "restart_needed": ctx.restart_needed}
+
+
+def _cps_view() -> Dict[str, Any]:
+    v = ctx.settings.all()
+    rep = ctx.cps.repeaters()
+    return {"band": bandplan.state(v), "segments": bandplan.segments(), "plans": ctx.cps.plans(),
+            "profiles": ctx.cps.profiles(), "restart_needed": ctx.restart_needed,
+            "repeaters": {"source": rep["source"], "updated": rep["updated"], "count": len(rep["rows"]),
+                          "conflicts": bandplan.conflicts(v, rep["rows"]) if rep["rows"] else []},
+            "station": {"latitude": v.get("station.latitude"), "longitude": v.get("station.longitude"),
+                        "callsign": v.get("station.callsign")}}
+
+
+@app.get("/api/admin/cps")
+async def cps_get(request: Request):
+    need_admin(request)
+    return _cps_view()
+
+
+@app.post("/api/admin/cps/mode")
+async def cps_mode(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    changes = bandplan.switch(ctx.settings.all(), str(b.get("mode") or ""), int(b.get("channel") or 0))
+    changed = ctx.settings.update(changes, u["username"])
+    r = await _cps_changed(request, u, changed, f"Betriebsart {b.get('mode')}")
+    return {**r, **_cps_view()}
+
+
+@app.post("/api/admin/cps/channel")
+async def cps_channel(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    changed, c = ctx.cps.use_channel(str(b.get("plan") or ""), int(b.get("index", -1)), u["username"])
+    r = await _cps_changed(request, u, changed, f"Kanal {c.get('name')}")
+    return {**r, **_cps_view()}
+
+
+@app.post("/api/admin/cps/plan/import")
+async def cps_plan_import(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    chans = bandplan.parse_csv(str(b.get("text") or ""))
+    pid = ctx.cps.save_plan(str(b.get("name") or "Eigener Plan"), chans, str(b.get("source") or "CSV")[:60])
+    ctx.auth.audit("cps_changed", u["username"], f"Frequenzplan {b.get('name')} importiert ({len(chans)} Kanäle)", ip_of(request))
+    return {"id": pid, "channels": len(chans), **_cps_view()}
+
+
+@app.post("/api/admin/cps/plan/delete")
+async def cps_plan_delete(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    if not ctx.cps.delete_plan(str(b.get("id") or "")):
+        raise HTTPError(404, "Plan not found.")
+    ctx.auth.audit("cps_changed", u["username"], f"Frequenzplan {b.get('id')} gelöscht", ip_of(request))
+    return _cps_view()
+
+
+def _fetch_repeatermap() -> List[Dict[str, Any]]:
+    import urllib.request
+    req = urllib.request.Request(REPEATERMAP_URL, headers={"User-Agent": f"N8-HotSpot/{__version__}", "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        raw = r.read(REPEATERMAP_MAX + 1)
+    if len(raw) > REPEATERMAP_MAX:
+        raise bandplan.BandError("RepeaterMap answer too large.")
+    return bandplan.parse_repeatermap(json.loads(raw.decode("utf-8", "replace")))
+
+
+@app.post("/api/admin/cps/repeaters/fetch")
+async def cps_repeaters_fetch(request: Request):
+    u = need_admin(request)
+    if DEMO:
+        rows = demo.repeatermap_sample()
+    else:
+        try:
+            rows = await asyncio.to_thread(_fetch_repeatermap)
+        except bandplan.BandError:
+            raise
+        except Exception as e:
+            raise HTTPError(502, f"RepeaterMap not reachable ({e.__class__.__name__}) – download the file in the browser "
+                                 f"and import it instead.")
+    n = ctx.cps.save_repeaters(rows, "repeatermap.de (online)")
+    ctx.auth.audit("cps_changed", u["username"], f"RepeaterMap geladen ({n} Relais)", ip_of(request))
+    return {"count": n, **_cps_view()}
+
+
+@app.post("/api/admin/cps/repeaters/import")
+async def cps_repeaters_import(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    rows = bandplan.parse_repeatermap(b.get("data"))
+    n = ctx.cps.save_repeaters(rows, f"Datei {str(b.get('file') or '')[:60]}".strip())
+    ctx.auth.audit("cps_changed", u["username"], f"RepeaterMap-Datei importiert ({n} Relais)", ip_of(request))
+    return {"count": n, **_cps_view()}
+
+
+@app.post("/api/admin/cps/repeaters/clear")
+async def cps_repeaters_clear(request: Request):
+    need_admin(request)
+    ctx.cps.clear_repeaters()
+    return _cps_view()
+
+
+@app.get("/api/admin/cps/repeaters")
+async def cps_repeaters(request: Request):
+    need_admin(request)
+    qp = request.query_params
+    try:
+        radius = max(1.0, min(1000.0, float(qp.get("radius", "50"))))
+    except ValueError:
+        radius = 50.0
+    rep = ctx.cps.repeaters()
+    v = ctx.settings.all()
+    return {"rows": bandplan.nearby(v, rep["rows"], radius, qp.get("dmr") == "1"), "radius": radius,
+            "has_position": bool(v.get("station.latitude") or v.get("station.longitude")), "total": len(rep["rows"])}
+
+
+def _cps_file(data: Dict[str, Any]) -> Response:
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", str(data.get("name") or "hotspot")).strip("_") or "hotspot"
+    return Response(json.dumps(data, ensure_ascii=False, indent=2), media_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}.n8cps"', "Cache-Control": "no-store"})
+
+
+@app.get("/api/admin/cps/export")
+async def cps_export(request: Request):
+    u = need_admin(request)
+    secrets = request.query_params.get("secrets") == "1"
+    ctx.auth.audit("cps_export", u["username"], "mit Passwörtern" if secrets else "ohne Passwörter", ip_of(request))
+    return _cps_file(ctx.cps.export(secrets=secrets))
+
+
+@app.post("/api/admin/cps/preview")
+async def cps_preview(request: Request):
+    need_admin(request)
+    b = await body(request)
+    return ctx.cps.preview(b.get("profile"))
+
+
+@app.post("/api/admin/cps/apply")
+async def cps_apply(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    r = ctx.cps.apply(b.get("profile"), u["username"], with_plans=bool(b.get("plans", True)))
+    changed = [BY_KEY[k] for k in r["changed"]]
+    out = await _cps_changed(request, u, changed, "CPS-Profil geladen")
+    return {**out, "plans": r["plans"], "unknown": r["unknown"], **_cps_view()}
+
+
+@app.post("/api/admin/cps/profiles/save")
+async def cps_profile_save(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    name = ctx.cps.save_profile(str(b.get("name") or ""), b.get("profile") if b.get("profile") else None, u["username"],
+                                secrets=bool(b.get("secrets", True)))
+    ctx.auth.audit("cps_changed", u["username"], f"Profil {name} gespeichert", ip_of(request))
+    return {"name": name, **_cps_view()}
+
+
+@app.post("/api/admin/cps/profiles/apply")
+async def cps_profile_apply(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    name = str(b.get("name") or "")
+    r = ctx.cps.apply(ctx.cps.profile(name), u["username"])
+    out = await _cps_changed(request, u, [BY_KEY[k] for k in r["changed"]], f"Profil {name} geladen")
+    return {**out, "plans": r["plans"], **_cps_view()}
+
+
+@app.post("/api/admin/cps/profiles/preview")
+async def cps_profile_preview(request: Request):
+    need_admin(request)
+    b = await body(request)
+    return ctx.cps.preview(ctx.cps.profile(str(b.get("name") or "")))
+
+
+@app.get("/api/admin/cps/profiles/download")
+async def cps_profile_download(request: Request):
+    need_admin(request)
+    return _cps_file(ctx.cps.profile(request.query_params.get("name", "")))
+
+
+@app.post("/api/admin/cps/profiles/delete")
+async def cps_profile_delete(request: Request):
+    u = need_admin(request)
+    b = await body(request)
+    if not ctx.cps.delete_profile(str(b.get("name") or "")):
+        raise HTTPError(404, "Profile not found.")
+    ctx.auth.audit("cps_changed", u["username"], f"Profil {b.get('name')} gelöscht", ip_of(request))
+    return _cps_view()
 
 
 # ---------------------------------------------------------------- 🌐 Netz, Ports & Domains (N8 Kit 1.4, Vorbild N8 Crosslink)

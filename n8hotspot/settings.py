@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
+from . import bandplan
 from .db import DB
 
 FREERADIOID_CSV = "https://freeradioid.net/api/subscriber_ids.csv"
@@ -187,6 +188,15 @@ FIELDS: List[Field] = [
     Field("frid.profiles", "freeradioid", "Look up profiles", "bool", True,
           "Name, place and remarks in the station view (live from the FreeRadioID API)", restart=False),
 
+    # 📶 operating mode (3.6.0) – not in a settings section: Admin → 📟 CPS & mode switches it with its rules
+    Field("band.mode", "band", "Operating mode", "choice", "afu",
+          "Amateur radio (everything the hardware can) or PMR446 (DMR446 channels 1–16, simplex, max. 500 mW)",
+          choices=[(k, m["label"]) for k, m in bandplan.MODES.items()]),
+    Field("band.afu_rx", "band", "Last AFU RX frequency", "int", 0, min=0, max=3_000_000_000),
+    Field("band.afu_tx", "band", "Last AFU TX frequency", "int", 0, min=0, max=3_000_000_000),
+    Field("band.afu_duplex", "band", "Last AFU duplex", "bool", False),
+    Field("band.afu_power", "band", "Last AFU power (W)", "int", 1, min=0, max=999),
+
     # expert
     Field("expert.mmdvm", "expert", "Extra lines for MMDVM-Host.ini", "longtext", "",
           "[Section] followed by Key=Value lines; they replace or add values", restart=True),
@@ -194,6 +204,9 @@ FIELDS: List[Field] = [
 ]
 
 BY_KEY: Dict[str, Field] = {f.key: f for f in FIELDS}
+# a change of one of these is checked against the operating mode and the hardware (bandplan.check)
+BAND_KEYS = {"band.mode", "modem.rx_freq", "modem.tx_freq", "modem.duplex", "modem.preset", "modem.rf_level",
+             "station.power", "dmr.slot1"}
 
 
 def parse_freq(v: Any) -> int:
@@ -297,6 +310,10 @@ class Settings:
         if merged["modem.duplex"] is False and merged["dmr.slot1"] and "dmr.slot1" in clean:
             raise SettingsError("Time slot 1 needs duplex mode.")
         changed = [BY_KEY[k] for k, v in clean.items() if current.get(k) != v]
+        if any(f.key in BAND_KEYS for f in changed):
+            problems = bandplan.check(merged)
+            if problems:
+                raise SettingsError(problems[0])
         now = time.time()
         for f in changed:
             self.db.x("INSERT INTO settings (key, value, updated_at, updated_by) VALUES (?,?,?,?) "

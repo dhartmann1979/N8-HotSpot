@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/boards.dart';
+import '../core/config.dart';
 import '../core/flasher.dart';
 import '../main.dart';
 import 'theme.dart';
@@ -390,7 +391,8 @@ List<Widget> _errors(AppState app, {required bool hotspot}) => [
     ];
 
 bool _hotspotError(String e) =>
-    e.startsWith('Rufzeichen') || e.startsWith('DMR-ID') || e.startsWith('Hotspot-Suffix') || e.startsWith('Frequenz');
+    e.startsWith('Rufzeichen') || e.startsWith('DMR-ID') || e.startsWith('Hotspot-Suffix') || e.startsWith('Frequenz') ||
+    e.startsWith('PMR446') || e.contains(' MHz liegt');
 
 // ── 4. Hotspot ────────────────────────────────────────────────────────────────
 class HotspotPage extends StatefulWidget {
@@ -467,11 +469,47 @@ class _HotspotPageState extends State<HotspotPage> {
             const SizedBox(height: 14),
             Row(children: [
               Expanded(
+                  child: DropdownButtonFormField<String>(
+                key: const ValueKey('band'),
+                initialValue: c.band,
+                decoration: const InputDecoration(labelText: 'Betriebsart', prefixIcon: Icon(Icons.swap_horiz, size: 20)),
+                items: [for (final e in bands.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+                onChanged: c.hotspot
+                    ? (v) {
+                        c.band = v ?? 'afu';
+                        app.changed();
+                      }
+                    : null,
+              )),
+              const SizedBox(width: 12),
+              if (c.band == 'pmr446')
+                Expanded(
+                    child: DropdownButtonFormField<int>(
+                  key: const ValueKey('pmr'),
+                  initialValue: c.pmrChannel,
+                  decoration: const InputDecoration(
+                      labelText: 'PMR446-Kanal', helperText: 'DMR446, Simplex, höchstens 500 mW',
+                      prefixIcon: Icon(Icons.graphic_eq, size: 20)),
+                  items: [
+                    for (var i = 1; i <= 16; i++)
+                      DropdownMenuItem(value: i, child: Text('K$i · ${(pmrChannelHz(i) / 1e6).toStringAsFixed(5)} MHz'))
+                  ],
+                  onChanged: c.hotspot
+                      ? (v) {
+                          c.pmrChannel = v ?? 1;
+                          app.changed();
+                        }
+                      : null,
+                ))
+              else
+                Expanded(
                   child: f('Frequenz (MHz)', c.freq, (v) => c.freq = v.trim(),
                       icon: Icons.graphic_eq,
                       helper: m.duplex ? 'Duplex: RX/TX-Ablage danach im Browser' : 'Simplex, z. B. 438.8000 (70 cm)',
                       fmt: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))])),
-              const SizedBox(width: 12),
+            ]),
+            const SizedBox(height: 14),
+            Row(children: [
               Expanded(
                   child: f('Passwort für dmr.die-n8schicht.de', c.netPassword, (v) => c.netPassword = v,
                       secret: !showPw,
@@ -486,8 +524,59 @@ class _HotspotPageState extends State<HotspotPage> {
       ),
       const Hint('Das DMR-Passwort steht nur im Image, wird beim ersten Start in die Einstellungen übernommen '
           'und dann von der SD-Karte gelöscht. Die App speichert es nicht.'),
-      if (c.hotspot) ..._errors(app, hotspot: true),
+      if (c.hotspot && c.band == 'pmr446')
+        const Hint('PMR446: Der Hotspot nimmt dann nur die 16 DMR446-Kanäle an, sendet Simplex und meldet 0 W. Die '
+            'Hotspot-Boards senden ohnehin nur etwa 20 mW. Freenet (149 MHz) und Analog-FM kann die Hardware nicht.',
+            icon: Icons.info_outline),
+      const SizedBox(height: 14),
+      _CpsCard(app: app),
+      if (c.hotspot || c.cps != null) ..._errors(app, hotspot: true),
     ]);
+  }
+}
+
+/// 📟 CPS-Profil aus der Weboberfläche (Admin → CPS & Funkbetrieb → Profil als Datei sichern) ins Image schreiben.
+class _CpsCard extends StatelessWidget {
+  const _CpsCard({required this.app});
+  final AppState app;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = app.cfg, p = c.cps;
+    final s = (p?['settings'] as Map?) ?? const {};
+    final freq = s['modem.rx_freq'] is num ? '${((s['modem.rx_freq'] as num) / 1e6).toStringAsFixed(5)} MHz' : '';
+    return Glass(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.settings_suggest, color: N8.accent),
+          const SizedBox(width: 12),
+          const Expanded(
+              child: Text('CPS-Profil voreinstellen (optional)', style: TextStyle(fontWeight: FontWeight.w600))),
+          if (p != null)
+            TextButton.icon(icon: const Icon(Icons.close, size: 18), label: const Text('Entfernen'), onPressed: app.clearCps),
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.file_open, size: 18),
+            label: Text(p == null ? 'Profil laden …' : 'Anderes Profil …'),
+            onPressed: () async {
+              final path = await pickCpsFile();
+              if (path != null) app.loadCps(path);
+            },
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Text(
+            p == null
+                ? 'Eine .n8cps-Datei aus der Weboberfläche eines Hotspots (Admin → CPS & Funkbetrieb → Profil als Datei '
+                    'sichern). Der neue Hotspot startet dann mit denselben Grundeinstellungen und Frequenzplänen. '
+                    'Board und Modem aus diesem Assistenten und die Hotspot-Daten oben gehen vor.'
+                : '„${p['name'] ?? ''}“ · ${bands[c.cpsBand] ?? c.cpsBand}'
+                    '${s['station.callsign'] is String ? ' · ${s['station.callsign']}' : ''}${freq.isEmpty ? '' : ' · $freq'}'
+                    ' · ${s.length} Einstellungen · ${(p['plans'] as List?)?.length ?? 0} Frequenzpläne'
+                    '${p['secrets'] == true ? ' · mit Passwörtern' : ''}',
+            style: const TextStyle(color: N8.dim, fontSize: 13)),
+        if (app.cpsError != null) Hint(app.cpsError!, icon: Icons.error_outline, color: N8.red),
+      ]),
+    );
   }
 }
 
@@ -523,7 +612,11 @@ class BuildPage extends StatelessWidget {
             kv('Rechner', 'http://${c.hostname}.local'),
             kv('Netzwerk', c.wifiSsid.isEmpty ? 'Netzwerkkabel' : 'WLAN „${c.wifiSsid}“ (${c.wifiCountry}) und Kabel'),
             kv('Hotspot',
-                c.hotspot ? '${c.callsign.toUpperCase()} · ${c.dmrId}${c.suffix} · ${c.freq} MHz' : 'danach im Browser einrichten'),
+                c.hotspot
+                    ? '${c.callsign.toUpperCase()} · ${c.dmrId}${c.suffix} · '
+                        '${c.band == 'pmr446' ? 'PMR446 K${c.pmrChannel} · ${(c.pmrHz / 1e6).toStringAsFixed(5)}' : c.freq} MHz'
+                    : 'danach im Browser einrichten'),
+            if (c.cps != null) kv('CPS-Profil', '„${c.cps!['name'] ?? ''}“ (${bands[c.cpsBand] ?? c.cpsBand})'),
             const SizedBox(height: 8),
             Row(children: [
               const SizedBox(width: 150, child: Text('Speichern in', style: TextStyle(color: N8.dim))),

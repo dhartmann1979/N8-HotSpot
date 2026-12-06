@@ -65,12 +65,39 @@ class AppState extends ChangeNotifier {
     save();
   }
 
+  /// 📟 CPS-Profil laden (Fehlertext oder null). quiet: beim Start – fehlt die Datei, still vergessen.
+  String? cpsError;
+  String? loadCps(String path, {bool quiet = false}) {
+    try {
+      cfg.cps = readCps(File(path).readAsStringSync());
+      cfg.cpsPath = path;
+      cpsError = null;
+    } on FormatException catch (e) {
+      cpsError = quiet ? null : e.message;
+      if (quiet) cfg.cpsPath = '';
+    } on FileSystemException {
+      cpsError = quiet ? null : 'Datei nicht lesbar: $path';
+      if (quiet) cfg.cpsPath = '';
+    }
+    changed();
+    return cpsError;
+  }
+
+  void clearCps() {
+    cfg
+      ..cps = null
+      ..cpsPath = '';
+    cpsError = null;
+    changed();
+  }
+
   File? _prefs;
   Future<void> init() async {
     try {
       final sup = await getApplicationSupportDirectory();
       _prefs = File('${sup.path}${Platform.pathSeparator}einstellungen.json');
       if (_prefs!.existsSync()) cfg.fromJson(jsonDecode(_prefs!.readAsStringSync()) as Map<String, dynamic>);
+      if (cfg.cpsPath.isNotEmpty) loadCps(cfg.cpsPath, quiet: true);
       cacheDir = (await getApplicationCacheDirectory()).path;
       if (cfg.outDir.isEmpty) cfg.outDir = (await getDownloadsDirectory())?.path ?? cacheDir;
     } catch (_) {}
@@ -445,6 +472,26 @@ class _HomeState extends State<Home> {
       app.go(i);
       await _shot(dir, n);
     }
+    // 3.6.0: Betriebsart PMR446 und ein CPS-Profil
+    c
+      ..hotspot = true
+      ..callsign = 'DL0ABC'
+      ..dmrId = '2621234'
+      ..band = 'pmr446'
+      ..pmrChannel = 3
+      ..cps = {
+        'format': 'n8-cps', 'version': 1, 'name': 'OV-Fieldday PMR446', 'band_mode': 'pmr446',
+        'settings': {'band.mode': 'pmr446', 'station.callsign': 'DL0ABC', 'modem.rx_freq': 446031250, 'dmr.color_code': 1},
+        'plans': [{'name': 'OV F01 Hotspots', 'channels': []}],
+      }
+      ..cpsPath = '/home/funk/Downloads/OV-Fieldday_PMR446.n8cps';
+    app.go(3);
+    await _shot(dir, '04b-hotspot-pmr446-cps');
+    c
+      ..hotspot = false
+      ..band = 'afu'
+      ..cps = null
+      ..cpsPath = '';
     BoardPage.demoFamily = 'Orange Pi';
     c.board = 'OrangePiZero3';
     app.go(0);
@@ -528,6 +575,13 @@ Future<String?> pickRawImage(String initial) async {
   final f = await openFile(
       initialDirectory: initial.isEmpty ? null : File(initial).parent.path,
       acceptedTypeGroups: const [XTypeGroup(label: 'Image (.img)', extensions: ['img'])]);
+  return f?.path;
+}
+
+Future<String?> pickCpsFile() async {
+  final f = await openFile(acceptedTypeGroups: const [
+    XTypeGroup(label: 'CPS-Profil (.n8cps)', extensions: ['n8cps', 'json']),
+  ]);
   return f?.path;
 }
 

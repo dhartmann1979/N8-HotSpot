@@ -167,6 +167,14 @@ Ab 3.5.1 ist der Schalter **aus**: Rufzeichen, DMR-ID, Modem, Frequenz und Serve
 funkt der Hotspot nach dem ersten Start sofort. Das gewählte Modem (Schritt 2) kommt in jedem Fall ins Image. Das DMR-Passwort steht nur im Image, wird beim ersten
 Start übernommen und danach von der Karte gelöscht – die App selbst speichert keine Passwörter.
 
+**Ab 3.6.0:** Mit den Hotspot-Daten lässt sich die **Betriebsart** wählen – *Amateurfunk* (Frequenz frei, so weit die Hardware
+reicht) oder *PMR446* mit einem der 16 **DMR446-Kanäle** (Simplex, nur Hotspot-Boards, gemeldet 0 W). Darunter kann ein
+**CPS-Profil** (`.n8cps`, gesichert in der Weboberfläche unter *Admin → 📟 CPS & Funkbetrieb*) ins Image: der neue Hotspot startet
+dann mit denselben Grundeinstellungen und Frequenzplänen. Board und Modem aus dem Assistenten und die Hotspot-Daten gehen vor.
+Mehr: [CPS & Funkbetrieb](cps-funkbetrieb.md).
+
+<p align="center"><img src="../images/imagebuilder/04b-hotspot-pmr446-cps.png" alt="Betriebsart PMR446 und CPS-Profil" width="85%"></p>
+
 ### 5. Image bauen
 
 <p align="center"><img src="../images/imagebuilder/05-bauen.png" alt="Schritt 5: Übersicht" width="90%"></p>

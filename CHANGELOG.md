@@ -4,6 +4,47 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.6.0] – 2026-12-06
+
+### 📟 CPS & Funkbetrieb – Amateurfunk oder PMR446, Frequenzpläne, RepeaterMap und Profile
+
+**Was neu ist**
+- **Neue Seite Admin → 📡 Betrieb → 📟 CPS & Funkbetrieb** – die Programmier- und Konfigurationsfunktion des Hotspots.
+- **📶 Umschalten Amateurfunk ↔ PMR446:**
+  - **🎙️ Amateurfunk** – alles frei, so weit die Hardware reicht (Frequenzen, Simplex/Duplex, volle Leistung).
+  - **📻 PMR446 (Jedermannfunk)** – nur die **16 DMR446-Kanäle** (446,00625–446,19375 MHz, 12,5 kHz), **Simplex**, **höchstens
+    500 mW**, nur mit Hotspot-Board (ADF7021), gemeldete Leistung 0 W. Kanal direkt auf der Seite wählbar. Die
+    Amateurfunk-Frequenz, Duplex und Leistung merkt sich der Hotspot und stellt sie beim Zurückschalten wieder her.
+  - Durchgesetzt an drei Stellen: Einstellungen speichern, Profil laden – und im **Funkdienst n8radio** direkt vor dem
+    Frequenzbefehl ans Modem. Im Amateurfunk-Modus ist 446,0–446,2 MHz gesperrt (dafür gibt es PMR446 mit seinen Grenzen).
+- **Nur, was die Hardware kann:** Die Hotspot-Boards (ADF7021) mit der Firmware N8-DMR-Modem senden nur DMR in 144–148,
+  219–225, 420–475 und 842–950 MHz (ohne Satelliten-Bereiche), höchstens etwa 20 mW. Deshalb gibt es **kein Freenet**
+  (149 MHz liegt außerhalb) und **kein Analog-FM** (die Firmware kann nur DMR) – beide stehen ausgegraut mit Begründung da.
+  Die geschätzte Sendeleistung des Boards steht neben der Grenze.
+- **🗺️ Band- und Frequenzpläne:** mitgeliefert PMR446, AFU 70 cm und AFU 2 m (Hotspot-/DV-Simplex-Frequenzen nach
+  DARC-Bandplan) plus Bandplan-Übersicht. **Eigene Pläne importieren** als CSV (`Name;RX MHz;TX MHz;CC;TS`) oder
+  **CHIRP-Export**. Ein Klick auf **Wählen** übernimmt Frequenz und Farbcode; was Betriebsart oder Hardware nicht erlauben,
+  ist ausgegraut.
+- **📡 RepeaterMap-Import:** online von repeatermap.de oder als JSON-Datei. Relais in der Nähe mit Entfernung (Position oder
+  Locator), Filter **nur DMR**, und eine **Warnung**, wenn ein Relais im Umkreis von 100 km deine Hotspot-Frequenz nutzt.
+- **💾 CPS-Profile:** alle Einstellungen und eigenen Pläne als **`.n8cps`-Datei** sichern (Passwörter nur auf Wunsch) und
+  wieder laden – mit **Vorschau** aller Änderungen; passt das Profil nicht zur Hardware, ändert sich nichts. Grundeinstellungen
+  als **Profile auf dem Hotspot** ablegen (bis zu 30) und mit einem Klick umschalten.
+- **💿 Image-Builder:** Betriebsart **Amateurfunk/PMR446 mit Kanal** und ein **CPS-Profil voreinstellen** – das Profil kommt ins
+  Image und wird beim ersten Start übernommen.
+
+<p align="center"><img src="docs/images/admin-cps-pmr446.png" alt="CPS & Funkbetrieb" width="85%"></p>
+
+**Technik**
+- Neu: `n8hotspot/bandplan.py` (Regeln, Pläne, Parser, Konfliktsuche), `n8hotspot/cps.py` (Profile, Pläne, RepeaterMap;
+  Tabellen `cps_profiles`, `cps_plans`, `cps_repeaters`), `static/cps.js`, API `/api/admin/cps/…`, Audit `cps_changed`/`cps_export`.
+- `settings.py`: Felder `band.mode`, `band.afu_*`; Änderungen an Frequenz, Duplex, Board, Leistung, TS1 oder Betriebsart laufen
+  durch `bandplan.check()`. `n8radio.json` bekommt `band.mode`; `radio/modem.py` `band_guard()` prüft vor `SET_FREQ`.
+- `python -m n8hotspot apply-setup` übernimmt `cps` aus `n8hotspot-setup.json` (Image-Builder `setupJson()`).
+- Anzeige: Frequenzen mit 6,25/12,5-kHz-Raster jetzt mit fünf Nachkommastellen (446,03125 statt 446,0313).
+- Tests: `tests/test_cps.py` (12), `imagebuilder/test/config_test.dart` (5).
+- Doku: [CPS & Funkbetrieb](docs/de/cps-funkbetrieb.md), Adminbereich, Image-Builder, Anleitung Schritt 13 (9 Sprachen).
+
 ## [3.5.2] – 2026-12-06
 
 ### 🧰 N8 Guard 1.2.1 – wieder gleich in allen N8-Systemen

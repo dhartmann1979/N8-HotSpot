@@ -245,3 +245,22 @@ async def stop_radio(d) -> None:
         d.sim.close()
     if d.transport:
         d.transport.close()
+
+
+def repeatermap_sample():
+    """📟 CPS demo (3.6.0): invented repeaters around Frankfurt (no real callsigns) instead of repeatermap.de."""
+    from .bandplan import parse_repeatermap
+    rows = [
+        ("DEMO1", "Frankfurt Innenstadt", "JO40HC", "DMR", "438.800", "431.200", 50.11, 8.68),
+        ("DEMO2", "Offenbach", "JO40IC", "DMR", "439.4125", "431.8125", 50.10, 8.77),
+        ("DEMO3", "Bad Homburg", "JO40HF", "FM", "439.075", "431.475", 50.23, 8.61),
+        ("DEMO4", "Hanau", "JO40LD", "DMR / C4FM", "438.6125", "431.0125", 50.13, 8.92),
+        ("DEMO5", "Darmstadt", "JN49IV", "DMR", "439.225", "431.625", 49.87, 8.65),
+        ("DEMO6", "Großer Feldberg", "JO40FF", "FM", "145.6750", "145.0750", 50.23, 8.46),
+        ("DEMO7", "Wiesbaden", "JO40BB", "DMR", "438.3500", "430.7500", 50.08, 8.24),
+        ("DEMO8", "Mainz", "JN49CX", "D-STAR", "439.5375", "431.9375", 49.99, 8.27),
+        ("DEMO9", "Aschaffenburg", "JO50AA", "DMR", "438.2250", "430.6250", 49.98, 9.15),
+        ("DEMO10", "Gießen", "JO40GN", "DMR", "439.1625", "431.5625", 50.58, 8.68),
+    ]
+    return parse_repeatermap({"relais": [{"call": c, "qth": q, "locator": l, "mode": m, "tx": tx, "rx": rx, "lat": la, "lon": lo}
+                                         for c, q, l, m, tx, rx, la, lo in rows]})

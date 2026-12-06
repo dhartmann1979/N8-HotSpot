@@ -163,6 +163,7 @@ def radio_config(s: Dict) -> Dict:
                   "tx_level": s["modem.tx_level"], "rf_level": s["modem.rf_level"], "tx_invert": bool(s["modem.tx_invert"]),
                   "rx_invert": bool(s["modem.rx_invert"]), "ptt_invert": bool(s["modem.ptt_invert"]),
                   "tx_delay": s["modem.tx_delay"], "dmr_delay": s["modem.dmr_delay"]},
+        "band": {"mode": s.get("band.mode", "afu")},
         "network": {"enabled": bool(s["network.enabled"]), "name": s["network.name"] or "N8schicht",
                     "host": s["network.host"], "port": s["network.port"], "password": s["network.password"],
                     "options": (s.get("network.options") or "").strip(), "jitter": s["network.jitter"]},

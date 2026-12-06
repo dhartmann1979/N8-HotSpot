@@ -16,6 +16,7 @@
   <a href="docs/de/adminbereich.md">Adminbereich</a> ·
   <a href="docs/de/updates.md">Updates</a> ·
   <a href="docs/de/update-2.0.md"><b>Umstieg auf 2.0</b></a> ·
+  <a href="docs/de/cps-funkbetrieb.md">CPS &amp; Funkbetrieb</a> ·
   <a href="docs/de/kalibrierung.md">Kalibrierung</a> ·
   <a href="docs/de/firmware.md">Modem-Firmware</a> ·
   <a href="docs/de/gps-aprs.md">GPS &amp; D-APRS</a> ·
@@ -52,6 +53,7 @@ Board und Modem wählen, WLAN und Rufzeichen eintragen, <b>Image bauen</b>, flas
 |---|---|
 | 📻 **Live wie ein Funkgerät** | Ein Block wie ein digitales Funkgerät: **LEDs** für RX, TX, Modus, Netz und Modem, ein **Display mit beiden Zeitschlitzen** (Rufzeichen, Talkgroup, Sprechzeit, S-Meter, BER-Balken) und die Bilanz des Tages. Dazu schlankes Last Heard. |
 | 🖥️ **Dashboard wie im N8 Client** (3.0) | Drei Spalten: **Stationen** mit TG-Chips · **Funkgerät** · **Ereignisse** wie im Chat. **7 Designs** (N8 Nacht, Bernstein-LCD, Grün-LCD, OLED, Feldfunk, Arktis, Röhre & Holz), **4 Anzeigen** (BER live, S-Meter, Wasserfall, RSSI-Oszilloskop), **3 Anordnungen**, eigene Ansicht für Tablet und Handy ([mehr](docs/de/bedienung.md#-das-live-dashboard-seit-300)) |
+| 📟 **CPS & Funkbetrieb** (3.6) | Umschalten **Amateurfunk ↔ PMR446** (DMR446-Kanäle 1–16, Simplex, max. 500 mW – auch im Funkdienst durchgesetzt), Band- und Frequenzpläne (DARC, eigene CSV/CHIRP), **RepeaterMap-Import** mit Warnung bei belegter Frequenz, **Profile** als `.n8cps` sichern, laden (mit Vorschau) und im Image-Builder voreinstellen ([mehr](docs/de/cps-funkbetrieb.md)) |
 | 📶 **WLAN im Browser** (3.4) | Netze suchen, mit Passwort verbinden, WLAN-Profile ordnen, feste IP-Adresse und Ländercode – aus dem N8 Gateway übernommen. Jede Änderung wird geprüft, ohne Verbindung geht der Hotspot **von selbst zurück** ([mehr](docs/de/adminbereich.md#-wlan-seit-340)) |
 | 🔒 **HTTPS** (3.0) | Weboberfläche verschlüsselt mit eigenem Zertifikat (Fingerabdruck zum Prüfen) oder eigenem PEM-Zertifikat, „Nur HTTPS“ abschaltbar; Live-Daten über `wss://` ([mehr](docs/de/adminbereich.md#-https-seit-300)) |
 | 🎚️ **Vocoder & Signal** | **BER live** des laufenden Funk-Durchgangs, BER/Paketverlust der letzten 40 Durchgänge, RSSI-Verlauf, Sprachqualität des Tages (sauber/hörbar/schlecht) und die AMBE+2-Sprachrahmen über Funk und Netz |
@@ -173,6 +175,7 @@ Ohne vorher eingetragene Hotspot-Einstellungen geht es im Browser weiter: **Logi
 | ⚙️ [Adminbereich](docs/de/adminbereich.md) | Baum-Menü, Standard-Login, alle Einstellungen, Modem finden, Benutzer, Aussehen, Links, System, Logs, Konfigurationsdateien |
 | ⬆️ [Updates & Versionen](docs/de/updates.md) | Update-Prüfung, Update jetzt (N8 Admin-Kit), Update-Protokoll, automatische Updates, Dienste, Berechtigungen & sudo, Keep-Alive, Versionsnummern, [Änderungen](CHANGELOG.md) |
 | 🚀 [Umstieg auf 2.0](docs/de/update-2.0.md) | Update von 1.x, was sich ändert, Altteile entfernen, Rückweg |
+| 📟 [CPS & Funkbetrieb](docs/de/cps-funkbetrieb.md) | Amateurfunk/PMR446, was die Hardware kann (und warum Freenet/Analog fehlen), Frequenzpläne, RepeaterMap, Profile sichern und voreinstellen |
 | 🎛️ [Kalibrierung](docs/de/kalibrierung.md) | RX-Offset automatisch oder von Hand, TX-Testsignal |
 | 📟 [Modem-Firmware](docs/de/firmware.md) | N8-DMR-Modem im Browser schreiben, Varianten, eigene Datei, von Hand |
 | 🛰️ [GPS & D-APRS](docs/de/gps-aprs.md) | Positionsquelle, APRS-IS, SmartBeaconing, Positionen der Funkgeräte |

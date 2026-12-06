@@ -134,6 +134,7 @@ class ModemConfig:
     tx_freq: int = 438800000
     rx_offset: int = 0
     tx_offset: int = 0
+    band: str = "afu"                                        # 3.6.0: afu | pmr446 (bandplan.py)
 
 
 def set_config(cfg: ModemConfig, state: int = STATE_DMR) -> bytes:

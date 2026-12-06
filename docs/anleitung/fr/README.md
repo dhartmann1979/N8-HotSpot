@@ -20,6 +20,7 @@ Le N8 Hotspot transforme un Raspberry Pi équipé d’une carte modem en hotspot
 10. [Le tableau de bord en direct](#10-le-tableau-de-bord-en-direct)
 11. [Activer HTTPS](#11-activer-https)
 12. [Configurer le Wi-Fi](#12-configurer-le-wi-fi)
+13. [Radioamateur ou PMR446 et profils CPS](#13-radioamateur-ou-pmr446-et-profils-cps)
 
 ## 1. Installer
 
@@ -100,6 +101,14 @@ Sous **🌐 Réseau, ports et domaines → 🔒 HTTPS** ① vous voyez si l’in
 <p align="center"><img src="../img/fr/wifi.webp" alt="Configurer le Wi-Fi" width="100%"></p>
 
 Sous **🌐 Réseau, ports et domaines → 📶 Wi-Fi** ①, le haut de la page indique le réseau auquel le hotspot est connecté ⑥. **🔍 Rechercher les réseaux** ② liste tous les réseaux à portée avec signal, canal et chiffrement. Cliquez sur **📶 Connecter** ③ à côté de votre réseau, saisissez le mot de passe ④ et validez avec **📶 Connecter** ⑤. Le hotspot enregistre le réseau, se connecte et vérifie la connexion – en cas d’échec (p. ex. mauvais mot de passe), il restaure lui-même l’ancien réglage au plus tard après 1 min ½ environ. Plus bas, vous ordonnez les **profils Wi-Fi** (le premier à portée l’emporte), définissez une **adresse IP fixe** ou le **code pays**.
+
+## 13. Radioamateur ou PMR446 et profils CPS
+
+<p align="center"><img src="../img/en/cps.webp" alt="Radioamateur ou PMR446 et profils CPS" width="100%"></p>
+
+Sous **📟 CPS & mode d’exploitation** vous choisissez le mode : **🎙️ Radioamateur** ① – tout ce que le matériel sait faire – ou **📻 PMR446** ② – uniquement les 16 canaux DMR446, simplex, 500 mW au maximum. Freenet et la FM analogique ③ ne sont pas possibles avec ce matériel ; ils sont grisés avec la raison. En ④ vous voyez la fréquence, le canal et la puissance de la carte à côté de la limite. Plus bas : canaux des plans de fréquences, import **RepeaterMap** (alerte si un relais utilise votre fréquence) et sauvegarde de tous les réglages en **profil CPS** (`.n8cps`), aussi utilisable dans le N8 Image-Builder.
+
+📖 Plus (allemand) : [CPS & Funkbetrieb](../../de/cps-funkbetrieb.md)
 
 ---
 

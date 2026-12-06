@@ -20,6 +20,7 @@ N8 Hotspot trasforma un Raspberry Pi con scheda modem in un hotspot DMR: servizi
 10. [La dashboard live](#10-la-dashboard-live)
 11. [Attivare HTTPS](#11-attivare-https)
 12. [Configurare il Wi-Fi](#12-configurare-il-wi-fi)
+13. [Radioamatore o PMR446 e profili CPS](#13-radioamatore-o-pmr446-e-profili-cps)
 
 ## 1. Installare
 
@@ -100,6 +101,14 @@ In **🌐 Rete, porte e domini → 🔒 HTTPS** ① vedi se l’interfaccia web 
 <p align="center"><img src="../img/it/wifi.webp" alt="Configurare il Wi-Fi" width="100%"></p>
 
 In **🌐 Rete, porte e domini → 📶 Wi-Fi** ① in alto vedi a quale rete è connesso ora l’hotspot ⑥. **🔍 Cerca reti** ② elenca tutte le reti in portata con segnale, canale e cifratura. Clicca **📶 Connetti** ③ accanto alla tua rete, inserisci la password ④ e conferma con **📶 Connetti** ⑤. L’hotspot salva la rete, si connette e verifica la connessione – se non riesce (ad es. password errata), entro circa 1 minuto e mezzo ripristina da solo l’impostazione precedente. Più in basso ordini i **profili Wi-Fi** (vince il primo in portata), imposti un **indirizzo IP fisso** o il **codice paese**.
+
+## 13. Radioamatore o PMR446 e profili CPS
+
+<p align="center"><img src="../img/en/cps.webp" alt="Radioamatore o PMR446 e profili CPS" width="100%"></p>
+
+In **📟 CPS & modo operativo** scegli il modo: **🎙️ Radioamatore** ① – tutto ciò che l’hardware sa fare – oppure **📻 PMR446** ② – solo i 16 canali DMR446, simplex, al massimo 500 mW. Freenet e FM analogica ③ non sono possibili con questo hardware; appaiono in grigio con il motivo. In ④ vedi frequenza, canale e potenza della scheda accanto al limite. Più sotto scegli canali dai piani di frequenza, carichi la **RepeaterMap** (avviso se un ripetitore usa la tua frequenza) e salvi tutte le impostazioni come **profilo CPS** (`.n8cps`) – utilizzabile anche nel N8 Image-Builder.
+
+📖 Altro (tedesco): [CPS & Funkbetrieb](../../de/cps-funkbetrieb.md)
 
 ---
 

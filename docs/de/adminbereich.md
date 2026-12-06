@@ -143,6 +143,15 @@ cd /opt/n8hotspot && sudo python3 -m n8hotspot scan-serial
 
 > 💡 **Passwortfeld:** Bleibt es leer oder zeigt `••••••••`, behält N8-Hotspot das alte Passwort. Mit 👁 siehst du, was du tippst.
 
+## 📟 CPS & Funkbetrieb (seit 3.6.0)
+
+Umschalten zwischen **Amateurfunk** und **PMR446** (nur DMR446-Kanäle 1–16, Simplex, höchstens 500 mW), Band- und
+Frequenzpläne, RepeaterMap-Import mit Warnung bei belegter Frequenz und **CPS-Profile** zum Sichern, Laden und Voreinstellen.
+Freenet und Analog-FM kann die Hardware nicht – sie stehen ausgegraut mit Grund da. Alles dazu:
+**[CPS & Funkbetrieb](cps-funkbetrieb.md)**.
+
+<p align="center"><img src="../images/admin-cps-pmr446.png" alt="CPS & Funkbetrieb" width="85%"></p>
+
 ## 🎛️ Calibration
 
 Eigene Seite: [Kalibrierung](kalibrierung.md).

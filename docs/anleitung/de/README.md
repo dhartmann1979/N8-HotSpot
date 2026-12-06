@@ -20,6 +20,7 @@ Der N8-Hotspot macht aus einem Raspberry Pi mit Modem-Hat einen DMR-Hotspot: eig
 10. [Das Live-Dashboard](#10-das-live-dashboard)
 11. [HTTPS einschalten](#11-https-einschalten)
 12. [WLAN einrichten](#12-wlan-einrichten)
+13. [Amateurfunk oder PMR446 und CPS-Profile](#13-amateurfunk-oder-pmr446-und-cps-profile)
 
 ## 1. Installieren
 
@@ -100,6 +101,14 @@ Unter **🌐 Netz, Ports & Domains → 🔒 HTTPS** ① siehst du, ob die versch
 <p align="center"><img src="../img/de/wifi.webp" alt="WLAN einrichten" width="100%"></p>
 
 Unter **🌐 Netz, Ports & Domains → 📶 WLAN** ① steht oben, mit welchem Netz der Hotspot gerade verbunden ist ⑥. **🔍 Netze suchen** ② listet alle Netze in Reichweite mit Signal, Kanal und Verschlüsselung. Bei deinem Netz auf **📶 Verbinden** ③ klicken, das Passwort eintragen ④ und mit **📶 Verbinden** ⑤ bestätigen. Der Hotspot speichert das Netz, verbindet sich und prüft die Verbindung – klappt es nicht (z. B. falsches Passwort), stellt er nach spätestens etwa 1½ Minuten die alte Einstellung von selbst wieder her. Weiter unten ordnest du die **WLAN-Profile** (das oberste erreichbare gewinnt), legst eine **feste IP-Adresse** fest oder stellst den **Ländercode** ein.
+
+## 13. Amateurfunk oder PMR446 und CPS-Profile
+
+<p align="center"><img src="../img/de/cps.webp" alt="Amateurfunk oder PMR446 und CPS-Profile" width="100%"></p>
+
+Unter **📡 Betrieb → 📟 CPS & Funkbetrieb** wählst du die Betriebsart: **🎙️ Amateurfunk** ① – alles, was die Hardware kann – oder **📻 PMR446** ② – nur die 16 DMR446-Kanäle, Simplex, höchstens 500 mW. Freenet und Analog-FM ③ kann die Hardware nicht; sie stehen mit Grund ausgegraut da. Bei ④ siehst du Frequenz, Kanal und die Sendeleistung des Boards neben der Grenze. Weiter unten übernimmst du Kanäle aus Frequenzplänen, lädst die **RepeaterMap** (Warnung, wenn ein Relais deine Frequenz nutzt) und sicherst alle Einstellungen als **CPS-Profil** (`.n8cps`) – zum Wiederherstellen, für einen zweiten Hotspot oder schon im N8 Image-Builder.
+
+📖 Mehr: [CPS & Funkbetrieb](../../de/cps-funkbetrieb.md)
 
 ---
 

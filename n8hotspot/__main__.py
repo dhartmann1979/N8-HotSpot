@@ -21,9 +21,15 @@ def _ctx():
 
 
 def apply_setup(path: str) -> int:
-    """{"settings": {...}, "admin": {"username", "password"}, "refresh_ids": true}"""
+    """{"settings": {...}, "cps": {.n8cps profile}, "admin": {"username", "password"}, "refresh_ids": true}"""
     a = _ctx()
     data = json.loads(open(path, encoding="utf-8").read())
+    if data.get("cps"):                     # 3.6.0: CPS profile from the Image-Builder – first, "settings" win after it
+        try:
+            r = a.ctx.cps.apply(data["cps"], "setup")
+            print(f"✓ CPS-Profil „{data['cps'].get('name', '')}“ übernommen ({len(r['changed'])} Einstellungen, {r['plans']} Frequenzpläne)")
+        except Exception as e:
+            print(f"! CPS-Profil nicht übernommen: {e}")
     changes = {k: v for k, v in (data.get("settings") or {}).items() if v is not None}
     changed = a.ctx.settings.update(changes, "setup")
     print(f"✓ Einstellungen gespeichert ({len(changed)} weichen von der Vorgabe ab)")

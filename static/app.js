@@ -67,7 +67,7 @@ function fmtDur(s, short) {
     return short || !sec ? `${m} m` : `${m} m ${sec} s`;
 }
 function fmtClock(sec) { sec = Math.max(0, Math.floor(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }
-function fmtFreq(hz) { if (!hz) return '–'; return (hz / 1e6).toFixed(4) + ' MHz'; }
+function fmtFreq(hz) { if (!hz) return '–'; return (hz / 1e6).toFixed(hz % 100 ? 5 : 4) + ' MHz'; }
 function fmtFreqLong(hz) { const s = String(hz).padStart(9, '0'); return `${s.slice(0, 3)}.${s.slice(3, 6)} ${s.slice(6)} MHz`; }
 function fmtTime(ts) { return new Date(ts * 1000).toLocaleTimeString(N8Kit.locale(), { hour: '2-digit', minute: '2-digit', second: '2-digit' }); }
 function fmtDate(ts) { return ts ? new Date(ts * 1000).toLocaleString(N8Kit.locale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–'; }
@@ -743,13 +743,13 @@ bindSeg('tgFilter', v => { TGV.filter = v; TGV.limit = 150; renderTalkgroups(); 
 
 // ---------------------------------------------------------------- admin
 // Admin menu: the same tree in every N8 system (N8 Kit) – Betrieb · Benutzer & Zugang · Darstellung · System
-const ADMIN_PANES = ['settings', 'cal', 'firmware', 'users', 'appearance', 'links', 'system', 'logs', 'files', 'audit', 'sys', 'legal', 'tls', 'wifi', 'emergency'];
+const ADMIN_PANES = ['settings', 'cps', 'cal', 'firmware', 'users', 'appearance', 'links', 'system', 'logs', 'files', 'audit', 'sys', 'legal', 'tls', 'wifi', 'emergency'];
 const ADMIN_OLD = { updates: 'sys-update' };
 function adminGroups() {
     const G = N8Kit.nav.GROUPS;
     return [
         { id: 'betrieb', label: G.betrieb, items: [{ id: 'settings', label: '⚙️ Settings',
-            children: ((S.admin.settings || {}).sections || []).map(sec => ({ id: 'settings:' + sec.id, label: sec.title })) }, { id: 'cal', label: '🎛️ Calibration' }, { id: 'firmware', label: '📟 Modem firmware' },
+            children: ((S.admin.settings || {}).sections || []).map(sec => ({ id: 'settings:' + sec.id, label: sec.title })) }, { id: 'cps', label: '📟 CPS & operating mode' }, { id: 'cal', label: '🎛️ Calibration' }, { id: 'firmware', label: '📟 Modem firmware' },
             { id: 'logs', label: '📜 Logs' }, { id: 'files', label: '🧾 Config files' }] },
         { id: 'zugang', label: G.zugang, items: [{ id: 'users', label: '👥 Benutzer' }, { id: 'sessions', label: '🔑 Sitzungen' }, { id: 'emergency', label: '🆘 Notzugang' }, { id: 'audit', label: '📜 Protokoll' }] },
         { id: 'darstellung', label: G.darstellung, items: [{ id: 'appearance', label: '🎨 Appearance' }, { id: 'links', label: '🔗 Links' },
@@ -778,7 +778,7 @@ function showAdmin(a) {
         const el = $('admin-sys'); el.className = '';
         N8Kit.net.view(el, base, { req: api, toast: (m, bad) => toast(m, bad) });
     } else if (pane === 'sys') loadSysView(base.slice(4));
-    else Promise.resolve(({ settings: loadSettings, cal: loadCal, firmware: loadFirmware, users: loadUsers, appearance: loadAppearance, links: loadLinksAdmin,
+    else Promise.resolve(({ settings: loadSettings, cps: loadCps, cal: loadCal, firmware: loadFirmware, users: loadUsers, appearance: loadAppearance, links: loadLinksAdmin,
        system: loadSystem, logs: loadLogs, files: loadFiles, audit: loadAudit, legal: loadLegalAdmin, tls: loadTls, wifi: loadWifi, emergency: loadEmergencyAdmin })[base]()).then(() => {
         if (base !== 'settings') return;
         nav();                                   // the sections of the settings are the children in the menu

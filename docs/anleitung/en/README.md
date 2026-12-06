@@ -20,6 +20,7 @@ The N8 Hotspot turns a Raspberry Pi with a modem hat into a DMR hotspot: its own
 10. [The live dashboard](#10-the-live-dashboard)
 11. [Switch on HTTPS](#11-switch-on-https)
 12. [Set up WLAN](#12-set-up-wlan)
+13. [Amateur radio or PMR446 and CPS profiles](#13-amateur-radio-or-pmr446-and-cps-profiles)
 
 ## 1. Install
 
@@ -100,6 +101,14 @@ Under **🌐 Network, ports & domains → 🔒 HTTPS** ① you see whether the e
 <p align="center"><img src="../img/en/wifi.webp" alt="Set up WLAN" width="100%"></p>
 
 Under **🌐 Network, ports & domains → 📶 WLAN** ① the top shows which network the hotspot is connected to right now ⑥. **🔍 Search networks** ② lists all networks in range with signal, channel and encryption. Click **📶 Connect** ③ next to your network, enter the password ④ and confirm with **📶 Connect** ⑤. The hotspot saves the network, connects and checks the connection – if it fails (e.g. wrong password), it restores the old setting by itself after about 1½ minutes at the latest. Further down you order the **WLAN profiles** (the topmost one in range wins), set a **fixed IP address** or the **country code**.
+
+## 13. Amateur radio or PMR446 and CPS profiles
+
+<p align="center"><img src="../img/en/cps.webp" alt="Amateur radio or PMR446 and CPS profiles" width="100%"></p>
+
+Under **📡 Operation → 📟 CPS & operating mode** you choose the operating mode: **🎙️ Amateur radio** ① – everything the hardware can do – or **📻 PMR446** ② – only the 16 DMR446 channels, simplex, at most 500 mW. Freenet and analog FM ③ are not possible with this hardware; they are greyed out with the reason. At ④ you see frequency, channel and the transmit power of the board next to the limit. Further down you take over channels from frequency plans, load the **RepeaterMap** (warning when a repeater uses your frequency) and save all settings as a **CPS profile** (`.n8cps`) – to restore, for a second hotspot or already in the N8 Image-Builder.
+
+📖 More (German): [CPS & Funkbetrieb](../../de/cps-funkbetrieb.md)
 
 ---
 

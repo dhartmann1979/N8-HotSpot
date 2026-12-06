@@ -50,7 +50,7 @@ def _modem_config(c: Dict[str, Any]) -> P.ModemConfig:
         rf_level=float(m.get("rf_level", 100)), color_code=int(d.get("color_code", 1)),
         dmr_delay=int(m.get("dmr_delay", 0)), rx_freq=int(m.get("rx_freq", 438800000)),
         tx_freq=int(m.get("tx_freq", m.get("rx_freq", 438800000))), rx_offset=int(m.get("rx_offset", 0)),
-        tx_offset=int(m.get("tx_offset", 0)))
+        tx_offset=int(m.get("tx_offset", 0)), band=str((c.get("band") or {}).get("mode", "afu")))
 
 
 def _policy(c: Dict[str, Any]) -> CallPolicy:
