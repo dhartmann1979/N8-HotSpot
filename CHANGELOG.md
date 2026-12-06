@@ -4,6 +4,24 @@ Alle Versionen von **N8-Hotspot** (DMR Die N8schicht), die neueste oben.
 Die Nummern folgen [Semantic Versioning](https://semver.org/lang/de/): `MAJOR.MINOR.PATCH`.
 Wie Versionen und Updates funktionieren, steht in [docs/de/updates.md](docs/de/updates.md).
 
+## [3.5.2] – 2026-12-06
+
+### 🧰 N8 Guard 1.2.1 – wieder gleich in allen N8-Systemen
+
+**Was neu ist**
+- `n8hotspot/n8_guard.py` ist jetzt **1.2.1**, dieselbe Datei wie im Portal (adn-frn-server 2.79.0), in n8-gateway, N8 Crosslink
+  und HBlink4-FreeRadioID.
+- **1.2:** Neuer Parameter `big=((Pfad, Bytes), …)` – die allgemeine Grenze (`max_body`) bleibt klein, nur die genannten Pfade
+  (z. B. Mail mit Anhängen oder das Hochladen einer Sicherung) dürfen mehr. Gilt beim `Content-Length` und beim Mitzählen
+  ohne `Content-Length` (`Transfer-Encoding: chunked`).
+- **1.2.1:** Diese Pfade gelten **ohne Rücksicht auf Groß-/Kleinschreibung** – Handys schreiben `/Microsoft-Server-ActiveSync`,
+  Outlook `/EWS/Exchange.asmx`.
+- Für den Hotspot ändert sich nichts: er nutzt `big` nicht, die Grenze bleibt bei **4 MB** (JSON 2 MB, Portal-Feed 256 KB).
+
+**Technik**
+- Tests: `test_big_body_only_for_named_paths`, `test_big_body_prefix_ignores_case` (`tests/test_n8_guard.py`).
+- Doku: [Sicherheit → N8 Guard](docs/de/sicherheit.md#schutz-vor-flooding-und-brute-force-n8-guard).
+
 ## [3.5.1] – 2026-12-06
 
 ### 🚀 Vom ersten Einschalten bis zur Weboberfläche ohne eine einzige Frage – eingestellt wird im Browser

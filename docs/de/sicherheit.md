@@ -75,6 +75,9 @@ Seit dem Sicherheits-Update im November 2026 läuft in allen N8-Systemen derselb
 | WebSocket-Verbindungen | 60 neue pro Minute, höchstens 24 gleichzeitig | Verbindung wird abgelehnt |
 | Größe einer Anfrage | 4 MB (seit 3.0.0; JSON höchstens 2 MB, Portal-Feed 256 KB) | `413 Payload Too Large` |
 
+Seit N8 Guard 1.2 kann ein System einzelnen Pfaden eine größere Grenze geben (`big=…`, z. B. zum Hochladen einer Sicherung); seit
+1.2.1 gelten diese Pfade ohne Rücksicht auf Groß-/Kleinschreibung. Der Hotspot braucht das nicht – bei ihm bleibt es bei 4 MB.
+
 Dazu kommt die **Login-Sperre**: 5 Fehlversuche für denselben Benutzernamen oder 10 Fehlversuche von derselben IP innerhalb von
 15 Minuten sperren für 15 Minuten (`429`, mit Hinweis in der Anmeldemaske). Eine erfolgreiche Anmeldung setzt den Zähler zurück.
 Die Sperre gilt auch für Anmeldungen, deren Benutzername gar nicht existiert – von außen ist nicht zu erkennen, ob es ihn gibt.
